@@ -1,85 +1,282 @@
-// The Sodax flow this sample shows: swap native ETH on Base for XLM on Stellar, from the user's Hana EVM wallet to the
-// user's Hana Stellar wallet. Quote and intent building are Sodax reads (no wallet). Signing is Hana's: see
-// src/sodax/providers.ts and the Sodax page.
+// The Sodax swap this sample shows: between Base and Stellar, either way, from the user's Hana wallet on one chain to
+// their Hana wallet on the other. Every function here except `sendSwap` is a Sodax read or builds an unsigned
+// transaction; `sendSwap` hands a built transaction to Hana's Sodax provider (src/sodax/providers.ts).
+//
+// The order a page follows (and why):
+// 1. quote()                      read-only; needs no wallet
+// 2. checkApproval()              an ERC-20 on Base needs an allowance for Sodax's asset manager first
+// 3. buildSwap()                  createIntent({ raw: true }): the exact transaction, built BEFORE the click
+// 4. sendSwap()                   in the click, synchronously: Hana's approval window opens in that click
+// 5. submitToSodax()              hands the sent transaction to Sodax's relay (backend first, client relay fallback)
+// 6. swapStatus() / deliveryTx()  polled until the solver has filled it and delivered on the other chain
+//
+// `sodax.swaps.swap({ raw: false, walletProvider })` does 3–5 in one call, but it awaits allowance checks and
+// simulation before it signs, so Hana's window would open outside the click (or need `hana.prepareApproval()`).
 import './polyfills';
-import { ChainKeys, type EvmRawTransaction, type Intent } from '@sodax/sdk';
+import type { SodaxStellarProvider } from '@hana-id/sodax';
+import {
+  ChainKeys,
+  relayTxAndWaitPacket,
+  SolverIntentStatusCode,
+  type CreateIntentParams,
+  type EvmRawTransaction,
+  type IEvmWalletProvider,
+  type Intent,
+  type RelayExtraData,
+  type StellarRawTransaction,
+} from '@sodax/sdk';
+import { checkAgainstSodax, DEMO_TOKENS, type DemoChain, type DemoToken } from '../tokens';
+import { minOutput } from '../swap/limits';
 import { getSodax } from './sodax';
 
-export const SWAP_FROM = { chainKey: ChainKeys.BASE_MAINNET, symbol: 'ETH', chainName: 'Base' } as const;
-export const SWAP_TO = { chainKey: ChainKeys.STELLAR_MAINNET, symbol: 'XLM', chainName: 'Stellar' } as const;
 /** How far below the quote the swap may fill (1%). */
 export const SLIPPAGE_BPS = 100n;
+/** How long a built intent stays valid. */
+export const DEADLINE_SECONDS = 10 * 60;
 
-export interface SwapTokens {
-  input: { address: string; decimals: number; symbol: string };
-  output: { address: string; decimals: number; symbol: string };
+export const chainKeyOf = (chain: DemoChain) => (chain === 'base' ? ChainKeys.BASE_MAINNET : ChainKeys.STELLAR_MAINNET);
+
+export interface SwapPair {
+  from: DemoToken;
+  to: DemoToken;
 }
 
-export async function swapTokens(): Promise<SwapTokens> {
+/** DEMO_TOKENS checked against Sodax's live swap-token list: token id → problem. Empty when all match. */
+export async function tokenProblems(): Promise<Map<string, string>> {
   const sodax = await getSodax();
-  const input = sodax.config.findSupportedTokenBySymbol(SWAP_FROM.chainKey, SWAP_FROM.symbol);
-  const output = sodax.config.findSupportedTokenBySymbol(SWAP_TO.chainKey, SWAP_TO.symbol);
-  if (!input || !output) throw new Error('Sodax no longer lists ETH on Base or XLM on Stellar');
-  return { input, output };
+  return checkAgainstSodax((t) => sodax.config.findSupportedTokenBySymbol(chainKeyOf(t.chain), t.symbol), DEMO_TOKENS);
 }
 
-export type QuoteResult = { ok: true; quotedAmount: bigint } | { ok: false; code: string; message: string };
+export type SodaxFailure = { ok: false; code: string; message: string };
 
-/** A solver quote: how much XLM `amountIn` (wei) would buy right now. Read-only. */
-export async function quote(amountIn: bigint): Promise<QuoteResult> {
+/** A `Result`'s error as a SodaxFailure; some SDK methods type it `unknown`. */
+function failed(error: unknown): SodaxFailure {
+  const e = (error ?? {}) as { code?: unknown; message?: unknown };
+  return { ok: false, code: typeof e.code === 'string' ? e.code : 'UNKNOWN', message: shortMessage(typeof e.message === 'string' ? e.message : String(error)) };
+}
+export type QuoteResult = { ok: true; quotedAmount: bigint } | SodaxFailure;
+
+/** A solver quote: how much of `pair.to` `amountIn` (smallest units of `pair.from`) buys right now. Read-only. */
+export async function quote(pair: SwapPair, amountIn: bigint): Promise<QuoteResult> {
   const sodax = await getSodax();
-  const { input, output } = await swapTokens();
-  const result = await sodax.swaps.getQuote({
-    token_src: input.address,
-    token_src_blockchain_id: SWAP_FROM.chainKey,
-    token_dst: output.address,
-    token_dst_blockchain_id: SWAP_TO.chainKey,
+  const r = await sodax.swaps.getQuote({
+    token_src: pair.from.sodaxAddress,
+    token_src_blockchain_id: chainKeyOf(pair.from.chain),
+    token_dst: pair.to.sodaxAddress,
+    token_dst_blockchain_id: chainKeyOf(pair.to.chain),
     amount: amountIn,
     quote_type: 'exact_input',
   });
-  if (!result.ok) return { ok: false, code: String(result.error.detail.code), message: result.error.detail.message };
-  return { ok: true, quotedAmount: result.value.quoted_amount };
+  if (!r.ok) return { ok: false, code: String(r.error.detail.code), message: r.error.detail.message };
+  return { ok: true, quotedAmount: r.value.quoted_amount };
 }
 
-export function minOutput(quoted: bigint): bigint {
-  return (quoted * (10_000n - SLIPPAGE_BPS)) / 10_000n;
+export interface SwapArgs {
+  pair: SwapPair;
+  /** The user's address on the source chain (pays) and on the destination chain (receives). */
+  srcAddress: string;
+  dstAddress: string;
+  amountIn: bigint;
+  quoted: bigint;
+}
+
+function intentParams(a: SwapArgs, deadline: bigint) {
+  return {
+    srcAddress: a.srcAddress,
+    dstAddress: a.dstAddress,
+    inputToken: a.pair.from.sodaxAddress,
+    outputToken: a.pair.to.sodaxAddress,
+    inputAmount: a.amountIn,
+    minOutputAmount: minOutput(a.quoted, SLIPPAGE_BPS),
+    deadline,
+    allowPartialFill: false,
+    solver: '0x0000000000000000000000000000000000000000' as const,
+    data: '0x' as const,
+  };
+}
+
+const baseParams = (a: SwapArgs, deadline: bigint): CreateIntentParams<typeof ChainKeys.BASE_MAINNET> => ({
+  srcChainKey: ChainKeys.BASE_MAINNET,
+  dstChainKey: ChainKeys.STELLAR_MAINNET,
+  ...intentParams(a, deadline),
+});
+
+const stellarParams = (a: SwapArgs, deadline: bigint): CreateIntentParams<typeof ChainKeys.STELLAR_MAINNET> => ({
+  srcChainKey: ChainKeys.STELLAR_MAINNET,
+  dstChainKey: ChainKeys.BASE_MAINNET,
+  ...intentParams(a, deadline),
+});
+
+export type ApprovalResult = { ok: true; needed: false } | { ok: true; needed: true; tx: EvmRawTransaction } | SodaxFailure;
+
+/**
+ * An ERC-20 input (USDC, EURC on Base) needs an allowance for Sodax's asset manager before the swap. Returns the
+ * unsigned `approve` transaction when one is needed. ETH and Stellar inputs need none.
+ */
+export async function checkApproval(a: SwapArgs): Promise<ApprovalResult> {
+  if (a.pair.from.kind !== 'erc20') return { ok: true, needed: false };
+  const sodax = await getSodax();
+  const params = baseParams(a, BigInt(Math.floor(Date.now() / 1000) + DEADLINE_SECONDS));
+  const valid = await sodax.swaps.isAllowanceValid({ params, raw: true });
+  if (!valid.ok) return failed(valid.error);
+  if (valid.value) return { ok: true, needed: false };
+  const tx = await sodax.swaps.approve({ params, raw: true });
+  if (!tx.ok) return failed(tx.error);
+  // raw: true on an EVM spoke is the unsigned transaction (a hash only with raw: false).
+  if (typeof tx.value !== 'object') return failed(new Error('Sodax returned no approval transaction'));
+  return { ok: true, needed: true, tx: tx.value };
 }
 
 export interface BuiltSwap {
-  tx: EvmRawTransaction; // what the user's EVM wallet must send on Base: Sodax's asset manager call
+  chain: DemoChain;
+  /** What the source wallet sends: a call to Sodax's asset manager (Base), or an assembled Soroban transaction (Stellar). */
+  tx: EvmRawTransaction | StellarRawTransaction;
   intent: Intent;
+  intentHash: string;
+  relayData: RelayExtraData;
   minOutputAmount: bigint;
   deadline: bigint;
 }
 
-export type BuildResult = { ok: true; swap: BuiltSwap } | { ok: false; code: string; message: string };
+export type BuildResult = { ok: true; swap: BuiltSwap } | SodaxFailure;
 
 /**
- * Builds the swap intent for these Hana addresses WITHOUT signing (`raw: true`): Sodax returns the exact transaction the
- * EVM wallet has to send. Building it before the click is what lets the click open Hana's popup at once.
+ * Builds the swap intent WITHOUT signing (`raw: true`): Sodax returns the exact transaction the source wallet has to
+ * send. On Stellar it is already simulated, which needs the account to hold the input, and it pins the account's
+ * sequence number: rebuild after any other Stellar transaction (a trustline, say).
  */
-export async function buildSwap(args: { evmAddress: string; stellarAddress: string; amountIn: bigint; quoted: bigint }): Promise<BuildResult> {
+export async function buildSwap(a: SwapArgs): Promise<BuildResult> {
   const sodax = await getSodax();
-  const { input, output } = await swapTokens();
-  const minOutputAmount = minOutput(args.quoted);
-  const deadline = BigInt(Math.floor(Date.now() / 1000) + 10 * 60);
-  const result = await sodax.swaps.createIntent({
-    params: {
-      srcChainKey: SWAP_FROM.chainKey,
-      dstChainKey: SWAP_TO.chainKey,
-      srcAddress: args.evmAddress as `0x${string}`,
-      dstAddress: args.stellarAddress,
-      inputToken: input.address,
-      outputToken: output.address,
-      inputAmount: args.amountIn,
-      minOutputAmount,
+  const deadline = BigInt(Math.floor(Date.now() / 1000) + DEADLINE_SECONDS);
+  const r =
+    a.pair.from.chain === 'base'
+      ? await sodax.swaps.createIntent({ params: baseParams(a, deadline), raw: true })
+      : await sodax.swaps.createIntent({ params: stellarParams(a, deadline), raw: true });
+  if (!r.ok) return failed(r.error);
+  const { tx, intent, relayData } = r.value;
+  return {
+    ok: true,
+    swap: {
+      chain: a.pair.from.chain,
+      tx: tx as EvmRawTransaction | StellarRawTransaction,
+      intent,
+      intentHash: sodax.swaps.getIntentHash(intent),
+      relayData,
+      minOutputAmount: minOutput(a.quoted, SLIPPAGE_BPS),
       deadline,
-      allowPartialFill: false,
-      solver: '0x0000000000000000000000000000000000000000',
-      data: '0x',
     },
-    raw: true,
+  };
+}
+
+/** Sodax's Stellar simulation errors carry the whole simulation JSON; keep the contract error and drop the rest. */
+export function shortMessage(message: string): string {
+  const contractError = /Error\(Contract, #\d+\)/.exec(message)?.[0];
+  if (contractError) return `Stellar simulation failed: ${contractError} (usually: the account can’t spend that much)`;
+  return message.length > 300 ? `${message.slice(0, 300)}…` : message;
+}
+
+export interface SwapWallets {
+  base: IEvmWalletProvider;
+  stellar: SodaxStellarProvider;
+}
+
+/**
+ * Sends the built swap with Hana's Sodax provider for its chain. Call it in the click handler, before any await: the
+ * provider opens Hana's approval window synchronously. Resolves with the source-chain transaction hash.
+ */
+export function sendSwap(built: BuiltSwap, wallets: SwapWallets): Promise<string> {
+  return built.chain === 'base'
+    ? wallets.base.sendTransaction(built.tx as EvmRawTransaction)
+    : wallets.stellar.signAndSendTransaction(built.tx as StellarRawTransaction);
+}
+
+export type SubmitResult = { ok: true; via: 'backend' | 'relay' } | SodaxFailure;
+
+/**
+ * Tells Sodax about the sent transaction so it relays the intent to its hub and asks the solver to fill it. This is
+ * what `sodax.swaps.swap()` does after signing: Sodax's backend first (`POST /swaps/submit-tx`), and if that doesn't
+ * take it, the client-side relay (`relayTxAndWaitPacket`, then `postExecution`). Both are idempotent.
+ */
+export async function submitToSodax(built: BuiltSwap, srcTxHash: string, srcAddress: string): Promise<SubmitResult> {
+  const sodax = await getSodax();
+  const srcChainKey = chainKeyOf(built.chain);
+  const submitted = await sodax.api.swaps.submitTx({
+    txHash: srcTxHash,
+    srcChainKey,
+    walletAddress: srcAddress,
+    intent: built.intent,
+    relayData: built.relayData.payload,
   });
-  if (!result.ok) return { ok: false, code: result.error.code, message: result.error.message };
-  return { ok: true, swap: { tx: result.value.tx as EvmRawTransaction, intent: result.value.intent, minOutputAmount, deadline } };
+  if (submitted.ok && submitted.value.success) return { ok: true, via: 'backend' };
+  const packet = await relayTxAndWaitPacket({
+    srcTxHash,
+    data: built.relayData,
+    chainKey: srcChainKey,
+    relayerApiEndpoint: sodax.swaps.relayerApiEndpoint,
+    timeout: 180_000,
+  });
+  if (!packet.ok) return failed(packet.error);
+  const posted = await sodax.swaps.postExecution({ intent_tx_hash: packet.value.dst_tx_hash as `0x${string}` });
+  if (!posted.ok) return failed(posted.error);
+  return { ok: true, via: 'relay' };
+}
+
+export type SwapStage = 'relaying' | 'on_hub' | 'solving' | 'solved' | 'failed';
+
+export interface SwapProgress {
+  stage: SwapStage;
+  /** Where the status came from and its raw value, for the curious. */
+  source: 'backend' | 'solver' | 'none';
+  raw: string;
+  /** The intent's transaction on Sodax's hub (Sonic). */
+  hubTxHash?: string;
+  /** The solver's fill. */
+  fillTxHash?: string;
+  detail?: string;
+}
+
+const BACKEND_STAGES: Record<string, SwapStage> = {
+  pending: 'relaying',
+  relaying: 'relaying',
+  relayed: 'on_hub',
+  posting_execution: 'solving',
+  posted_execution: 'solving',
+  solved: 'solved',
+  failed: 'failed',
+};
+
+/** One status read for a sent swap (`sodax.swaps.getDetailedStatus`), keyed by its source transaction. Poll it. */
+export async function swapStatus(chain: DemoChain, srcTxHash: string): Promise<SwapProgress> {
+  const sodax = await getSodax();
+  const r = await sodax.swaps.getDetailedStatus({ srcChainKey: chainKeyOf(chain), srcTxHash });
+  // LOOKUP_FAILED: usually the relay hasn't delivered the packet to the hub yet.
+  if (!r.ok) return { stage: 'relaying', source: 'none', raw: r.error.code };
+  if (r.value.source === 'backend') {
+    const d = r.value.data;
+    return {
+      stage: BACKEND_STAGES[d.status] ?? 'relaying',
+      source: 'backend',
+      raw: d.status,
+      hubTxHash: d.result?.dstIntentTxHash,
+      fillTxHash: d.result?.fillTxHash,
+      detail: d.userMessage ?? d.failureReason,
+    };
+  }
+  const s = r.value.data.status;
+  const stage: SwapStage =
+    s === SolverIntentStatusCode.SOLVED
+      ? 'solved'
+      : s === SolverIntentStatusCode.FAILED
+        ? 'failed'
+        : s === SolverIntentStatusCode.STARTED_NOT_FINISHED
+          ? 'solving'
+          : 'on_hub';
+  return { stage, source: 'solver', raw: SolverIntentStatusCode[s] ?? String(s), hubTxHash: r.value.dstTxHash, fillTxHash: r.value.data.fill_tx_hash };
+}
+
+/** The transaction that delivered the output on the destination chain, once the solver has filled the intent. */
+export async function deliveryTx(dstChain: DemoChain, fillTxHash: string): Promise<string | null> {
+  const sodax = await getSodax();
+  const r = await sodax.swaps.getSolvedIntentPacket({ chainId: chainKeyOf(dstChain), fillTxHash, timeout: 60_000 });
+  return r.ok ? r.value.dst_tx_hash : null;
 }
