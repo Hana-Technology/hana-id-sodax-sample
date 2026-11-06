@@ -1,16 +1,30 @@
 // One Sodax instance for the page. `initialize()` loads Sodax's live chain and token config (with packaged defaults as
 // the fallback). Sodax is mainnet-only: everything here reads mainnet data; nothing in this file signs.
+//
+// The RPCs Sodax uses for Base and Stellar are the page's own (src/hana/config.ts, overridable in .env.local), so the
+// balances, the swap building and Hana's providers all read the same nodes. Constructor overrides survive
+// `initialize()`; read the effective values from `sodax.config.spokeChainConfig`.
 import './polyfills';
-import { Sodax } from '@sodax/sdk';
+import { ChainKeys, Sodax } from '@sodax/sdk';
+import { BASE_MAINNET, STELLAR_PUBNET } from '../hana/config';
 
 let instance: Promise<Sodax> | null = null;
 
 export function getSodax(): Promise<Sodax> {
   instance ??= (async () => {
-    const sodax = new Sodax();
+    const sodax = new Sodax({
+      chains: {
+        [ChainKeys.BASE_MAINNET]: { rpcUrl: BASE_MAINNET.rpcUrl },
+        [ChainKeys.STELLAR_MAINNET]: { horizonRpcUrl: STELLAR_PUBNET.horizonUrl, sorobanRpcUrl: STELLAR_PUBNET.sorobanRpcUrl },
+      },
+    });
     const init = await sodax.config.initialize();
     if (!init.ok) console.warn('Sodax config: using packaged defaults', init.error);
     return sodax;
   })();
+  // A failed start (offline) isn't cached: the next call tries again.
+  instance.catch(() => {
+    instance = null;
+  });
   return instance;
 }
