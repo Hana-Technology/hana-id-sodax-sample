@@ -1,7 +1,8 @@
 # Hana ID × Sodax integration sample
 
 A small web app that shows, step by step, how a partner adds **Hana ID** (embedded wallets from a Google or email
-sign-in) to their own app and uses those wallets with the **Sodax SDK**. It runs on test networks only.
+sign-in) to their own app and uses those wallets with the **Sodax SDK**: a cross-chain swap between Base and Stellar,
+either way, from one of the user's Hana wallets to the other.
 
 It is written the way a partner would write it: Vite, React 18 and TypeScript, plain npm, the Hana SDK installed from
 the tarballs Hana hands over, and only what Hana's partner documentation describes.
@@ -9,16 +10,19 @@ the tarballs Hana hands over, and only what Hana's partner documentation describ
 | Step | Page | What it shows |
 |---|---|---|
 | 1 | Connect | `HanaProvider`, sign in with Google or email, sign-in progress and cancel, session restore on reload, log out |
-| 2 | Wallet | The user's EVM and Stellar addresses, testnet balances, the Support ID |
+| 2 | Wallet | The user's EVM and Stellar addresses, testnet balances, the same wallets' mainnet balances, the Support ID |
 | 3 | Sign | `personal_sign`, a Base Sepolia transaction (`eth_signTransaction`, optional broadcast), a Stellar message, each through Hana's approval window |
 | 4 | Identity token | `useIdentityToken()`, its claims (decoded for display), and a backend (`server/`) that verifies it |
-| 5 | Sodax swap | A Sodax quote and swap intent (ETH on Base to XLM on Stellar, between the user's two Hana wallets), signed with Hana's Sodax wallet provider |
+| 5 | Balances | ETH, USDC, EURC on Base and XLM, USDC, EURC on Stellar (mainnet), USD values, Stellar trustlines and "Add USDC trustline" |
+| 6 | Sodax swap | Base → Stellar or Stellar → Base: live quote, "Max $9", ERC-20 approval, the built intent, Hana's signature, Sodax's status, and the balances updating when the output lands |
 
 Every action sits next to the code that runs it, and the SDK calls live in small modules you can lift into your own
-app: `src/hana/` (Hana), `src/identity/` and `server/` (identity token), `src/sodax/` (Sodax).
+app: `src/hana/` (Hana), `src/identity/` and `server/` (identity token), `src/sodax/` (Sodax), `src/balances/`
+(balances and prices).
 
-> **Test networks only.** Hana's test keys (`pk_test_…`) come from the NEAR testnet MPC and are disposable until Hana's
-> address freeze. Never send real funds to these wallets.
+> **Test networks, plus one capped mainnet demo.** Hana's test keys (`pk_test_…`) come from the NEAR testnet MPC and
+> are disposable until Hana's address freeze. Sodax has no testnet, so steps 5 and 6 use **Base and Stellar mainnet**
+> under Hana's sandbox "mainnet demo" exception (below): real funds on test custody. Keep less than $10 in the wallet.
 
 ## Prerequisites
 
@@ -62,7 +66,8 @@ Other commands:
 
 ```sh
 npm run typecheck               # page, server and tests
-npm test                        # unit tests (no network): config, errors, Support ID, token decoding, the backend
+npm test                        # unit tests (no network): config, errors, Support ID, token decoding, the backend,
+                                # amount formatting, the $10 cap and "Max $9" helper, the token list, Horizon parsing
 npm run build                   # production build into dist/
 ```
 
@@ -72,10 +77,17 @@ npm run build                   # production build into dist/
 |---|---|---|
 | `VITE_HANA_PUBLISHABLE_KEY` | page | Your `pk_test_…` key |
 | `VITE_HANA_ENVIRONMENT` | page | `sandbox-dev` (NEAR testnet), the only environment SDK 0.2.0 ships |
-| `VITE_BASE_SEPOLIA_RPC` | page | Optional: your own Base Sepolia RPC |
+| `VITE_BASE_SEPOLIA_RPC` | page | Optional: your own Base Sepolia RPC (default `https://sepolia.base.org`) |
+| `VITE_BASE_RPC` | page | Optional: your own Base mainnet RPC (default `https://mainnet.base.org`) |
+| `VITE_STELLAR_HORIZON` | page | Optional: your own Stellar mainnet Horizon (default `https://horizon.stellar.org`) |
+| `VITE_STELLAR_SOROBAN_RPC` | page | Optional: your own Stellar mainnet Soroban RPC (default `https://rpc.ankr.com/stellar_soroban`, the one Sodax's config uses) |
 | `HANA_APP_ID` | server | Your `app_…` id. It is the token's `aud`, not the publishable key |
 | `HANA_IDENTITY_ISSUER` | server | `https://hana-id-api-sandbox-dev.tingtc.workers.dev/v1/identity` on sandbox-dev |
 | `HANA_IDENTITY_PINS` | server | Optional, comma-separated key thumbprints |
+
+The public mainnet endpoints are rate-limited and fine for a demo. For anything busier, use your own RPC provider: the
+same three variables. The balances, Sodax's transaction building (`new Sodax({ chains: … })`) and Hana's Sodax
+providers all read the same nodes.
 
 ## The Hana SDK in `vendor/`
 
@@ -104,65 +116,175 @@ These are SDK **0.2.0**, packed from Hana's `develop` branch. TODO: upgrade to 0
 | Wallet | 3 (`hana.addresses`), 4 "Support ID", 12 "Test and live keys" |
 | Sign | 8 "Signing" (EVM, Stellar), 5 (popups and clicks) |
 | Identity token | 15 "Identity token (your backend)"; `server/verify.ts` is its "Verify it (Node, jose)" code |
+| Balances | 3 (`hana.addresses`); balances are chain reads, not Hana calls; the trustline is 8 "Signing" (Stellar) through 11 |
 | Sodax swap | 11 "Sodax adapter", 12 (why a test key stops at mainnet) |
 | Every error box | 13 "Errors" and "Getting help": the error code, `data.reason`, the API request ID (`error.requestId`) and the Support ID, with a "Copy details for support" button |
 
 Three things the guide asks of every page, which this sample follows:
 
 - **Call `login()` and every signing method directly in the click handler**, before any `await`, so the browser lets
-  Hana open its window. Anything slow (nonce and fees, a Sodax quote, building the swap) happens before the click.
+  Hana open its window. Anything slow (nonce and fees, a Sodax quote, the allowance check, building the swap, building
+  a trustline) happens before the click.
 - **Keep Hana's 320×72 px button (bottom right) uncovered**: it appears when a browser blocks the window.
 - **Allow the vault in your CSP** if you set one: `frame-src https://hana-id-vault-sandbox-dev.tingtc.workers.dev`,
-  plus your RPCs, Horizon and Sodax's API in `connect-src`. The dev server sets no CSP.
+  plus in `connect-src` your RPCs (Base Sepolia, Base, Stellar Horizon and Soroban RPC), `https://api.sodax.com` and
+  Sonic's RPC (Sodax's hub). The dev server sets no CSP.
 
-## The Sodax part
+## The mainnet demo (steps 5 and 6)
 
-Sodax runs on **mainnet only**: its hub is Sonic mainnet and every spoke (Base, Arbitrum, Stellar, …) is a mainnet
-deployment. There is no Sodax testnet. Hana's test keys, on the other hand, refuse to sign anything a mainnet would
-accept. So no Sodax swap can complete with this sample, and the page is built to show exactly how far it gets:
+Sodax runs on **mainnet only**: its hub is Sonic mainnet and every spoke (Base, Stellar, …) is a mainnet deployment.
+There is no Sodax testnet. A test app's Hana keys, on the other hand, sign for test networks only. To show a real
+swap anyway, Hana is adding a **sandbox-only "mainnet demo" exception** for one internal demo app:
 
-1. **Quote** (works): `sodax.swaps.getQuote` for ETH on Base to XLM on Stellar. Read-only, real mainnet prices.
-2. **Build the swap** (works): `sodax.swaps.createIntent({ raw: true, … })` with the user's Hana EVM address as the
-   payer and their Hana Stellar address as the receiver. Sodax returns the exact transaction to send (a call to its
-   asset manager on Base, with the ETH as value). It is built before the click, so the click can open Hana's window.
-3. **Sign with Hana** (stops, by design): the transaction goes to `createSodaxEvmProvider(client, { chainId: 8453 })`,
-   Hana's `IEvmWalletProvider` for Base. With a test key Hana refuses with `4100`, reason `mainnet_not_allowed`, and
-   the page explains that this is expected. With a live key (`pk_live_`, after Hana's mainnet launch) the same call
-   opens Hana's approval window, and `sodax.swaps.swap({ raw: false, walletProvider })` runs the whole swap.
-4. **The same provider on testnet** (works, needs test ETH): Hana's Sodax provider bound to Base Sepolia sends a 0 ETH
-   transfer to the user's own address and waits for the receipt, the two calls Sodax makes on an EVM spoke. Get Base
-   Sepolia ETH from one of the faucets Base lists.
+- Base (8453) and Stellar mainnet signing is allowed for that app;
+- each transaction must be worth **less than $10**, and Hana shows a red warning: **"Real funds, test custody: these
+  funds may be lost"**; a wallet holding more than $10 gets a warning too.
 
-Base mainnet (8453) is in `createHana`'s `evm.chains` only so the Sodax provider can be bound to it; Base Sepolia is
-the default chain.
+**That exception is not deployed yet.** Until it is (and it is turned on for your app), every mainnet signature on
+these pages is refused before anything is signed: `4100`, `data.reason: 'mainnet_not_allowed'`. The page explains it
+in place ("Mainnet signing needs Hana's mainnet demo exception for this app"). Everything read-only works today.
 
-Notes for Sodax integrators:
+| | Works now (any test key) | Needs the demo exception |
+|---|---|---|
+| Balances on Base and Stellar, USD values, trustline status | yes | |
+| Read-only preview of any public address pair (signed out) | yes | |
+| Live Sodax quotes, "Max $9", Sodax's minimum (about $1) | yes | |
+| ERC-20 allowance check, the unsigned `approve` | yes | |
+| Building the swap intent (`createIntent({ raw: true })`), both directions | yes (Stellar: the account must hold the input, Sodax simulates it) | |
+| Add USDC / EURC trustline (Stellar `change_trust`) | | yes |
+| Approve USDC / EURC on Base | | yes, and an SDK update (below) |
+| Sign and send the swap, then Sodax's status and the balance watch | | yes (Base side: and an SDK update) |
+| Hana's Sodax provider on Base Sepolia (0 ETH self-transfer) | yes (needs Base Sepolia ETH) | |
 
-- `@sodax/sdk` expects Node's `Buffer` in the browser; `src/sodax/polyfills.ts` sets it before the SDK loads.
-- The Sodax SDK is large (it covers every Sodax chain), so the Sodax page is loaded on first visit
-  (`React.lazy`), keeping the rest of the app light.
-- `@hana-id/sodax` needs `@sodax/types` as a peer. Install the exact version your `@sodax/sdk` depends on (2.2.0 for
-  `@sodax/sdk` 2.2.0), so there is one copy of the Sodax types.
+**Base needs more than the vault change.** SDK 0.2.0's EIP-1193 provider refuses mainnet EVM chains for a test key
+itself, in the page, before it asks the vault (`wallet_switchEthereumChain` and every transaction on a chain outside
+Hana's testnet list answer `4100 mainnet_not_allowed`). So Stellar → Base can work as soon as the vault allows Stellar
+mainnet for the app, while Base → Stellar (and any Base approval) also needs an SDK release that knows about the
+exception. See `FRICTION.md`.
+
+### Demo script
+
+1. Sign in on Connect (step 1). Open Balances (step 5): both wallets show zero, and Stellar says "Not on Stellar
+   mainnet yet".
+2. Fund the wallet, **less than $10 in total**:
+   - about $5 of **ETH on Base** to the EVM address (copy it from the Base card), from any wallet or exchange that
+     withdraws to Base;
+   - about **5 XLM** to the Stellar address. 1 XLM creates the account, each trustline locks 0.5 XLM more, and the rest
+     pays fees.
+3. Press **Refresh**: ETH and XLM appear with their USD values. USDC on Stellar shows "No trustline": press **Add USDC
+   trustline** and approve in Hana's window (a mainnet signature: needs the demo exception).
+4. Open Sodax swap (step 6). **Base → Stellar**, pay **ETH**, receive **USDC** (or XLM). Press **Max $9**, or type an
+   amount; the quote updates as you type. Check "you receive about" and the USD estimate.
+5. **Build swap**: the page checks what the swap needs (trustline, balance, the $10 cap) and builds the intent; it shows
+   what is sent, the minimum received and the intent hash.
+6. **Swap with Hana**: Hana's window opens; approve. The page links the Base transaction (Basescan), hands it to Sodax,
+   and shows Sodax's status (relay, the intent on Sonic, the solver) while it polls your USDC balance on Stellar.
+7. When the USDC arrives (usually a minute or two) the Stellar card highlights it with `+…`. If it takes longer, the page
+   says "Still settling" and keeps checking; after 15 minutes it stops and offers "Keep watching".
+8. **New swap**, switch to **Stellar → Base**, pay USDC (or XLM), receive ETH, and swap back the same way
+   (stellar.expert links the Stellar transaction).
+
+Afterwards, move what's left to a wallet you control: these keys are test custody.
+
+### How it works
+
+- **Quote** (`src/sodax/swap.ts` `quote`): `sodax.swaps.getQuote` for the pair and amount. Read-only, live mainnet
+  prices. Below about $1 of input Sodax's solver answers `-23` "Input amount too low"; Sodax publishes no minimum, so
+  the page shows a $1.05 hint and lets the quote decide.
+- **The cap** (`src/swap/limits.ts`): the input and the quoted output are valued with Sodax's oracle; at $10 or more
+  the page won't build. "Max $9" is the least of about $9 worth and what the wallet can spend, keeping 0.00005 ETH or
+  0.5 XLM back for fees.
+- **Approval** (`checkApproval`): USDC and EURC on Base need an ERC-20 allowance for Sodax's asset manager:
+  `sodax.swaps.isAllowanceValid` and, when it's short, the unsigned `sodax.swaps.approve({ raw: true })`, sent with
+  Hana's provider in its own click. ETH and Stellar inputs need none.
+- **Build** (`buildSwap`): `sodax.swaps.createIntent({ raw: true })` with the user's Hana address on the source chain as
+  the payer and their other Hana address as the receiver. On Base it is a call to Sodax's asset manager; on Stellar a
+  simulated, assembled Soroban transaction (which needs the account to hold the input, and pins its sequence number).
+- **Sign** (`sendSwap`): in the click, `createSodaxEvmProvider(client, { chainId: 8453 }).sendTransaction(tx)` or
+  `createSodaxStellarProvider(client, { networkPassphrase: pubnet, … }).signAndSendTransaction(tx)`. The Stellar
+  provider passes the pubnet passphrase on each signature, so `createHana`'s own `stellar` network stays the testnet for
+  the Sign page.
+- **Deliver** (`submitToSodax`, `swapStatus`): what `sodax.swaps.swap()` does after signing: `sodax.api.swaps.submitTx`
+  (Sodax's backend relays and asks the solver), falling back to `relayTxAndWaitPacket` and `postExecution` from the
+  page; then `sodax.swaps.getDetailedStatus` until it's solved, and `getSolvedIntentPacket` for the delivery
+  transaction. `src/swap/useSwapTracker.ts` polls that and the destination balance every 6 seconds.
+
+`sodax.swaps.swap({ raw: false, walletProvider })` does build, sign and deliver in one call, but it awaits the allowance
+check and simulation before it signs, so Hana's window would open outside the click (unless you call
+`hana.prepareApproval()` first). Building first keeps the click instant and lets the page show the transaction.
+
+### On mainnet, after Hana's launch
+
+A real partner does the same thing with a **live key** and none of the demo's limits:
+
+1. Hana registers a live app for you (`pk_live_…`): live keys come from the mainnet MPC, after Hana's address freeze,
+   so addresses are permanent. Use `environment` for Hana's production deployment and your production origin.
+2. Configure the chains you use in `createHana({ evm: { chains: [{ id: 8453, rpcUrl }] }, stellar: { networkPassphrase:
+   'Public Global Stellar Network ; September 2015' } })`, with your own RPC providers (not the public endpoints).
+3. Keep this page's flow: quote, allowance, `createIntent({ raw: true })` before the click, Hana's provider in the click,
+   `submitTx` and status after. There is no $10 cap and no red warning; instead show Hana's normal approval window and
+   your own limits, fees (Sodax partner fees) and slippage.
+4. Handle Stellar's onboarding: account activation (Sodax offers sponsored activation, `sodax.sponsoring`) and
+   trustlines before the first non-XLM delivery.
+5. Show the Support ID and the error details as this sample does; Sodax's intent hash and transaction links help both
+   support teams.
+
+## Tokens
+
+Each chain's gas token plus Circle's USDC and EURC: Sodax lists all six as swap tokens on Base and Stellar
+(`sodax.config.getSupportedSwapTokensByChainId`), and quotes route for every pair under $10. Sodax lists more (weETH,
+cbBTC, SODA, bnUSD, …); this sample keeps to the most familiar ones. `src/tokens.ts` holds them, and the swap page
+compares them with Sodax's live config (`checkAgainstSodax`) and disables any token that disagrees.
+
+| Token | Chain | Address / issuer | Verified against |
+|---|---|---|---|
+| ETH | Base | native | Base's gas token; Sodax uses `0x000…000` |
+| USDC | Base | `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913` (6 decimals) | [Circle: USDC contract addresses](https://developers.circle.com/stablecoins/usdc-contract-addresses), on-chain `symbol()`/`decimals()`, Sodax config |
+| EURC | Base | `0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42` (6 decimals) | [Circle: EURC contract addresses](https://developers.circle.com/stablecoins/eurc-contract-addresses), on-chain, Sodax config |
+| XLM | Stellar | native; Sodax uses its asset contract `CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA` | Stellar's gas token; contract id computed from the native asset on pubnet |
+| USDC | Stellar | issuer `GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN`; asset contract `CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75` | Circle's USDC list, the issuer's [stellar.toml](https://www.centre.io/.well-known/stellar.toml), contract id computed from `USDC:GA5Z…` on pubnet, Sodax config |
+| EURC | Stellar | issuer `GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2`; asset contract `CDTKPWPLOURQA2SGTKTUQOWRCBZEORB4BWBOMJ3D3ZTQQSGE5F6JBQLV` | Circle's EURC list, [circle.com stellar.toml](https://www.circle.com/.well-known/stellar.toml), contract id computed, Sodax config |
+
+All Stellar amounts are 7 decimals. Only the right issuer counts: anyone can issue a Stellar asset called "USDC", and
+the balance reader matches the issuer exactly.
+
+## Prices
+
+USD values come from **Sodax's own price oracle** (`sodax.backendApi.getOracleCandles`, the latest one-minute close,
+cached by Sodax for about 10 seconds and by the page for 30). They are labelled approximate everywhere: they drive the
+display, the $10 cap check and "Max $9"; what a swap returns is the solver's quote.
+
+## Read-only preview
+
+Signed out, the Balances and Sodax swap pages accept any public Base address and Stellar account ("Preview these
+addresses"): balances, quotes and the built intent work for them, and nothing can be signed. Handy to try the page
+before funding a wallet. The pair lives in this tab's `sessionStorage` only.
 
 ## Design
 
 The colours are derived from Sodax's public palette: the CSS custom properties served by
 <https://sodax.com> (cherry-soda `#a55c55`, cherry-dark `#964d48`, cherry-brighter `#e3bebb`, yellow-soda `#ffd92f`,
 espresso `#483434`, charcoal `#1d1414`, almost-white `#f8f3f3`, clay `#6b5c5b`), adjusted where needed for WCAG AA
-contrast, with light and dark themes following the system setting. This is a Hana ID sample, not a Sodax product: it
-uses no Sodax logo or wordmark (TODO for the Sodax team: supply logo assets and usage terms if you want them shown).
-Type is Schibsted Grotesk and JetBrains Mono, icons are Phosphor, all installed from npm (no CDN).
+contrast, with light and dark themes following the system setting (the header's switch overrides it). This is a Hana
+ID sample, not a Sodax product: it uses no Sodax logo or wordmark (TODO for the Sodax team: supply logo assets and usage
+terms if you want them shown). Type is Schibsted Grotesk and JetBrains Mono, icons are Phosphor, all installed from npm
+(no CDN).
 
 ## Layout
 
 ```
 src/
   main.tsx              HanaProvider at the root
-  hana/                 config (key, environment, chains), errors, EVM and Stellar helpers, a hook for Hana events
+  tokens.ts             the demo tokens (addresses, issuers, sources) and the check against Sodax's config
+  hana/                 config (key, environment, chains, mainnet endpoints), errors, EVM and Stellar helpers
   identity/             token decoding for display, the Support ID from `sub`, the call to the backend
-  sodax/                the Sodax instance, quote and intent building, Hana's Sodax providers, the Buffer polyfill
+  balances/             Base (viem) and Stellar (Horizon) balance readers, formatting, the balances hook and panel,
+                        the read-only preview addresses, explorer links
+  sodax/                the Sodax instance, quote / approval / intent / send / status, trustlines, oracle prices,
+                        Hana's Sodax providers, the Buffer polyfill
+  swap/                 the $10 cap, "Max $9" and minimum helpers, the post-send tracker
   pages/                one file per step
-  ui/                   presentational pieces (panels, code blocks, notices, copy buttons)
+  ui/                   presentational pieces (panels, code blocks, notices, copy buttons, theme switch)
 server/                 the identity token backend (Node, jose): verify.ts, app.ts, index.ts
 test/                   unit tests (vitest)
 vendor/                 the Hana SDK tarballs

@@ -3,7 +3,7 @@
 > This file is feedback for Hana from building this sample as a new partner would. It is not part of the partner
 > flow: partners follow `README.md`. Delete it before sharing the sample outside Hana.
 
-Built on 2026-11-06 against Hana ID SDK **0.2.0**, packed from `Hana-Technology/hana-id` `origin/develop` @ `8a797fe`,
+Built on 2026-11-06 against Hana ID SDK **0.2.0** (items 18–22 added the same day, with the Base ⇄ Stellar mainnet demo), packed from `Hana-Technology/hana-id` `origin/develop` @ `8a797fe`,
 using only the partner guide (`docs/integration.md`), the four package READMEs, the packages' type declarations and the
 public sandbox-dev endpoints. Where I had to read Hana's internal source or docs to get unstuck, the entry says so.
 
@@ -31,6 +31,11 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 | 15 | minor | Packaging | Installing without the core tarball sends npm to the public registry for `@hana-id/core` |
 | 16 | minor | SDK | The User ID (`sub`) isn't on the client; only inside the identity token |
 | 17 | minor | Docs | Small mismatches between the guide and the types |
+| 18 | major | SDK: mainnet demo | SDK 0.2.0 refuses Base mainnet for a test key in the page: the vault exception alone won't enable Base |
+| 19 | major | Docs / product: mainnet demo | The exception's rules (what counts toward $10, which price) and whether an app has it are invisible to the page |
+| 20 | minor | SDK: EVM | A test app can't read Base mainnet through `hana.ethereum` either; a second client is needed for balances |
+| 21 | minor | SDK: Stellar | One Stellar network per `createHana`, but the Sodax Stellar provider signs for another |
+| 22 | minor | SDK: Sodax adapter | `sodax.swaps.swap()` can't be used from a click as-is; the guide should show the build-then-send pattern for swaps |
 
 ## Details
 
@@ -210,6 +215,66 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
   says Hana "sends you the tarballs"; nothing tells a partner to check the SHA-256 Hana sends. The sample keeps a
   `vendor/SHA256SUMS`.
 
+### 18. major: SDK 0.2.0 refuses Base mainnet for a test key in the page
+
+- **Where**: `@hana-id/web` `dist/lib/client/ethereum.js`, `#testnetOnly`: called from `#chainParam`
+  (`wallet_switchEthereumChain`) and `#txCall` (every `eth_sendTransaction` / `eth_signTransaction`). For a
+  `pk_test_` app any chain outside `TEST_EVM_CHAINS` throws `4100 mainnet_not_allowed` before the vault is asked.
+- **What a partner hits**: the sandbox "mainnet demo" exception is described as a vault change. Stellar mainnet is only
+  refused by the vault (the Stellar signer passes the passphrase through), so Stellar → Base can work once the vault
+  allows it. Base can't: `createSodaxEvmProvider(client, { chainId: 8453 })` calls `wallet_switchEthereumChain` first,
+  and the page-side check refuses it whatever the vault says. Base → Stellar swaps and USDC/EURC approvals on Base stay
+  at `4100` until the SDK changes too. (Read from the shipped JS; not tried with a live session.)
+- **Suggested fix**: let the vault tell the SDK which mainnet chains the app may sign for (in the handshake or
+  `GET /v1/app`) and use that instead of the static testnet list, or ship a 0.2.x for the demo app. Say in the
+  exception's notes that it needs SDK ≥ that version.
+
+### 19. major: the demo exception's rules aren't visible to the page
+
+- **Where**: the exception as described (mainnet Base and Stellar, per-transaction cap < $10, a red "Real funds, test
+  custody" warning, a warning above $10 held).
+- **What a partner hits**: to avoid sending users into a refusal, the page pre-checks the cap, but it has to guess how
+  Hana values a transaction: which price source, the input or the output, whether an ERC-20 `approve` (value 0, but an
+  allowance for $9 of USDC) or a Stellar `change_trust` counts, and whether Sodax's asset-manager call is decoded so the
+  ETH `value` is what's priced. The sample values both sides with Sodax's oracle, refuses at $10 and aims "Max" at $9.
+  There's also no way to know whether an app has the exception: no flag on the client, so the page can't say "this
+  app can't sign mainnet" up front; it shows the buttons and explains the `4100` after the click. And the refusal
+  carries the same `reason` (`mainnet_not_allowed`) as a plain test app; a cap refusal would need its own reason
+  (`over_demo_cap`?) to be told apart.
+- **Suggested fix**: document the valuation (and expose the vault's USD estimate in the approval window), add
+  `hana.mainnetDemo` (or the allowed chains, item 18) to the client, and give the cap its own `data.reason`.
+
+### 20. minor: no Base mainnet reads through `hana.ethereum` for a test app
+
+- **Where**: the same `#testnetOnly` (item 18), section 8's "read-only methods are forwarded to the chain's rpcUrl".
+- **What a partner hits**: reads go to the provider's current chain only, and a test app can't switch to 8453, so
+  `eth_getBalance` on Base mainnet isn't possible through Hana even though 8453 is in `evm.chains`. The sample reads
+  balances with its own viem client; fine, but worth one line in the guide ("for balances on other chains, use your own
+  RPC client").
+
+### 21. minor: one Stellar network per `createHana`, another for the Sodax provider
+
+- **Where**: `createHana({ stellar: { networkPassphrase } })`, `createSodaxStellarProvider(hana, { networkPassphrase })`.
+- **What a partner hits**: the sample keeps `createHana`'s Stellar network on the testnet (the Sign page) and builds the
+  Sodax provider with the pubnet passphrase, which it passes on every signature. It works, but `hana.stellar.getNetwork()`
+  then reports `TESTNET` while the provider signs pubnet transactions, and the guide doesn't say whether the vault
+  checks the passphrase against the app's config, or whether the approval window shows which network it is signing
+  for (it should, loudly, for the demo).
+- **Suggested fix**: say in section 11 that the provider's passphrase wins, and show the network in the approval window.
+
+### 22. minor: swaps need the build-then-send pattern; the guide shows `swap()`
+
+- **Where**: section 11, the `@hana-id/sodax` README ("call `sendTransaction` from the user's click").
+- **What a partner hits**: `sodax.swaps.swap({ raw: false, walletProvider })` awaits allowance and simulation before it
+  signs, so Hana's window opens outside the click (blocked, then the launcher button). The sample builds with
+  `createIntent({ raw: true })`, sends with the provider in the click, then repeats what `swap()` does after signing:
+  `sodax.api.swaps.submitTx`, with `relayTxAndWaitPacket` + `postExecution` as the fallback, and polls
+  `getDetailedStatus`. That's about 60 lines a partner shouldn't have to reverse-engineer from Sodax's source.
+  `hana.prepareApproval()` at the top of the click is the other way and is documented on `HanaClient`, but not in the
+  Sodax section.
+- **Suggested fix**: a "Sodax swap from a click" recipe in section 11 (either pattern), or a helper in `@hana-id/sodax`
+  that takes a built intent and does send + submit + status.
+
 ## What worked well
 
 - The tarballs installed cleanly with plain npm from `file:` paths (after deleting `node_modules` and the lockfile),
@@ -228,3 +293,19 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
   "Buffer is not defined". The sample sets it from the `buffer` package before the SDK loads.
 - The Sodax bundle is ~4.5 MB minified; the sample lazy-loads the Sodax page.
 - A 1 USDC (Base) to XLM quote was refused with "Input amount too low" (code -23); 0.002 ETH works.
+- **No published minimum.** Measured on 2026-11-06: the solver refuses inputs below about $1 (1.00 USDC refused,
+  1.05 accepted; 0.0004 ETH refused, 0.00045 accepted; 6.6 XLM accepted, 5 refused). A minimum per pair in the quote
+  error (or a `getMinimumInput`) would let a page say "at least X" instead of guessing.
+- **Stellar `createIntent({ raw: true })` simulates.** A Stellar-source intent can't be built for an account that
+  doesn't hold the input: the Soroban simulation fails, and the error message carries the whole simulation JSON (about
+  80 KB) with an opaque `Error(Contract, #10)` (not enough XLM) or `#42`. The sample trims it to the contract error.
+  A short message and a documented list of the asset manager's error numbers would help.
+- **Stellar time bounds.** `StellarSpokeService` builds transactions with `.setTimeout(this.maxTimeoutMs)`, where
+  `maxTimeoutMs` is the polling config (30000, milliseconds) and `setTimeout` takes seconds: built Stellar transactions
+  stay valid for about 8 hours. Harmless for the demo; probably not intended.
+- **Spam assets.** Horizon's `?asset=USDC:…` filter and wallets that match on the code alone pick up fake "USDC"
+  trustlines (one account I checked had 642 of them). Sodax's own balance read matches the issuer; partners have to as
+  well.
+- All 18 pairs between {ETH, USDC, EURC} on Base and {XLM, USDC, EURC} on Stellar quoted at about $5, both ways.
+- Constructor RPC overrides (`new Sodax({ chains: { [ChainKeys.STELLAR_MAINNET]: { sorobanRpcUrl } } })`) survive
+  `config.initialize()`, which the skill docs left me unsure about.
