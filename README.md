@@ -22,7 +22,8 @@ app: `src/hana/` (Hana), `src/identity/` and `server/` (identity token), `src/so
 
 > **Test networks, plus one capped mainnet demo.** Hana's test keys (`pk_test_…`) come from the NEAR testnet MPC and
 > are disposable until Hana's address freeze. Sodax has no testnet, so steps 5 and 6 use **Base and Stellar mainnet**
-> under Hana's sandbox "mainnet demo" exception (below): real funds on test custody. Keep less than $10 in the wallet.
+> under Hana's sandbox "mainnet demo" exception (below, on for this sample's app): real funds on test custody.
+> Keep less than $10 in the wallet.
 
 ## Prerequisites
 
@@ -49,9 +50,10 @@ Hana's partner guide is `docs/integration.md` (Hana sends it with the SDK); sect
 4. Use Hana's shared Google client (the default, nothing to set up in Google Cloud). Email sign-in is turned on per app
    by Hana; until it is, "Continue with email" answers `login_method_unavailable`.
 
-The page only works on an allowed origin. On any other origin Hana's vault stays silent, and after about 10 seconds
-the Connect page shows `vault_unavailable` with reason `no_answer`. That is also why the dev server refuses to start
-on another port (`strictPort`): if something else holds 5173, free the port rather than letting Vite pick 5174.
+The page only works on an allowed origin. On any other origin Hana's vault stays silent, and after about 3 seconds
+the Connect page shows `vault_unavailable` with reason `no_answer` (its `data.origin` names the page's origin).
+That is also why the dev server refuses to start on another port (`strictPort`): if something else holds 5173, free
+the port rather than letting Vite pick 5174.
 
 ## Install and run
 
@@ -67,8 +69,10 @@ Other commands:
 ```sh
 npm run typecheck               # page, server and tests
 npm test                        # unit tests (no network): config, errors, Support ID, token decoding, the backend,
-                                # amount formatting, the $10 cap and "Max $9" helper, the token list, Horizon parsing,
-                                # the check that a built swap belongs to the signed-in wallets
+                                # amount formatting, the cap, "Max $9" and over-cap helpers, the token list,
+                                # Horizon parsing,
+                                # the check that a built swap belongs to the signed-in wallets, the mainnet demo state
+                                # and the plain-language mainnet refusals
 npm run build                   # production build into dist/
 ```
 
@@ -106,7 +110,11 @@ vendor/SHA256SUMS                 check with: (cd vendor && shasum -a 256 -c SHA
 the same bytes. Install all four together: `@hana-id/web` and `@hana-id/sodax` depend on `@hana-id/core`, and npm would
 otherwise look for it on the registry.
 
-These are SDK **0.2.0**, packed from Hana's `develop` branch. TODO: upgrade to 0.3.0 when Hana releases it; it adds
+These are SDK **0.2.0**, packed from Hana's `develop` branch @ `556ed46` (2026-11-06): the version number is still
+0.2.0, but the tarballs include what the guide marks "SDK releases after 0.2.0", among them `hana.mainnetDemo` and the
+`mainnetDemoChanged` event, and the EIP-1193 provider letting Base through when the demo allows it. After replacing
+the tarballs, run `npm install` and restart `npm run dev` with `--force` (or delete `node_modules/.vite`): Vite's
+pre-bundled copy of the old SDK otherwise keeps being served. TODO: upgrade to 0.3.0 when Hana releases it; it adds
 `requestEmailSharing()` (the user's opt-in verified email in the identity token), which step 4 should then show.
 
 ## How the pages map to Hana's partner guide
@@ -135,17 +143,42 @@ Three things the guide asks of every page, which this sample follows:
 
 Sodax runs on **mainnet only**: its hub is Sonic mainnet and every spoke (Base, Stellar, …) is a mainnet deployment.
 There is no Sodax testnet. A test app's Hana keys, on the other hand, sign for test networks only. To show a real
-swap anyway, Hana is adding a **sandbox-only "mainnet demo" exception** for one internal demo app:
+swap anyway, Hana runs a **sandbox-only "mainnet demo"** exception, which Hana staff turn on per app (it is on for
+this sample's app on `sandbox-dev`; partner apps can't get it, and it doesn't exist in production). Under it
+(`docs/integration.md` section 12):
 
-- Base (8453) and Stellar mainnet signing is allowed for that app;
-- each transaction must be worth **less than $10**, and Hana shows a red warning: **"Real funds, test custody: these
-  funds may be lost"**; a wallet holding more than $10 gets a warning too.
+- Hana signs on **Base (8453)** and **Stellar's public network** for that app, every request through Hana's window,
+  never auto-approved;
+- each transaction may move **at most $9.99, fee included**, valued by Hana with its own, deliberately high prices for
+  ETH, XLM, USDC and EURC (not the page's price source);
+- Hana's window shows a red banner, **"Real funds, test custody: these funds may be lost"**, the request's value and
+  the wallet's balance. The pages show the same red warning.
 
-**That exception is not deployed yet.** Until it is (and it is turned on for your app), every mainnet signature on
-these pages is refused before anything is signed: `4100`, `data.reason: 'mainnet_not_allowed'`. The page explains it
-in place ("Mainnet signing needs Hana's mainnet demo exception for this app"). Everything read-only works today.
+**What the page learns.** `hana.mainnetDemo` holds the rules the vault announced (`evmChains: [8453]`, the Stellar
+passphrase, `txCapUsd: '9.99'`, the price table's review and expiry dates), or `null`; `mainnetDemoChanged` fires when
+Hana turns it on or off. `null` also means "not known yet", so the page waits for `hana.ready` before it says "off"
+(`src/hana/mainnetDemo.ts` `watchMainnetDemo`, used through `src/hana/useMainnetDemo.ts`). Balances and Sodax swap show
+it under the red warning: on, the networks and the cap; off, why every mainnet signature will be refused. The swap
+page checks Hana's cap from `txCapUsd`.
 
-| | Works now (any test key) | Needs the demo exception |
+**Refusals** come before any window, with nothing signed, and each has its own message
+(`src/hana/mainnetDemo.ts` `refusalText`, shown by `SigningError` in `src/ui/MainnetNotices.tsx`):
+
+| `data.reason` (code `4100` unless noted) | Meaning | What the page says / does |
+|---|---|---|
+| `mainnet_not_allowed` | The demo is off for the app, or the request names another mainnet | "Mainnet signing is off for this app", or which networks the demo covers |
+| `mainnet_demo_over_cap` (`data.usd`, `data.capUsd`) | Hana values the request above the cap | Hana's value against the cap, and a "Use … instead" button with the amount scaled by Hana's own numbers |
+| `mainnet_demo_unknown_call` | Hana can't tell how much the request could move | "Hana couldn't value this request", with the support details |
+| `mainnet_demo_unpriced` | It moves an asset Hana has no price for | Hana prices ETH, XLM, USDC and EURC only |
+| `mainnet_demo_prices_stale` | Hana's price table expired | Nothing is signed until Hana reviews it: tell Hana |
+| `mainnet_demo_unconfirmed` (code `api_unavailable`) | The vault couldn't confirm with Hana's API that the demo is still on | Try again in a few seconds |
+
+**Hana's prices aren't the page's.** The page pre-checks the cap and aims "Max $9" with Sodax's oracle. Hana's own
+prices are higher on purpose and aren't given to the page, so a swap the page shows at about $9 can still come back
+`mainnet_demo_over_cap` (ETH most of all). The refusal carries Hana's value; the page scales the amount down by it and
+offers the smaller amount in one click. See `FRICTION.md`.
+
+| | Any test key | Needs the demo on for the app |
 |---|---|---|
 | Balances on Base and Stellar, USD values, trustline status | yes | |
 | Read-only preview of any public address pair (signed out) | yes | |
@@ -153,15 +186,9 @@ in place ("Mainnet signing needs Hana's mainnet demo exception for this app"). E
 | ERC-20 allowance check, the unsigned `approve` | yes | |
 | Building the swap intent (`createIntent({ raw: true })`), both directions | yes (Stellar: the account must hold the input, Sodax simulates it) | |
 | Add USDC / EURC trustline (Stellar `change_trust`) | | yes |
-| Approve USDC / EURC on Base | | yes, and an SDK update (below) |
-| Sign and send the swap, then Sodax's status and the balance watch | | yes (Base side: and an SDK update) |
+| Approve USDC / EURC on Base | | yes |
+| Sign and send the swap, either direction, then Sodax's status and the balance watch | | yes |
 | Hana's Sodax provider on Base Sepolia (0 ETH self-transfer) | yes (needs Base Sepolia ETH) | |
-
-**Base needs more than the vault change.** SDK 0.2.0's EIP-1193 provider refuses mainnet EVM chains for a test key
-itself, in the page, before it asks the vault (`wallet_switchEthereumChain` and every transaction on a chain outside
-Hana's testnet list answer `4100 mainnet_not_allowed`). So Stellar → Base can work as soon as the vault allows Stellar
-mainnet for the app, while Base → Stellar (and any Base approval) also needs an SDK release that knows about the
-exception. See `FRICTION.md`.
 
 ### Demo script
 
@@ -173,12 +200,14 @@ exception. See `FRICTION.md`.
    - about **5 XLM** to the Stellar address. 1 XLM creates the account, each trustline locks 0.5 XLM more, and the rest
      pays fees.
 3. Press **Refresh**: ETH and XLM appear with their USD values. USDC on Stellar shows "No trustline": press **Add USDC
-   trustline** and approve in Hana's window (a mainnet signature: needs the demo exception).
+   trustline** and approve in Hana's window (a Stellar mainnet signature, under the demo).
 4. Open Sodax swap (step 6). **Base → Stellar**, pay **ETH**, receive **USDC** (or XLM). Press **Max $9**, or type an
    amount; the quote updates as you type. Check "you receive about" and the USD estimate.
-5. **Build swap**: the page checks what the swap needs (trustline, balance, the $10 cap) and builds the intent; it shows
-   what is sent, the minimum received and the intent hash.
-6. **Swap with Hana**: Hana's window opens; approve. The page links the Base transaction (Basescan), hands it to Sodax,
+5. **Build swap**: the page checks what the swap needs (trustline, balance, Hana's $9.99 cap by Sodax's
+   prices) and builds the intent; it shows what is sent, the minimum received and the intent hash.
+6. **Swap with Hana**: Hana's window opens with its value of the swap; approve. If Hana values it over $9.99 (its
+   prices are higher than Sodax's, ETH most of all), nothing opens: the page shows Hana's value and a "Use … instead"
+   button; press it, build again and swap. The page links the Base transaction (Basescan), hands it to Sodax,
    and shows Sodax's status (relay, the intent on Sonic, the solver) while it polls your USDC balance on Stellar.
 7. When the USDC arrives (usually a minute or two) the Stellar card highlights it with `+…`. If it takes longer, the page
    says "Still settling" and keeps checking; after 15 minutes it stops and offers "Keep watching".
@@ -192,9 +221,10 @@ Afterwards, move what's left to a wallet you control: these keys are test custod
 - **Quote** (`src/sodax/swap.ts` `quote`): `sodax.swaps.getQuote` for the pair and amount. Read-only, live mainnet
   prices. Below about $1 of input Sodax's solver answers `-23` "Input amount too low"; Sodax publishes no minimum, so
   the page shows a $1.05 hint and lets the quote decide.
-- **The cap** (`src/swap/limits.ts`): the input and the quoted output are valued with Sodax's oracle; at $10 or more
-  the page won't build. "Max $9" is the least of about $9 worth and what the wallet can spend, keeping 0.00005 ETH or
-  0.5 XLM back for fees.
+- **The cap** (`src/swap/limits.ts`): the input and the quoted output are valued with Sodax's oracle; above Hana's cap
+  (`hana.mainnetDemo.txCapUsd`, $9.99) the page won't build. Hana re-values every request with its own prices and has
+  the last word (`mainnet_demo_over_cap`, then `amountUnderCap` scales the amount by Hana's value). "Max $9" is the
+  least of about $9 worth and what the wallet can spend, keeping 0.00005 ETH or 0.5 XLM back for fees.
 - **Approval** (`checkApproval`): USDC and EURC on Base need an ERC-20 allowance for Sodax's asset manager:
   `sodax.swaps.isAllowanceValid` and, when it's short, the unsigned `sodax.swaps.approve({ raw: true })`, sent with
   Hana's provider in its own click. ETH and Stellar inputs need none.
@@ -257,7 +287,7 @@ the balance reader matches the issuer exactly.
 
 USD values come from **Sodax's own price oracle** (`sodax.backendApi.getOracleCandles`, the latest one-minute close,
 cached by Sodax for about 10 seconds and by the page for 30). They are labelled approximate everywhere: they drive the
-display, the $10 cap check and "Max $9"; what a swap returns is the solver's quote.
+display, the page's cap check and "Max $9" (Hana values each request with its own prices); what a swap returns is the solver's quote.
 
 ## Read-only preview
 
@@ -281,13 +311,14 @@ terms if you want them shown). Type is Schibsted Grotesk and JetBrains Mono, ico
 src/
   main.tsx              HanaProvider at the root
   tokens.ts             the demo tokens (addresses, issuers, sources) and the check against Sodax's config
-  hana/                 config (key, environment, chains, mainnet endpoints), errors, EVM and Stellar helpers
+  hana/                 config (key, environment, chains, mainnet endpoints), errors, the mainnet demo
+                        state, EVM and Stellar helpers
   identity/             token decoding for display, the Support ID from `sub`, the call to the backend
   balances/             Base (viem) and Stellar (Horizon) balance readers, formatting, the balances hook and panel,
                         the read-only preview addresses, explorer links
   sodax/                the Sodax instance, quote / approval / intent / send / status, trustlines, oracle prices,
                         Hana's Sodax providers, the Buffer polyfill
-  swap/                 the $10 cap, "Max $9" and minimum helpers, the post-send tracker
+  swap/                 the cap, "Max $9" and minimum helpers, the post-send tracker
   pages/                one file per step
   ui/                   presentational pieces (panels, code blocks, notices, copy buttons, theme switch)
 server/                 the identity token backend (Node, jose): verify.ts, app.ts, index.ts

@@ -3,44 +3,53 @@
 > This file is feedback for Hana from building this sample as a new partner would. It is not part of the partner
 > flow: partners follow `README.md`. Delete it before sharing the sample outside Hana.
 
-Built on 2026-11-06 against Hana ID SDK **0.2.0** (items 18–22 added the same day, with the Base ⇄ Stellar mainnet demo), packed from `Hana-Technology/hana-id` `origin/develop` @ `8a797fe`,
-using only the partner guide (`docs/integration.md`), the four package READMEs, the packages' type declarations and the
-public sandbox-dev endpoints. Where I had to read Hana's internal source or docs to get unstuck, the entry says so.
+Built on 2026-11-06 against Hana ID SDK **0.2.0**, packed from `Hana-Technology/hana-id` `origin/develop` @ `8a797fe`
+(items 1–22). Re-checked the same day against the tarballs repacked from `develop` @ **`556ed46`** (the mainnet demo,
+D427's friction fixes): the Status column says what that commit fixed, and items 23–28 are new. Using only the partner
+guide (`docs/integration.md`), the four package READMEs, the packages' type declarations and the public sandbox-dev
+endpoints. Where I had to read Hana's internal source or docs to get unstuck, the entry says so.
 
 Severity: **blocker** (a partner can't continue), **major** (a partner gets stuck, ships a bug, or needs to ask Hana),
 **minor** (confusing or slower than it should be).
 
 ## Summary
 
-| # | Severity | Area | Item |
-|---|---|---|---|
-| 1 | major | Docs: security | The guide's verifier accepts every app's tokens if `HANA_APP_ID` is unset |
-| 2 | major | Docs / portal | No partner documentation of the partner portal; section 1 still says "send Hana" |
-| 3 | major | Docs / portal | Where to find the app id (`app_…`) and the identity key pins is never said |
-| 4 | major | Docs: Sodax | "Integrate and test on chain testnets" has no Sodax flow behind it |
-| 5 | major | Dev loop | A busy port 5173 silently becomes an unallowed origin; the failure takes ~10 s and says `no_answer` |
-| 6 | minor | SDK: React | `useHana().login()` takes no options: email sign-in in React needs `client.login({ method })` |
-| 7 | minor | SDK | No way to know which sign-in methods the app offers before calling `login()` |
-| 8 | minor | Packaging | `@sodax/types@2.1.0` in the install line doesn't match `@sodax/sdk` 2.2.0's pinned types |
-| 9 | minor | Docs | The Support ID derivation leaves bit order and case unstated; no helper is exported |
-| 10 | minor | Docs | The partner guide points at internal files and decision numbers a partner can't open |
-| 11 | minor | Docs | The "Last verified" header is a long internal changelog |
-| 12 | minor | Docs / product | "NEAR testnet" in the environment table reads like the wallet's chain; there is no NEAR wallet |
-| 13 | minor | Docs: Sodax | Mainnet chains in a test app's `evm.chains`: allowed or not? And does the refusal come before or after the popup? |
-| 14 | minor | Docs | `eth_signTransaction`: does Hana fill nonce, gas and fees, as it does for `eth_sendTransaction`? |
-| 15 | minor | Packaging | Installing without the core tarball sends npm to the public registry for `@hana-id/core` |
-| 16 | minor | SDK | The User ID (`sub`) isn't on the client; only inside the identity token |
-| 17 | minor | Docs | Small mismatches between the guide and the types |
-| 18 | major | SDK: mainnet demo | SDK 0.2.0 refuses Base mainnet for a test key in the page: the vault exception alone won't enable Base |
-| 19 | major | Docs / product: mainnet demo | The exception's rules (what counts toward $10, which price) and whether an app has it are invisible to the page |
-| 20 | minor | SDK: EVM | A test app can't read Base mainnet through `hana.ethereum` either; a second client is needed for balances |
-| 21 | minor | SDK: Stellar | One Stellar network per `createHana`, but the Sodax Stellar provider signs for another |
-| 22 | minor | SDK: Sodax adapter | `sodax.swaps.swap()` can't be used from a click as-is; the guide should show the build-then-send pattern for swaps |
+| # | Severity | Area | Item | Status (`556ed46`) |
+|---|---|---|---|---|
+| 1 | major | Docs: security | The guide's verifier accepts every app's tokens if `HANA_APP_ID` is unset | resolved |
+| 2 | major | Docs / portal | No partner documentation of the partner portal; section 1 still says "send Hana" | resolved |
+| 3 | major | Docs / portal | Where to find the app id (`app_…`) and the identity key pins is never said | resolved |
+| 4 | major | Docs: Sodax | "Integrate and test on chain testnets" has no Sodax flow behind it | resolved |
+| 5 | major | Dev loop | A busy port 5173 silently becomes an unallowed origin; the failure takes ~10 s and says `no_answer` | resolved |
+| 6 | minor | SDK: React | `useHana().login()` takes no options: email sign-in in React needs `client.login({ method })` | resolved |
+| 7 | minor | SDK | No way to know which sign-in methods the app offers before calling `login()` | open (deferred by Hana) |
+| 8 | minor | Packaging | `@sodax/types@2.1.0` in the install line doesn't match `@sodax/sdk` 2.2.0's pinned types | resolved |
+| 9 | minor | Docs | The Support ID derivation leaves bit order and case unstated; no helper is exported | resolved |
+| 10 | minor | Docs | The partner guide points at internal files and decision numbers a partner can't open | resolved (guide, READMEs); see 28 |
+| 11 | minor | Docs | The "Last verified" header is a long internal changelog | resolved |
+| 12 | minor | Docs / product | "NEAR testnet" in the environment table reads like the wallet's chain; there is no NEAR wallet | resolved |
+| 13 | minor | Docs: Sodax | Mainnet chains in a test app's `evm.chains`: allowed or not? And does the refusal come before or after the popup? | resolved |
+| 14 | minor | Docs | `eth_signTransaction`: does Hana fill nonce, gas and fees, as it does for `eth_sendTransaction`? | resolved |
+| 15 | minor | Packaging | Installing without the core tarball sends npm to the public registry for `@hana-id/core` | mostly resolved |
+| 16 | minor | SDK | The User ID (`sub`) isn't on the client; only inside the identity token | open (deferred by Hana) |
+| 17 | minor | Docs | Small mismatches between the guide and the types | resolved |
+| 18 | major | SDK: mainnet demo | SDK 0.2.0 refuses Base mainnet for a test key in the page: the vault exception alone won't enable Base | resolved |
+| 19 | major | Docs / product: mainnet demo | The exception's rules (what counts toward $10, which price) and whether an app has it are invisible to the page | mostly resolved; prices: 23 |
+| 20 | minor | SDK: EVM | A test app can't read Base mainnet through `hana.ethereum` either; a second client is needed for balances | open (narrower) |
+| 21 | minor | SDK: Stellar | One Stellar network per `createHana`, but the Sodax Stellar provider signs for another | resolved |
+| 22 | minor | SDK: Sodax adapter | `sodax.swaps.swap()` can't be used from a click as-is; the guide should show the build-then-send pattern for swaps | mostly resolved |
+| 23 | major | Mainnet demo | Hana's prices aren't visible to the page, so the page's own cap check passes and Hana refuses | new |
+| 24 | minor | Mainnet demo | The type and format of `data.usd` / `data.capUsd` aren't stated | new |
+| 25 | minor | Mainnet demo | `mainnet_demo_unconfirmed` (`api_unavailable`) isn't in the guide | new |
+| 26 | minor | Mainnet demo | What the demo can value isn't in the guide, so `mainnet_demo_unknown_call` can't be avoided up front | new |
+| 27 | minor | Mainnet demo | `hana.mainnetDemo` is null for "off" and for "not known yet"; no React hook; the READMEs don't mention it | new |
+| 28 | minor | Packaging | Shipped type comments cite decision numbers and internal docs; `MainnetDemo`'s says it holds a price table | new |
 
 ## Details
 
 ### 1. major: the guide's verifier accepts every app's tokens if `HANA_APP_ID` is unset
 
+- **Status (`556ed46`)**: **Resolved** (D427). The guide's verifier reads `HANA_APP_ID`, `HANA_IDENTITY_ISSUER` and `HANA_IDENTITY_PINS` once and throws with the setting's name when one is unset or malformed (an app id that isn't `app_…`, a non-`https` issuer, pins that aren't thumbprints); unpinned is the explicit `jwks-only`. The guide lists sandbox-dev's issuer and both thumbprints. The sample's `createHanaVerifier` already refused to start without its settings.
 - **Where**: `docs/integration.md` section 15, "Verify it (Node, `jose`)"; also `examples/identity-verify/src/verify.ts`.
 - **What a partner hits**: the snippet reads `const HANA_APP_ID = process.env.HANA_APP_ID!;` and passes
   `audience: HANA_APP_ID` to `jwtVerify`. If the variable is missing (a new deploy, a typo, a staging box), `audience`
@@ -54,6 +63,7 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 
 ### 2. major: no partner documentation of the partner portal
 
+- **Status (`556ed46`)**: **Resolved** (D427). Section 1 is now "Your app and the partner portal": what Hana still does in the pilot, signing in by invite, the app page's tabs, origins as guarded changes with their delay, members. "Send Hana" is gone.
 - **Where**: `docs/integration.md` section 1 "Get an app" and the `@hana-id/web` README "Before you start".
 - **What a partner hits**: both say Hana registers apps during the pilot and that "the self-serve dashboard comes with
   batch C" (section 7 adds "the dashboard in batch C"). The partner portal is live at
@@ -68,6 +78,7 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 
 ### 3. major: where do the app id and the identity key pins come from?
 
+- **Status (`556ed46`)**: **Resolved** (D427). Section 1's table names the publishable key, the app id (the app page's header, with a Copy button) and the identity issuer with its pins, and where each one goes.
 - **Where**: section 15 ("From Hana's partner console / your Hana app page. Not secrets." and "confirm the list with
   Hana out of band"); section 1 lists only the publishable key as what you get.
 - **What a partner hits**: the backend needs `aud = app_…`, which the page never sees (the SDK takes only the
@@ -79,6 +90,7 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 
 ### 4. major: "integrate and test on chain testnets" has no Sodax flow behind it
 
+- **Status (`556ed46`)**: **Resolved** (D427). Section 2 says "Sodax has no testnet" up front, with a table of what works with a test key (quotes and `createIntent({ raw: true })` read-only, the adapters with testnet transactions) and what doesn't.
 - **Where**: section 2 "Testnet quick start (Sodax)", section 11, `@hana-id/sodax` README "Test networks only".
 - **What a partner hits**: the quick start binds `createSodaxEvmProvider` to Base Sepolia and the Stellar provider to
   the Stellar testnet, and says to "integrate and test on chain testnets". But Sodax has no testnet: its hub is Sonic
@@ -94,6 +106,7 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 
 ### 5. major: a busy port 5173 silently becomes an unallowed origin
 
+- **Status (`556ed46`)**: **Resolved** (D427). Sections 1 and 3 show `strictPort` and the 5173/5174 case; `no_answer` now comes after about 3 s (not 10) and its `data.origin` and message name the page's origin. A distinct `origin_not_allowed` hint was rejected on purpose (it would tell any framing page whether a key or origin is valid). The sample's README now says 3 s.
 - **Where**: section 1 (origins are exact), section 3 (`no_answer` after ~10 s), section 5.
 - **What a partner hits**: Vite (and most dev servers) move to 5174 when 5173 is taken, so the page runs on an origin
   that isn't allowed. The vault stays silent by design and the page learns it ~10 s later as
@@ -106,6 +119,7 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 
 ### 6. minor: `useHana().login()` takes no options
 
+- **Status (`556ed46`)**: **Resolved** (D427, in the `556ed46` tarballs). `useHana().login(options)` passes `{ method, emailHint }` and ignores an event argument; the React README and section 10 show it. The sample's Connect page still calls `client.login({ method })`, which keeps working; switching it is optional.
 - **Where**: section 10 "React", `@hana-id/react` README, `UseHanaResult.login(): Promise<HanaAddresses>`.
 - **What a partner hits**: section 4 shows `hana.login({ method: 'email', emailHint })`, but the React hook's `login`
   ignores its arguments (so `onClick={login}` works). A React partner who wants "Continue with Google" and "Continue
@@ -116,6 +130,7 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 
 ### 7. minor: which sign-in methods does my app offer?
 
+- **Status (`556ed46`)**: **Open**, deferred by Hana (D427). A page still learns that email is off from `login_method_unavailable` after the click.
 - **Where**: section 4 "Email login" ("off until Hana turns it on for your app").
 - **What a partner hits**: there is no `hana.loginMethods` (the vault already reads them with `GET /v1/app`), so a page
   can't hide the email button when email is off; it finds out from `login_method_unavailable` after the click.
@@ -123,6 +138,7 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 
 ### 8. minor: the `@sodax/types` version in the install line
 
+- **Status (`556ed46`)**: **Resolved** (D427). The install line says "the `@sodax/types` your `@sodax/sdk` uses"; `@hana-id/sodax` is typed and tested against 2.2.0 (peer `^2.2.0`) and honours 2.2.0's `expectedChainId`.
 - **Where**: section 2 install line `npm install ./hana-id-sodax-0.2.0.tgz @sodax/types@2.1.0`, `@hana-id/sodax`
   README.
 - **What a partner hits**: `@sodax/sdk` 2.2.0 (current since 2026-10-12) depends on `@sodax/types` **2.2.0** exactly.
@@ -136,6 +152,7 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 
 ### 9. minor: the Support ID derivation is under-specified
 
+- **Status (`556ed46`)**: **Resolved** (D427). `supportIdFromSub` is exported from `@hana-id/core` (and `@hana-id/core/support-id`), with the format and the test vector `u1_ASNFZ4mrze8BI0VniavN7w` → `HANA-04HM-ASW9` in the core README. The sample still has its own copy (`src/identity/support-id.ts`, same vector); it can switch to the export.
 - **Where**: section 15, `sub` row ("Crockford base32 of the first 5 bytes of the 16 the `sub`'s base64url encodes").
 - **What a partner hits**: bit order, case and padding aren't stated, and there's no test vector, so a partner's
   backend can't be sure it computes the same ID the SDK shows. I read `packages/console-core/src/users.ts` (internal,
@@ -145,6 +162,7 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 
 ### 10. minor: the partner guide points at things a partner can't open
 
+- **Status (`556ed46`)**: **Resolved** for the guide and the four READMEs (D427: a test bans internal paths and decision numbers there). The shipped `.d.ts` comments still cite them: item 28.
 - **Where**: throughout `docs/integration.md`: `docs/batch-b-spec.md`, `docs/operations.md` "Releasing the SDK
   packages", `examples/identity-verify/src/verify.ts`, `apps/smoke/README.md` "Timings", `docs/identity-token-spec.md`,
   "build plan batch 8a/8b", `admin app:settings …`, and dozens of decision numbers (D39, D262, D405, …). The package
@@ -155,12 +173,14 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 
 ### 11. minor: the "Last verified" header
 
+- **Status (`556ed46`)**: **Resolved** (D427): one line, "Last verified against code: 2026-11-06, SDK 0.2.0".
 - **Where**: the top of `docs/integration.md`: one paragraph of ~20 branch names and decision numbers.
 - **What a partner hits**: a wall of internal history before the first useful sentence.
 - **Suggested fix**: keep "Last verified: <date>, SDK <version>" for partners and move the history to a changelog.
 
 ### 12. minor: "NEAR testnet" reads like the wallet's chain
 
+- **Status (`556ed46`)**: **Resolved** (D427): a "NEAR is Hana's chain, not your users'" box at the top of the guide.
 - **Where**: `@hana-id/web` README's environment table ("Network: NEAR testnet"), section 3's `environment` comment.
 - **What a partner hits**: Hana is introduced as NEAR-MPC based, the environment's network is "NEAR testnet", yet the
   wallets are Stellar and EVM and the SDK has no NEAR account or signer. (My own brief asked for "a NEAR testnet
@@ -170,6 +190,7 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 
 ### 13. minor: mainnet chains in a test app's config, and when the refusal happens
 
+- **Status (`556ed46`)**: **Resolved** (D427, D428). Section 2 step 4: a test app may list mainnet chains in `evm.chains` (reads work, signing and switching are refused); section 11: through the EVM adapter the popup opens in the click and closes at once when the refusal comes.
 - **Where**: section 2 step 4 ("test networks only"), section 11 (the EVM provider "must be in your `evm.chains`" and
   "opens the approval popup before its own chain check"), section 12 ("refuses … before any popup or policy").
 - **What a partner hits**: to hand a Sodax mainnet intent to Hana's provider you must list Base mainnet (8453) in
@@ -182,6 +203,7 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 
 ### 14. minor: `eth_signTransaction` filling
 
+- **Status (`556ed46`)**: **Resolved** (D427). Section 8's EVM table: `eth_signTransaction` fills a missing nonce, gas and fees as `eth_sendTransaction` does, but neither queues nor broadcasts. The sample still prepares every field itself, which stays correct.
 - **Where**: section 8, EVM table: `eth_sendTransaction` "the SDK fills nonce, gas and fees"; `eth_signTransaction`
   only "approval".
 - **What a partner hits**: it isn't said whether `eth_signTransaction` fills missing fields. The sample prepares a full
@@ -190,6 +212,7 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 
 ### 15. minor: installing without the core tarball
 
+- **Status (`556ed46`)**: **Mostly resolved.** Section 2 calls `@hana-id/*` "the reserved scope" and says to install every package, core included, from its tarball, never from a registry. Whether Hana actually owns the npm org isn't something a partner can check; Hana deferred the rest (D427).
 - **Where**: section 2, the package table.
 - **What a partner hits**: `@hana-id/web` and `@hana-id/sodax` depend on `@hana-id/core@^0.2.0` by range. Install web
   without the core tarball and npm asks the public registry for `@hana-id/core`; today that 404s (none of the four
@@ -200,6 +223,7 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 
 ### 16. minor: the User ID isn't on the client
 
+- **Status (`556ed46`)**: **Open**, deferred by Hana (D427). The sample still decodes the identity token to show the User ID.
 - **Where**: section 4 "Support ID", section 15 (`sub` is "the user's User ID in the partner console").
 - **What a partner hits**: `hana.supportId` exists, the User ID doesn't; the page has to decode an identity token to
   show it next to the Support ID.
@@ -208,6 +232,7 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 
 ### 17. minor: small mismatches between the guide and the types
 
+- **Status (`556ed46`)**: **Resolved.** Section 8 shows `{ signedMessage, signerAddress }`; section 11 says the adapter is typed against `@sodax/types` 2.2.0; every README says Hana sends SHA-256 checksums to check.
 - `hana.stellar.signMessage` resolves `{ signedMessage, signerAddress }`; section 8 shows `{ signedMessage }`.
 - Section 11 says the adapter is "tested against mocks of the `@sodax/sdk` 2.1.0 call patterns"; the current Sodax is
   2.2.0 (see 8).
@@ -217,6 +242,7 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 
 ### 18. major: SDK 0.2.0 refuses Base mainnet for a test key in the page
 
+- **Status (`556ed46`)**: **Resolved** (D428, in the `556ed46` tarballs). The vault announces the demo to the SDK (`hana.mainnetDemo`, `evmChains: [8453]`), and the EIP-1193 provider's early test-key check now lets exactly those chains through, so `wallet_switchEthereumChain` to 8453 and Base transactions reach the vault, which decides each one. The sample dropped its "Base needs an SDK update" text. Read from the shipped JS and types; not tried with a live session (no sign-in from automation).
 - **Where**: `@hana-id/web` `dist/lib/client/ethereum.js`, `#testnetOnly`: called from `#chainParam`
   (`wallet_switchEthereumChain`) and `#txCall` (every `eth_sendTransaction` / `eth_signTransaction`). For a
   `pk_test_` app any chain outside `TEST_EVM_CHAINS` throws `4100 mainnet_not_allowed` before the vault is asked.
@@ -231,6 +257,7 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 
 ### 19. major: the demo exception's rules aren't visible to the page
 
+- **Status (`556ed46`)**: **Mostly resolved** (D428). Whether the app has the demo, and its rules, are on the client: `hana.mainnetDemo` (`evmChains`, the Stellar passphrase, `txCapUsd: '9.99'`, the price table's review and expiry dates) and `mainnetDemoChanged`; the sample shows them on Balances and Sodax swap. A cap refusal has its own reason, `mainnet_demo_over_cap`, with `data.usd` and `data.capUsd`, and the others theirs (`mainnet_demo_unknown_call`, `mainnet_demo_unpriced`, `mainnet_demo_prices_stale`); the sample maps each to a plain message. Section 12 says the cap is $9.99 per transaction, fee included, valued with Hana's own deliberately high prices for ETH, XLM, USDC and EURC. What's left: the prices themselves (23), and which requests can be valued (26).
 - **Where**: the exception as described (mainnet Base and Stellar, per-transaction cap < $10, a red "Real funds, test
   custody" warning, a warning above $10 held).
 - **What a partner hits**: to avoid sending users into a refusal, the page pre-checks the cap, but it has to guess how
@@ -246,6 +273,7 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 
 ### 20. minor: no Base mainnet reads through `hana.ethereum` for a test app
 
+- **Status (`556ed46`)**: **Open, narrower.** With the demo on, a test app can switch `hana.ethereum` to 8453 and read through it. Without it, switching is refused, yet section 2 step 4 says reads "work there" for mainnet chains in `evm.chains`, while section 8 says reads go to the *current* chain's `rpcUrl`: which is it? The sample keeps its own viem client for balances either way.
 - **Where**: the same `#testnetOnly` (item 18), section 8's "read-only methods are forwarded to the chain's rpcUrl".
 - **What a partner hits**: reads go to the provider's current chain only, and a test app can't switch to 8453, so
   `eth_getBalance` on Base mainnet isn't possible through Hana even though 8453 is in `evm.chains`. The sample reads
@@ -254,6 +282,7 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 
 ### 21. minor: one Stellar network per `createHana`, another for the Sodax provider
 
+- **Status (`556ed46`)**: **Resolved** (D428). Section 12: the passphrase passed to `hana.stellar.signTransaction` (the Sodax Stellar provider's) wins, the approval window shows it, and `getNetwork()` still reports `createHana`'s. The sample's providers comment says so.
 - **Where**: `createHana({ stellar: { networkPassphrase } })`, `createSodaxStellarProvider(hana, { networkPassphrase })`.
 - **What a partner hits**: the sample keeps `createHana`'s Stellar network on the testnet (the Sign page) and builds the
   Sodax provider with the pubnet passphrase, which it passes on every signature. It works, but `hana.stellar.getNetwork()`
@@ -264,6 +293,7 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 
 ### 22. minor: swaps need the build-then-send pattern; the guide shows `swap()`
 
+- **Status (`556ed46`)**: **Mostly resolved** (D427). Section 11 now has "Build before the click" (`createIntent({ raw: true })`, then `evmProvider.sendTransaction(tx)` in the click) and points at `hana.prepareApproval()`. What `swap()` does after signing (`submitTx`, the relay fallback, status polling) is still the partner's to reverse-engineer from Sodax.
 - **Where**: section 11, the `@hana-id/sodax` README ("call `sendTransaction` from the user's click").
 - **What a partner hits**: `sodax.swaps.swap({ raw: false, walletProvider })` awaits allowance and simulation before it
   signs, so Hana's window opens outside the click (blocked, then the launcher button). The sample builds with
@@ -274,6 +304,80 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
   Sodax section.
 - **Suggested fix**: a "Sodax swap from a click" recipe in section 11 (either pattern), or a helper in `@hana-id/sodax`
   that takes a built intent and does send + submit + status.
+
+### 23. major: Hana's demo prices aren't visible to the page
+
+- **Where**: section 12 ("Hana values each request with its own, deliberately high prices (not the page's price
+  source)"); `MainnetDemo` carries `pricesReviewedAt` and `pricesValidUntilMs` but no prices.
+- **What a partner hits**: the page can read the cap (`txCapUsd`) but not how Hana will value the request, so its own
+  pre-check (Sodax's oracle) says "under $9.99" and Hana then refuses with `mainnet_demo_over_cap`. "Deliberately high"
+  is a lot: Hana's table (read from `packages/core/src/mainnet-demo.ts` and the mainnet demo spec, both internal) prices
+  ETH at $8,000, XLM at $1.00, USDC at $1.05 and EURC at $1.35. At those prices the cap is about 0.00124 ETH and about
+  9.9 XLM, so the sample's "Max $9" of ETH or XLM, valued at market, is refused every time, and for XLM the window
+  between Sodax's measured minimum (about 6.6 XLM) and Hana's cap is narrow. The sample can't fix this from the docs:
+  it explains that Hana's prices are higher, and after a refusal scales the amount by `data.usd` / `data.capUsd`
+  (`amountUnderCap`) and offers it in one click. A partner without that would just see "over the limit" for an amount
+  their own page showed at $9.
+- **Suggested fix**: put the price table on `hana.mainnetDemo` (`prices: { ETH: '8000', … }`, per chain and asset) or
+  list it in section 12, so a page can aim under Hana's value; or offer `hana.estimateMainnetDemo(tx)` that returns
+  the vault's value without opening a window.
+
+### 24. minor: the type and format of `data.usd` and `data.capUsd`
+
+- **Where**: section 12 ("`mainnet_demo_over_cap` (`data.usd`, `data.capUsd`)"), the `MainnetDemo` doc comment.
+- **What a partner hits**: nothing says whether these are numbers, micros like `txCapUsdMicros`, or strings. They are
+  display strings such as `"$12.40"` (rounded up to the cent; read from `packages/web/src/vault/signing.ts`). The
+  sample parses `"$12.40"`, `"12.40"` and numbers to be safe.
+- **Suggested fix**: one line: "`data.usd` and `data.capUsd` are strings like `"$12.40"`, rounded up", and perhaps
+  `data.usdMicros` for arithmetic (the cap already has `txCapUsdMicros`).
+
+### 25. minor: `mainnet_demo_unconfirmed` isn't in the guide
+
+- **Where**: section 12's refusal list; section 13.
+- **What a partner hits**: before each demo signature the vault re-checks with Hana's API that the demo is still on;
+  when that check fails it refuses with `api_unavailable` and `data.reason: 'mainnet_demo_unconfirmed'` (found in
+  `packages/web/src/vault/vault.ts`). The guide lists the four `4100` reasons only, so a page shows a generic "Hana's
+  service didn't answer". The sample maps it to "couldn't confirm the demo just now, try again".
+- **Suggested fix**: add it to section 12's list (and to `api_unavailable`'s reasons in section 13).
+
+### 26. minor: what the demo can value isn't in the guide
+
+- **Where**: section 12 (`mainnet_demo_unknown_call`).
+- **What a partner hits**: the vault refuses anything it can't value, but the guide doesn't say what it can: plain
+  sends, ERC-20 `transfer`/`approve` of the priced tokens (an approval valued at its amount, so an unlimited approval
+  is refused), Sodax asset-manager deposits with Sodax's own hub calls, Stellar payments, `createAccount`,
+  `changeTrust` (fee only), and the Sodax Soroban deposit; typed data, Stellar auth entries and fee bumps are refused
+  (all from the internal spec). A partner can't tell in advance whether, say, a `Permit`-based flow or a path payment
+  will work, or why a request came back `unknown_call`. The fee counts toward the cap too (the guide says "fee
+  included", which is enough for that part).
+- **Suggested fix**: a short table in section 12 of what the demo values and how (the spec's "What can be valued").
+
+### 27. minor: `hana.mainnetDemo` is null both for "off" and "not known yet"
+
+- **Where**: `HanaClient.mainnetDemo` ("or null (not on, a production env, or before the vault connected)"), section
+  12, `@hana-id/react`.
+- **What a partner hits**: a page that reads `hana.mainnetDemo` at first render says "off" for an app that has it on.
+  The sample waits for `hana.ready` before it says "off" (the vault announces the demo before `ready`, which I read in
+  the vault's source: the guide doesn't promise that order), and keeps listening to `mainnetDemoChanged`. There is no
+  React hook for it, so the sample has its own (`useMainnetDemo`). And the four READMEs don't mention `mainnetDemo` at
+  all; only section 12 of the guide does.
+- **Suggested fix**: say in section 12 that the state is final once `ready` resolves (or add a `mainnetDemoKnown`
+  flag), add `useMainnetDemo()` to `@hana-id/react`, and one line in the web README's client table.
+
+### 28. minor: internal references in the shipped types, and one version for different builds
+
+- **Where**: `@hana-id/web` `dist/lib/client/client.d.ts` (and others): "Hana's mainnet demo exception for this app
+  (D428; docs/integration.md "Test and live keys")", "Sent only by a dev testnet build of the vault, for apps Hana
+  staff switched on"; the `@hana-id/react` store's "docs/batch-b-spec.md, React", "batch C15".
+- **What a partner hits**: D427's lint keeps decision numbers and internal paths out of the guide and the READMEs, but
+  the editor tooltips a partner reads most are the `.d.ts` comments, which still have them. `MainnetDemo`'s comment
+  also says it holds "Hana's price table", but it holds only the table's dates (see 23).
+  Separately, these tarballs are still version 0.2.0 although they differ from the 0.2.0 built from `8a797fe`: the
+  guide marks features "SDK releases after 0.2.0" while `package.json` says 0.2.0, so a partner can't tell which build
+  they have except by the SHA-256. (In this repo, the already-running Vite dev server kept serving its pre-bundled copy
+  of the old SDK after the tarballs were replaced, and the demo state read "off"; a restart with `--force` is needed.)
+- **Suggested fix**: extend the lint to the emitted `.d.ts` files, fix `MainnetDemo`'s comment, and give repacked
+  tarballs a prerelease version (`0.2.1-dev.556ed46`).
 
 ## What worked well
 
