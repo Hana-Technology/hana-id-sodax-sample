@@ -14,6 +14,7 @@ import { baseMainnetProvider, baseSepoliaProvider, stellarMainnetProvider } from
 import {
   buildSwap,
   checkApproval,
+  checkBuiltFor,
   quote,
   sendSwap,
   SLIPPAGE_BPS,
@@ -122,7 +123,7 @@ interface Prepared {
 }
 
 export function SodaxPage() {
-  const { client } = useHana();
+  const { client, status, addresses: hanaAddresses } = useHana();
   const { addresses, mode } = useDemoAddresses();
   const balances = useBalances(addresses);
   const tracker = useSwapTracker(balances);
@@ -196,6 +197,7 @@ export function SodaxPage() {
   const approve = useAction<{ hash: string; ok: boolean }>();
   const send = useAction<string>();
   const [expired, setExpired] = useState(false);
+  const [ownerProblem, setOwnerProblem] = useState<string | null>(null);
   const sent = tracker.tracking !== null;
 
   const resetFlow = useCallback(() => {
@@ -205,11 +207,20 @@ export function SodaxPage() {
     setExpired(false);
   }, [prepare, approve, send]);
 
-  // Any change to what is being swapped throws away what was built for it.
+  // Any change to what is being swapped, or to whose wallets it is for (sign-in, sign-out, another account, leaving
+  // the preview), throws away what was built for it.
+  const walletKey = `${mode}|${addresses?.evm ?? ''}|${addresses?.stellar ?? ''}`;
   useEffect(() => {
     if (!sent) resetFlow();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only on input changes
   }, [quoteKey]);
+  useEffect(() => {
+    // A swap already sent belongs to the previous wallet: stop tracking it here.
+    tracker.reset();
+    resetFlow();
+    setOwnerProblem(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the wallet changes
+  }, [walletKey]);
 
   const swapArgs: SwapArgs | null =
     addresses && validAmount !== null && quoted !== null
@@ -505,6 +516,20 @@ export function SodaxPage() {
                     disabled={!built || !wallets || mode !== 'hana' || approvalPending || send.running || sent}
                     onClick={() => {
                       if (!built || !wallets) return;
+                      // Only ever send a swap built for the signed-in user's own two wallets.
+                      const problem =
+                        status === 'logged_in' && hanaAddresses
+                          ? checkBuiltFor(built, {
+                              srcAddress: built.chain === 'base' ? hanaAddresses.evm : hanaAddresses.stellar,
+                              dstAddress: built.dstChain === 'base' ? hanaAddresses.evm : hanaAddresses.stellar,
+                            })
+                          : 'Sign in to send a swap.';
+                      if (problem) {
+                        setOwnerProblem(`${problem} Nothing was signed; build the swap again.`);
+                        prepare.reset();
+                        return;
+                      }
+                      setOwnerProblem(null);
                       if (Number(built.deadline) * 1000 < Date.now() + 30_000) {
                         setExpired(true);
                         prepare.reset();
@@ -517,9 +542,14 @@ export function SodaxPage() {
                     <PaperPlaneTilt size={18} aria-hidden />
                     {send.running ? 'Waiting for Hana' : 'Swap with Hana'}
                   </button>
-                  {mode === 'preview' && built ? <span className="muted small">Preview: sign in to send.</span> : null}
+                  {mode === 'preview' && built ? <span className="muted small">Preview: built for the previewed addresses, for display. Signing in discards it.</span> : null}
                 </div>
                 {expired ? <p className="muted small">That intent expired before it was sent. Build it again.</p> : null}
+                {ownerProblem ? (
+                  <Notice tone="error">
+                    <p>{ownerProblem}</p>
+                  </Notice>
+                ) : null}
               </>
             )}
             {send.state.status === 'error' ? <SigningError error={send.state.error} chain={from.chain} /> : null}

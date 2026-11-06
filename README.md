@@ -67,7 +67,8 @@ Other commands:
 ```sh
 npm run typecheck               # page, server and tests
 npm test                        # unit tests (no network): config, errors, Support ID, token decoding, the backend,
-                                # amount formatting, the $10 cap and "Max $9" helper, the token list, Horizon parsing
+                                # amount formatting, the $10 cap and "Max $9" helper, the token list, Horizon parsing,
+                                # the check that a built swap belongs to the signed-in wallets
 npm run build                   # production build into dist/
 ```
 
@@ -200,6 +201,10 @@ Afterwards, move what's left to a wallet you control: these keys are test custod
 - **Build** (`buildSwap`): `sodax.swaps.createIntent({ raw: true })` with the user's Hana address on the source chain as
   the payer and their other Hana address as the receiver. On Base it is a call to Sodax's asset manager; on Stellar a
   simulated, assembled Soroban transaction (which needs the account to hold the input, and pins its sequence number).
+- **Whose swap** (`checkBuiltFor`, `src/swap/owner.ts`): a built swap belongs to the wallets it was built for. Signing
+  in or out, switching account or leaving the preview throws it away, and right before the signature the click checks
+  the transaction's sender and the intent's encoded source and destination (`encodeAddress`) against the signed-in
+  Hana addresses; on any mismatch it signs nothing and asks to build again.
 - **Sign** (`sendSwap`): in the click, `createSodaxEvmProvider(client, { chainId: 8453 }).sendTransaction(tx)` or
   `createSodaxStellarProvider(client, { networkPassphrase: pubnet, … }).signAndSendTransaction(tx)`. The Stellar
   provider passes the pubnet passphrase on each signature, so `createHana`'s own `stellar` network stays the testnet for

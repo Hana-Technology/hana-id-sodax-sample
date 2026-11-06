@@ -16,6 +16,7 @@ import './polyfills';
 import type { SodaxStellarProvider } from '@hana-id/sodax';
 import {
   ChainKeys,
+  encodeAddress,
   relayTxAndWaitPacket,
   SolverIntentStatusCode,
   type CreateIntentParams,
@@ -27,6 +28,7 @@ import {
 } from '@sodax/sdk';
 import { checkAgainstSodax, DEMO_TOKENS, type DemoChain, type DemoToken } from '../tokens';
 import { minOutput } from '../swap/limits';
+import { ownerMismatch } from '../swap/owner';
 import { getSodax } from './sodax';
 
 /** How far below the quote the swap may fill (1%). */
@@ -129,6 +131,11 @@ export async function checkApproval(a: SwapArgs): Promise<ApprovalResult> {
 
 export interface BuiltSwap {
   chain: DemoChain;
+  /** The chain the output is delivered on. */
+  dstChain: DemoChain;
+  /** The addresses it was built for: it pays from `srcAddress` and delivers to `dstAddress`. */
+  srcAddress: string;
+  dstAddress: string;
   /** What the source wallet sends: a call to Sodax's asset manager (Base), or an assembled Soroban transaction (Stellar). */
   tx: EvmRawTransaction | StellarRawTransaction;
   intent: Intent;
@@ -158,6 +165,9 @@ export async function buildSwap(a: SwapArgs): Promise<BuildResult> {
     ok: true,
     swap: {
       chain: a.pair.from.chain,
+      dstChain: a.pair.to.chain,
+      srcAddress: a.srcAddress,
+      dstAddress: a.dstAddress,
       tx: tx as EvmRawTransaction | StellarRawTransaction,
       intent,
       intentHash: sodax.swaps.getIntentHash(intent),
@@ -173,6 +183,26 @@ export function shortMessage(message: string): string {
   const contractError = /Error\(Contract, #\d+\)/.exec(message)?.[0];
   if (contractError) return `Stellar simulation failed: ${contractError} (usually: the account can’t spend that much)`;
   return message.length > 300 ? `${message.slice(0, 300)}…` : message;
+}
+
+/**
+ * Null when `built` pays from `owner.srcAddress` and delivers to `owner.dstAddress` (the signed-in user's wallets on
+ * the two chains), checked on the transaction itself and on the intent Sodax encoded; otherwise why not. Synchronous,
+ * so the click handler can call it before `sendSwap`.
+ */
+export function checkBuiltFor(built: BuiltSwap, owner: { srcAddress: string; dstAddress: string }): string | null {
+  let encodedSrc: string;
+  let encodedDst: string;
+  try {
+    encodedSrc = encodeAddress(chainKeyOf(built.chain), owner.srcAddress);
+    encodedDst = encodeAddress(chainKeyOf(built.dstChain), owner.dstAddress);
+  } catch {
+    return 'The signed-in wallet’s addresses couldn’t be checked against the swap.';
+  }
+  return ownerMismatch(
+    { txFrom: built.tx.from, intentSrc: built.intent.srcAddress, intentDst: built.intent.dstAddress },
+    { srcAddress: owner.srcAddress, dstAddress: owner.dstAddress, encodedSrc, encodedDst },
+  );
 }
 
 export interface SwapWallets {
