@@ -1,8 +1,13 @@
-import { describeError } from '../hana/errors';
+import type { ReactNode } from 'react';
+import { isMainnetRefusal } from '../hana/errors';
+import { demoRules, refusalText, type DemoState } from '../hana/mainnetDemo';
+import { useMainnetDemo } from '../hana/useMainnetDemo';
 import type { DemoChain } from '../tokens';
-import { ErrorNotice, Notice } from './Notice';
+import { ErrorDetails, ErrorNotice, Notice } from './Notice';
 
-/** The warning Hana's mainnet demo exception asks every page that moves mainnet funds to show. */
+export { isMainnetRefusal };
+
+/** The warning Hana's mainnet demo asks every page that moves mainnet funds to show. */
 export function RealFundsWarning() {
   return (
     <Notice tone="danger">
@@ -15,31 +20,78 @@ export function RealFundsWarning() {
   );
 }
 
-/** True for Hana's refusal of a mainnet signature from a test app: 4100 with reason `mainnet_not_allowed`. */
-export const isMainnetRefusal = (error: unknown) => describeError(error).reason === 'mainnet_not_allowed';
+const dateFmt = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
 /**
- * A failed signature: Hana's mainnet refusal explained (the expected outcome until the demo exception is on for this
- * app), any other error with the support details.
+ * Whether Hana's mainnet demo is on for this app (`hana.mainnetDemo`), and its rules when it is. Shown under the red
+ * warning on every page that signs on mainnet.
  */
-export function SigningError({ error, chain, title = 'Not signed.' }: { error: unknown; chain: DemoChain; title?: string }) {
-  if (!isMainnetRefusal(error)) return <ErrorNotice error={error} title={title} />;
-  const info = describeError(error);
-  return (
-    <Notice tone="info">
-      <p>
-        <strong>Mainnet signing needs Hana’s mainnet demo exception for this app.</strong> Hana refused before anything was
-        signed (code <code>{info.rpcCode ?? info.code}</code>, reason <code>mainnet_not_allowed</code>): this is a test
-        app (pk_test_ key), and test apps sign for test networks only. Hana is adding a sandbox exception for one internal
-        demo app (mainnet Base and Stellar, under $10 a transaction); until it is deployed and turned on for this app,
-        every signature on this page stops here. Balances, quotes and the built transaction above are real.
-      </p>
-      {chain === 'base' ? (
+export function MainnetDemoStatus({ state: s }: { state: DemoState }) {
+  if (s.status === 'checking')
+    return (
+      <Notice tone="info">
+        <p>Checking with Hana whether its mainnet demo is on for this app…</p>
+      </Notice>
+    );
+  if (s.status === 'unknown')
+    return (
+      <Notice tone="warn">
         <p>
-          On Base, Hana’s SDK 0.2.0 itself also refuses mainnet EVM chains for a test key, in the page, before asking the
-          vault. Signing on Base needs an SDK release that knows about the exception too.
+          <strong>Hana didn’t load, so the page can’t tell whether the mainnet demo is on.</strong> Reload the page; if it
+          keeps happening, check the error on the Connect page.
         </p>
-      ) : null}
+      </Notice>
+    );
+  if (s.status === 'off')
+    return (
+      <Notice tone="info">
+        <p>
+          <strong>Hana’s mainnet demo is off for this app.</strong> This is a test app (pk_test_ key): Hana signs for test
+          networks only, so it refuses every mainnet signature on this page before anything is signed (<code>4100</code>,{' '}
+          <code>mainnet_not_allowed</code>). Balances, quotes and building the swap are read-only and work. Hana turns the
+          demo on only for its own sandbox demo app; the page updates by itself when it changes.
+        </p>
+      </Notice>
+    );
+  const rules = demoRules(s.demo);
+  return (
+    <Notice tone="good">
+      <p>
+        <strong>Hana’s mainnet demo is on for this app.</strong> Hana signs these mainnet requests one at a time, each in its
+        own window with the same red warning, and refuses anything outside the rules before any window opens:
+      </p>
+      <dl className="kv demo-rules">
+        <dt>Networks</dt>
+        <dd>{rules.networks.length ? rules.networks.join(', ') : 'none'}</dd>
+        <dt>Per transaction</dt>
+        <dd>
+          At most <strong>{rules.capText}</strong>, fee included
+        </dd>
+        <dt>Valued with</dt>
+        <dd>
+          Hana’s own prices for ETH, XLM, USDC and EURC (reviewed {rules.pricesReviewedAt}, used until{' '}
+          {dateFmt.format(rules.pricesValidUntil)}), deliberately high: Hana can value a swap above the page’s estimate
+        </dd>
+      </dl>
+    </Notice>
+  );
+}
+
+/**
+ * A failed signature: Hana's mainnet refusals explained in plain words (with Hana's value and cap when over it), any
+ * other error with the support details. `action` goes under the explanation (the swap page's "use a smaller amount").
+ */
+export function SigningError({ error, chain, title = 'Not signed.', action }: { error: unknown; chain: DemoChain; title?: string; action?: ReactNode }) {
+  const state = useMainnetDemo();
+  const text = refusalText(error, state, chain);
+  if (!text) return <ErrorNotice error={error} title={title} />;
+  return (
+    <Notice tone={text.tone}>
+      <p>
+        <strong>{text.title}</strong> {text.body}
+      </p>
+      {action ? <div className="actions">{action}</div> : null}
+      <ErrorDetails info={text.info} />
     </Notice>
   );
 }

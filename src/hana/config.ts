@@ -11,7 +11,7 @@ export const BASE_SEPOLIA = {
 
 // Base mainnet is here for the Sodax steps: Sodax runs on mainnet, and Hana's Sodax adapter must be bound to a chain
 // listed in `evm.chains`. A test key (pk_test_…) doesn't sign on it (4100 'mainnet_not_allowed') unless Hana turns on
-// its sandbox "mainnet demo" exception for the app (README "The mainnet demo").
+// its sandbox "mainnet demo" for the app: `hana.mainnetDemo.evmChains` then lists 8453 (README "The mainnet demo").
 export const BASE_MAINNET = {
   id: 8453,
   name: 'Base',

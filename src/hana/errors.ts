@@ -3,8 +3,9 @@
 // - `hana.*` methods reject with a HanaError: `code` is a string ('login_cancelled', …) or a number (4001, …).
 // - `hana.ethereum` (EIP-1193) and the Sodax EVM adapter reject with a ProviderRpcError: `code` is always a number and
 //   the Hana code is in `data.code`.
-// - Either way `data.reason` refines the code, and an error that came from Hana's API carries `data.requestId` (D405).
-// Codes and advice follow docs/integration.md section 13 ("Errors").
+// - Either way `data.reason` refines the code, and an error that came from Hana's API carries `data.requestId`.
+// - A mainnet demo refusal over the cap carries Hana's value of the request and the cap (`data.usd`, `data.capUsd`).
+// Codes and advice follow docs/integration.md section 13 ("Errors") and section 12 ("Test and live keys").
 
 export interface ErrorInfo {
   /** The Hana code: the string code when there is one ('mainnet_not_allowed' style reasons are in `reason`). */
@@ -14,6 +15,9 @@ export interface ErrorInfo {
   reason: string | null;
   /** The Hana API request ID: send it to Hana with the user's Support ID. */
   requestId: string | null;
+  /** `mainnet_demo_over_cap`: what Hana valued the request at, and its per-transaction cap, as `$12.40`. */
+  usd: string | null;
+  capUsd: string | null;
   message: string;
   /** What the user (or you) can do about it, in plain words. */
   hint: string;
@@ -44,8 +48,28 @@ const HINTS: Record<string, string> = {
   derive_failed: 'Hana could not prepare the wallet. Sign in again.',
 };
 
+/**
+ * The `data.reason`s of Hana's mainnet refusals for a test app: `mainnet_not_allowed` (no mainnet demo for the app, or
+ * a mainnet the demo doesn't cover) and the demo's own. Each comes before any Hana window, with nothing signed.
+ */
+export const MAINNET_REFUSAL_REASONS: ReadonlySet<string> = new Set([
+  'mainnet_not_allowed',
+  'mainnet_demo_over_cap',
+  'mainnet_demo_unknown_call',
+  'mainnet_demo_unpriced',
+  'mainnet_demo_prices_stale',
+  // Not in the partner guide (FRICTION.md 25): the vault couldn't confirm with Hana's API that the demo is on.
+  'mainnet_demo_unconfirmed',
+]);
+
 const REASON_HINTS: Record<string, string> = {
-  mainnet_not_allowed: 'This is a test app (pk_test_ key): Hana signs for test networks only and refused before signing.',
+  mainnet_not_allowed:
+    'This is a test app (pk_test_ key): Hana signs for test networks only (and, under Hana’s mainnet demo, Base and Stellar) and refused before signing.',
+  mainnet_demo_over_cap: 'Over Hana’s mainnet demo limit per transaction (fee included). Nothing was signed: try a smaller amount.',
+  mainnet_demo_unknown_call: 'Hana’s mainnet demo can’t tell how much this request could move, so it refused before signing.',
+  mainnet_demo_unpriced: 'This moves an asset Hana’s mainnet demo has no price for (it prices ETH, XLM, USDC and EURC), so it refused before signing.',
+  mainnet_demo_prices_stale: 'Hana’s mainnet demo prices have expired, so it signs nothing until Hana reviews them. Tell Hana.',
+  mainnet_demo_unconfirmed: 'Hana couldn’t confirm that the mainnet demo is on for this app just now. Nothing was signed: try again in a few seconds.',
   no_answer:
     'The Hana vault did not answer. Usually this page’s origin is not (yet) an allowed origin for the key, or the key is unknown. A new origin takes effect about a minute after it is announced on sandbox-dev.',
   csp_frame_src: 'This page’s Content-Security-Policy blocks the Hana vault frame. Allow it in frame-src.',
@@ -61,6 +85,24 @@ function str(v: unknown): string | null {
   return typeof v === 'string' && v ? v : null;
 }
 
+/**
+ * A dollar amount from an error's data, as `$12.40`. The guide names `data.usd` and `data.capUsd` without a format; the
+ * SDK sends strings such as `"$12.40"`, so this accepts those, a bare `"12.40"` and a number.
+ */
+export function usdText(v: unknown): string | null {
+  if (typeof v === 'number') return Number.isFinite(v) && v >= 0 ? `$${v.toFixed(2)}` : null;
+  if (typeof v !== 'string') return null;
+  const m = /^\s*\$?\s*(\d+(?:\.\d+)?)\s*$/.exec(v);
+  return m ? `$${m[1]}` : null;
+}
+
+/** `$12.40` → 12.4; null for anything else. */
+export function usdNumber(text: string | null): number | null {
+  if (!text) return null;
+  const n = Number(text.replace(/^\$/, ''));
+  return Number.isFinite(n) ? n : null;
+}
+
 export function describeError(e: unknown): ErrorInfo {
   const err = (e ?? {}) as { code?: unknown; message?: unknown; data?: unknown; requestId?: unknown };
   const data = (err.data && typeof err.data === 'object' ? err.data : {}) as Record<string, unknown>;
@@ -71,13 +113,26 @@ export function describeError(e: unknown): ErrorInfo {
   const reason = str(data.reason);
   const requestId = str(err.requestId) ?? str(data.requestId);
   const message = str(err.message) ?? String(e);
+  const usd = usdText(data.usd);
+  const capUsd = usdText(data.capUsd);
+  const overCap =
+    reason === 'mainnet_demo_over_cap' && usd && capUsd
+      ? `Hana values this request at ${usd}, over its mainnet demo limit of ${capUsd} per transaction (fee included). Nothing was signed: try a smaller amount.`
+      : null;
   const hint =
+    overCap ??
     (reason && REASON_HINTS[reason]) ??
     HINTS[code] ??
     (rpcCode !== null ? HINTS[String(rpcCode)] : undefined) ??
     'Something went wrong. If it keeps happening, send Hana the details below.';
-  return { code, rpcCode: rpcCode !== null && String(rpcCode) !== code ? rpcCode : null, reason, requestId, message, hint };
+  return { code, rpcCode: rpcCode !== null && String(rpcCode) !== code ? rpcCode : null, reason, requestId, usd, capUsd, message, hint };
 }
+
+/** True for any of Hana's mainnet refusals of a test app (MAINNET_REFUSAL_REASONS). */
+export const isMainnetRefusal = (error: unknown): boolean => {
+  const reason = describeError(error).reason;
+  return reason !== null && MAINNET_REFUSAL_REASONS.has(reason);
+};
 
 /** One line for a support ticket: what Hana asks for in docs/integration.md "Getting help". */
 export function supportLine(info: ErrorInfo, supportId: string | null, at: Date = new Date()): string {
@@ -85,6 +140,8 @@ export function supportLine(info: ErrorInfo, supportId: string | null, at: Date 
     `code=${info.code}`,
     info.rpcCode !== null ? `rpc=${info.rpcCode}` : null,
     info.reason ? `reason=${info.reason}` : null,
+    info.usd ? `usd=${info.usd}` : null,
+    info.capUsd ? `capUsd=${info.capUsd}` : null,
     info.requestId ? `requestId=${info.requestId}` : null,
     supportId ? `supportId=${supportId}` : null,
     `at=${at.toISOString()}`,

@@ -9,7 +9,8 @@ import { useBalances, valueOf } from '../balances/useBalances';
 import { useProgress } from '../progress';
 import { href } from '../route';
 import { CHAIN_NAMES, DEMO_TOKENS } from '../tokens';
-import { RealFundsWarning } from '../ui/MainnetNotices';
+import { useMainnetDemo } from '../hana/useMainnetDemo';
+import { MainnetDemoStatus, RealFundsWarning } from '../ui/MainnetNotices';
 import { PageHead, Panel } from '../ui/Panel';
 
 const READ_CODE = `
@@ -54,6 +55,7 @@ export function BalancesPage() {
   const { addresses, mode } = useDemoAddresses();
   const balances = useBalances(addresses);
   const { markDone } = useProgress();
+  const demo = useMainnetDemo();
   const loaded = !!valueOf(balances.base) && !!valueOf(balances.stellar);
 
   useEffect(() => {
@@ -68,6 +70,7 @@ export function BalancesPage() {
       </PageHead>
 
       <RealFundsWarning />
+      <MainnetDemoStatus state={demo} />
       <div style={{ height: 20 }} />
 
       {mode !== 'hana' ? <PreviewForm /> : null}
@@ -99,7 +102,8 @@ export function BalancesPage() {
           A Stellar account can’t hold or receive USDC until it trusts Circle’s issuer: a <code>change_trust</code>{' '}
           operation signed by the account, which locks 0.5 XLM of reserve. A swap that delivers USDC to Stellar fails
           without it, so the swap page asks for it first. “Add USDC trustline” above builds it with Sodax and signs it with
-          the Hana Stellar wallet; it is a mainnet signature, so it needs Hana’s mainnet demo exception too.
+          the Hana Stellar wallet. It is a Stellar mainnet signature, so Hana signs it only while its mainnet demo is on
+          for the app (above), under the same per-transaction limit as a swap.
         </p>
       </Panel>
 

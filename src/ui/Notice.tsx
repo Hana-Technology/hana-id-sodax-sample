@@ -1,7 +1,7 @@
 import { CheckCircle, Info, Warning, WarningCircle, WarningOctagon } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 import { useHana } from '@hana-id/react';
-import { describeError, supportLine } from '../hana/errors';
+import { describeError, supportLine, type ErrorInfo } from '../hana/errors';
 import { CopyButton } from './CopyButton';
 
 const ICONS = { info: Info, warn: Warning, error: WarningCircle, good: CheckCircle, danger: WarningOctagon } as const;
@@ -18,38 +18,50 @@ export function Notice({ tone, children }: { tone: keyof typeof ICONS; children:
 
 /**
  * Any Hana (or Hana-adapter) failure, in plain words, with the details Hana's support asks for: the error code, its
- * reason, the API request ID when there is one (D405) and the user's Support ID.
+ * reason, the API request ID when there is one and the user's Support ID.
  */
 export function ErrorNotice({ error, title }: { error: unknown; title?: string }) {
-  const { supportId } = useHana();
   const info = describeError(error);
   return (
     <Notice tone="error">
       <p>
         <strong>{title ?? 'That didn’t work.'}</strong> {info.hint}
       </p>
-      <div className="details">
-        <span>
-          Code <code>{info.code}</code>
-          {info.rpcCode !== null ? (
-            <>
-              {' '}
-              (<code>{info.rpcCode}</code>)
-            </>
-          ) : null}
-        </span>
-        {info.reason ? (
-          <span>
-            Reason <code>{info.reason}</code>
-          </span>
-        ) : null}
-        {info.requestId ? (
-          <span>
-            Request ID <code>{info.requestId}</code>
-          </span>
-        ) : null}
-        <CopyButton value={supportLine(info, supportId)} label="Copy details for support" />
-      </div>
+      <ErrorDetails info={info} />
     </Notice>
+  );
+}
+
+/** The code, reason, Hana's values (a cap refusal), request ID and a "Copy details for support" button. */
+export function ErrorDetails({ info }: { info: ErrorInfo }) {
+  const { supportId } = useHana();
+  return (
+    <div className="details">
+      <span>
+        Code <code>{info.code}</code>
+        {info.rpcCode !== null ? (
+          <>
+            {' '}
+            (<code>{info.rpcCode}</code>)
+          </>
+        ) : null}
+      </span>
+      {info.reason ? (
+        <span>
+          Reason <code>{info.reason}</code>
+        </span>
+      ) : null}
+      {info.usd && info.capUsd ? (
+        <span>
+          Hana’s value <code>{info.usd}</code> / cap <code>{info.capUsd}</code>
+        </span>
+      ) : null}
+      {info.requestId ? (
+        <span>
+          Request ID <code>{info.requestId}</code>
+        </span>
+      ) : null}
+      <CopyButton value={supportLine(info, supportId)} label="Copy details for support" />
+    </div>
   );
 }

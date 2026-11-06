@@ -1,14 +1,17 @@
 // The demo's money limits, in one place. Pure, so it is unit-tested.
 //
-// - Hana's sandbox "mainnet demo" exception signs a transaction only below $10 (Hana's cap, enforced by Hana).
-//   The page stops at the same line so the user isn't sent to an approval Hana will refuse, and its "max" helper
-//   aims at $9 to leave room for price moves between the quote and the signature.
+// - Hana's sandbox "mainnet demo" signs a transaction only up to its cap, fee included: `hana.mainnetDemo.txCapUsd`
+//   ("9.99"), enforced by Hana. The page checks the same line with its own prices (Sodax's oracle) so the user isn't
+//   sent to an approval Hana will refuse, and its "max" helper aims at $9. Hana values with its own, deliberately high
+//   prices, so a swap the page puts under the cap can still be refused (`mainnet_demo_over_cap`, with Hana's value):
+//   `amountUnderCap` then scales the amount down by Hana's own numbers.
 // - Sodax's solver refuses inputs worth less than about $1 ("Input amount too low", code -23). Sodax publishes no
 //   minimum, so the page uses $1.05 as a hint and lets the quote decide.
-// - The wallet warning: the exception is for small amounts, so a wallet holding more than $10 is flagged.
+// - The wallet warning: the demo is for small amounts, so a wallet holding more than $10 is flagged.
 import { toNumber } from '../balances/format';
 
-export const TX_CAP_USD = 10;
+/** The cap when Hana hasn't said (the demo off, or not known yet): the partner guide's "$9.99 per transaction". */
+export const DEFAULT_TX_CAP_USD = 9.99;
 export const MAX_HELPER_USD = 9;
 export const WALLET_WARN_USD = 10;
 export const SODAX_MIN_USD_HINT = 1.05;
@@ -59,15 +62,28 @@ export type CapCheck =
   | { ok: false; reason: 'below_min'; usd: number };
 
 /**
- * Whether a swap of `amount` may be sent: under Hana's $10 cap on both the input and the quoted output (whichever
- * is valued higher), and not obviously below Sodax's minimum. Without a price the page can't tell, so it says so.
+ * Whether a swap of `amount` may be sent: at most Hana's cap (`capUsd`, from `hana.mainnetDemo.txCapUsd`) on both the
+ * input and the quoted output (whichever is valued higher), and not obviously below Sodax's minimum. Without a price
+ * the page can't tell, so it says so.
  */
-export function checkCap(inputUsd: number | undefined, outputUsd?: number): CapCheck {
+export function checkCap(inputUsd: number | undefined, outputUsd?: number, capUsd: number = DEFAULT_TX_CAP_USD): CapCheck {
   if (inputUsd === undefined) return { ok: false, reason: 'no_price' };
   const usd = Math.max(inputUsd, outputUsd ?? 0);
-  if (usd >= TX_CAP_USD) return { ok: false, reason: 'over_cap', usd };
+  if (usd > capUsd) return { ok: false, reason: 'over_cap', usd };
   if (inputUsd < SODAX_MIN_USD_HINT * 0.95) return { ok: false, reason: 'below_min', usd: inputUsd };
   return { ok: true };
+}
+
+/**
+ * After Hana refused `amount` as over its cap (`mainnet_demo_over_cap`: Hana valued it at `hanaUsd`, the cap is
+ * `capUsd`): the same amount scaled by Hana's own valuation, with `margin` to spare for the fee and rounding, which
+ * Hana counts too. Rounded down; 0n when nothing sensible fits.
+ */
+export function amountUnderCap(amount: bigint, hanaUsd: number, capUsd: number, margin = 0.9): bigint {
+  if (!(hanaUsd > 0) || !(capUsd > 0) || amount <= 0n) return 0n;
+  const ratio = Math.min(1, (capUsd / hanaUsd) * margin);
+  const ppm = BigInt(Math.floor(ratio * 1_000_000));
+  return (amount * ppm) / 1_000_000n;
 }
 
 /** Applies slippage (basis points) to a quoted output: the minimum the intent accepts. */

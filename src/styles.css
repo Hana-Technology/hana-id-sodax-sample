@@ -703,6 +703,18 @@ main {
   font-size: 13px;
   color: var(--ink-soft);
 }
+.notice .actions {
+  margin-top: 8px;
+}
+.notice .demo-rules {
+  margin-top: 8px;
+  gap: 4px 16px;
+  font-size: 14px;
+}
+.notice .demo-rules dt {
+  color: inherit;
+  opacity: 0.75;
+}
 
 .empty {
   padding: 36px 28px;

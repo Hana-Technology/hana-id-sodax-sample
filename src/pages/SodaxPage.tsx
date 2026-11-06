@@ -9,6 +9,9 @@ import { EXPLORER_NAMES, txUrl } from '../balances/links';
 import { PreviewForm } from '../balances/PreviewForm';
 import { amountOf, useBalances, valueOf, type Balances, type WalletAddresses } from '../balances/useBalances';
 import { BASE_SEPOLIA } from '../hana/config';
+import { describeError, usdNumber } from '../hana/errors';
+import { demoAllows, demoRules } from '../hana/mainnetDemo';
+import { useMainnetDemo } from '../hana/useMainnetDemo';
 import { useProgress } from '../progress';
 import { baseMainnetProvider, baseSepoliaProvider, stellarMainnetProvider } from '../sodax/providers';
 import {
@@ -26,10 +29,21 @@ import {
   type SwapPair,
   type SwapWallets,
 } from '../sodax/swap';
-import { amountForUsd, checkCap, GAS_RESERVE, MAX_HELPER_USD, maxAmount, SODAX_MIN_USD_HINT, SODAX_TOO_LOW_CODE, TX_CAP_USD, usdValue } from '../swap/limits';
+import {
+  amountForUsd,
+  amountUnderCap,
+  checkCap,
+  DEFAULT_TX_CAP_USD,
+  GAS_RESERVE,
+  MAX_HELPER_USD,
+  maxAmount,
+  SODAX_MIN_USD_HINT,
+  SODAX_TOO_LOW_CODE,
+  usdValue,
+} from '../swap/limits';
 import { useSwapTracker, type Tracking } from '../swap/useSwapTracker';
 import { CHAIN_NAMES, gasToken, otherChain, tokenById, tokensOn, type DemoChain, type DemoToken } from '../tokens';
-import { RealFundsWarning, SigningError } from '../ui/MainnetNotices';
+import { MainnetDemoStatus, RealFundsWarning, SigningError } from '../ui/MainnetNotices';
 import { ErrorNotice, Notice } from '../ui/Notice';
 import { PageHead, Panel } from '../ui/Panel';
 import { useAction } from '../ui/useAction';
@@ -180,13 +194,20 @@ export function SodaxPage() {
     if (quoted !== null) markDone('sodax');
   }, [quoted, markDone]);
 
+  // Hana's mainnet demo for this app: its cap, and whether it signs on the source chain.
+  const demo = useMainnetDemo();
+  const rules = demo.status === 'on' ? demoRules(demo.demo) : null;
+  const capUsd = rules?.capUsd ?? DEFAULT_TX_CAP_USD;
+  const capText = rules?.capText ?? `$${DEFAULT_TX_CAP_USD}`;
+  const signsHere = demoAllows(demo, from.chain);
+
   // Prices, cap and minimum.
   const prices = valueOf(balances.prices);
   const fromPrice = prices?.get(from.priceSymbol);
   const toPrice = prices?.get(to.priceSymbol);
   const inputUsd = validAmount === null ? undefined : usdValue(validAmount, from.decimals, fromPrice);
   const outputUsd = quoted === null ? undefined : usdValue(quoted, to.decimals, toPrice);
-  const cap = checkCap(inputUsd, outputUsd);
+  const cap = checkCap(inputUsd, outputUsd, capUsd);
   const spendable = spendableOf(balances, from);
   const reserve = from.kind === 'evm-native' || from.kind === 'stellar-native' ? GAS_RESERVE[from.chain] : 0n;
   const max = spendable !== undefined && fromPrice !== undefined ? truncate(maxAmount({ spendable, decimals: from.decimals, priceUsd: fromPrice, gasReserve: reserve }), from) : null;
@@ -265,16 +286,33 @@ export function SodaxPage() {
   }, [send.state]);
 
   // What stops the build, in plain words.
-  const blockers = swapBlockers({ addresses, mode, balances, from, to, validAmount, spendable, quoted, cap, problems });
+  const blockers = swapBlockers({ addresses, mode, balances, from, to, validAmount, spendable, quoted, cap, capText, problems });
+
+  // Hana refused the amount as over its cap: offer the amount scaled by Hana's own value of it.
+  const smallerAmount = (error: unknown): ReactNode => {
+    const info = describeError(error);
+    const hanaUsd = usdNumber(info.usd);
+    const hanaCap = usdNumber(info.capUsd);
+    if (info.reason !== 'mainnet_demo_over_cap' || validAmount === null || hanaUsd === null || hanaCap === null) return null;
+    const next = truncate(amountUnderCap(validAmount, hanaUsd, hanaCap), from);
+    if (next <= 0n) return null;
+    return (
+      <button type="button" className="btn btn-secondary btn-small" onClick={() => setAmountText(toInputText(next, from.decimals))}>
+        Use {formatAmount(next, from.decimals, INPUT_DECIMALS[from.symbol] ?? 4)} {from.symbol} instead
+      </button>
+    );
+  };
 
   return (
     <>
       <PageHead title="Swap across chains with Sodax">
         Sodax swaps between Base and Stellar, either way, from one of the user’s Hana wallets to the other. Sodax runs on
-        mainnet only, so this is a real mainnet swap with real quotes, capped below $10 for Hana’s mainnet demo.
+        mainnet only, so this is a real mainnet swap with real quotes, kept under the per-transaction limit of Hana’s
+        mainnet demo.
       </PageHead>
 
       <RealFundsWarning />
+      <MainnetDemoStatus state={demo} />
       <div style={{ height: 20 }} />
 
       {mode !== 'hana' ? <PreviewForm /> : null}
@@ -369,13 +407,13 @@ export function SodaxPage() {
         {cap.ok === false && cap.reason === 'over_cap' ? (
           <Notice tone="warn">
             <p>
-              <strong>About {formatUsd(cap.usd)}: over Hana’s ${TX_CAP_USD} cap.</strong> Hana’s mainnet demo signs only
-              transactions under ${TX_CAP_USD}. Use “Max ${MAX_HELPER_USD}”.
+              <strong>About {formatUsd(cap.usd)}: over Hana’s {capText} limit.</strong> Hana’s mainnet demo signs at most{' '}
+              {capText} per transaction, fee included. Use “Max ${MAX_HELPER_USD}”.
             </p>
           </Notice>
         ) : cap.ok === false && cap.reason === 'no_price' && validAmount !== null && balances.prices.status === 'error' ? (
           <Notice tone="warn">
-            <p>Sodax’s price oracle isn’t answering, so the page can’t check the ${TX_CAP_USD} cap. Refresh the balances to try again.</p>
+            <p>Sodax’s price oracle isn’t answering, so the page can’t check Hana’s {capText} limit. Refresh the balances to try again.</p>
           </Notice>
         ) : cap.ok === false && cap.reason === 'below_min' ? (
           <Notice tone="info">
@@ -433,7 +471,9 @@ export function SodaxPage() {
                     </button>
                     {mode !== 'hana' ? <span className="muted small">Sign in to approve.</span> : null}
                   </div>
-                  {approve.state.status === 'error' ? <SigningError error={approve.state.error} chain="base" title="Not approved." /> : null}
+                  {approve.state.status === 'error' ? (
+                    <SigningError error={approve.state.error} chain="base" title="Not approved." action={smallerAmount(approve.state.error)} />
+                  ) : null}
                   {approve.state.status === 'done' ? <TxLink chain="base" hash={approve.state.value.hash} label={approve.state.value.ok ? 'Approved' : 'Approval failed'} /> : null}
                 </>
               ) : approval?.ok ? (
@@ -508,7 +548,9 @@ export function SodaxPage() {
                   ? 'Build the swap first.'
                   : approvalPending
                     ? `Approve ${from.symbol} first (step 2).`
-                    : `Hana shows the transaction for approval; it then goes out on ${CHAIN_NAMES[from.chain]}.`}
+                    : signsHere === false
+                      ? `Hana will refuse this before signing: its mainnet demo doesn’t sign on ${CHAIN_NAMES[from.chain]} for this app.`
+                      : `Hana values the transaction (at most ${capText}) and shows it for approval; it then goes out on ${CHAIN_NAMES[from.chain]}.`}
                 <div className="actions">
                   <button
                     type="button"
@@ -552,7 +594,7 @@ export function SodaxPage() {
                 ) : null}
               </>
             )}
-            {send.state.status === 'error' ? <SigningError error={send.state.error} chain={from.chain} /> : null}
+            {send.state.status === 'error' ? <SigningError error={send.state.error} chain={from.chain} action={smallerAmount(send.state.error)} /> : null}
           </Step>
 
           <TrackingSteps first={from.kind === 'erc20' ? 5 : 4} tracking={tracker.tracking} to={to} onKeepWatching={tracker.keepWatching} />
@@ -597,6 +639,7 @@ function swapBlockers(a: {
   spendable: bigint | undefined;
   quoted: bigint | null;
   cap: ReturnType<typeof checkCap>;
+  capText: string;
   problems: Map<string, string> | null;
 }): string[] {
   const out: string[] = [];
@@ -607,8 +650,8 @@ function swapBlockers(a: {
   }
   if (a.validAmount === null) out.push('Enter an amount.');
   else if (a.quoted === null) out.push('Waiting for a quote.');
-  if (a.cap.ok === false && a.cap.reason === 'over_cap') out.push(`Keep it under $${TX_CAP_USD} (Hana’s cap).`);
-  if (a.cap.ok === false && a.cap.reason === 'no_price') out.push('Waiting for prices to check the $10 cap.');
+  if (a.cap.ok === false && a.cap.reason === 'over_cap') out.push(`Keep it at or under ${a.capText} (Hana’s limit per transaction).`);
+  if (a.cap.ok === false && a.cap.reason === 'no_price') out.push(`Waiting for prices to check Hana’s ${a.capText} limit.`);
   if (a.validAmount !== null && a.spendable !== undefined && a.validAmount > a.spendable) out.push(`That is more ${a.from.symbol} than this wallet can spend.`);
   const st = valueOf(a.balances.stellar);
   if (st && !st.exists) out.push('The Stellar account doesn’t exist yet: send it a few XLM first.');
