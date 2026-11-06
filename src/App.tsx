@@ -1,0 +1,115 @@
+import { useHana } from '@hana-id/react';
+import type { HanaStatus } from '@hana-id/web';
+import { Check } from '@phosphor-icons/react';
+import { lazy, Suspense, type ComponentType } from 'react';
+import { ConnectPage } from './pages/ConnectPage';
+import { IdentityPage } from './pages/IdentityPage';
+import { SignPage } from './pages/SignPage';
+import { WalletPage } from './pages/WalletPage';
+import { useProgress } from './progress';
+import { href, STEPS, useRoute, type StepId } from './route';
+import { CopyButton } from './ui/CopyButton';
+import { PageBoundary } from './ui/PageBoundary';
+
+// The Sodax SDK is large (it covers every Sodax chain), so its page loads on first visit, not with the app.
+const SodaxPage = lazy(() => import('./pages/SodaxPage').then((m) => ({ default: m.SodaxPage })));
+
+const PAGES: Record<StepId, ComponentType> = {
+  connect: ConnectPage,
+  wallet: WalletPage,
+  sign: SignPage,
+  identity: IdentityPage,
+  sodax: SodaxPage,
+};
+
+const STATUS: Record<HanaStatus, { label: string; tone: string }> = {
+  unlocking: { label: 'Starting Hana', tone: 'busy' },
+  logged_out: { label: 'Signed out', tone: 'idle' },
+  logging_in: { label: 'Signing in', tone: 'busy' },
+  logged_in: { label: 'Signed in', tone: 'good' },
+  error: { label: 'Hana unavailable', tone: 'bad' },
+};
+
+export function Header({ status }: { status: HanaStatus | null }) {
+  const s = status ? STATUS[status] : null;
+  return (
+    <header className="topbar">
+      <div className="brand">
+        <span className="brand-name">
+          Hana ID<span className="x">×</span>Sodax
+        </span>
+        <span className="brand-sub">Integration sample on testnet</span>
+      </div>
+      {s ? (
+        <span className="pill" data-tone={s.tone} role="status">
+          <span className="dot" aria-hidden />
+          {s.label}
+        </span>
+      ) : null}
+    </header>
+  );
+}
+
+export function App() {
+  const { status, supportId } = useHana();
+  const route = useRoute();
+  const { done } = useProgress();
+  const Page = PAGES[route];
+
+  return (
+    <>
+      <a className="visually-hidden" href="#main">
+        Skip to content
+      </a>
+      <Header status={status} />
+      <div className="layout">
+        <nav className="rail" aria-label="Integration steps">
+          <ol>
+            {STEPS.map((s, i) => (
+              <li key={s.id}>
+                <a href={href(s.id)} aria-current={route === s.id ? 'page' : undefined}>
+                  <span className="num">{i + 1}</span>
+                  <span>{s.label}</span>
+                  {done.has(s.id) ? (
+                    <span className="done" title="Done">
+                      <Check size={16} weight="bold" aria-label="done" />
+                    </span>
+                  ) : (
+                    <span />
+                  )}
+                </a>
+              </li>
+            ))}
+          </ol>
+          <div className="rail-foot">
+            {supportId ? (
+              <>
+                <p>Your Support ID</p>
+                <p className="mono" style={{ color: 'var(--ink)', fontSize: 14 }}>
+                  {supportId}
+                </p>
+                <CopyButton value={supportId} />
+              </>
+            ) : (
+              <p>Test networks only. Keys come from the NEAR testnet MPC and are disposable.</p>
+            )}
+          </div>
+        </nav>
+        <main id="main">
+          <Suspense
+            fallback={
+              <div aria-label="Loading">
+                <span className="skeleton" style={{ width: '40%', height: 28 }} />
+                <span className="skeleton" style={{ width: '75%', marginTop: 16 }} />
+              </div>
+            }
+          >
+            <PageBoundary resetKey={route}>
+              <Page />
+            </PageBoundary>
+          </Suspense>
+        </main>
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,231 @@
+import { useHana } from '@hana-id/react';
+import type { HanaError } from '@hana-id/web';
+import { ArrowClockwise, CheckCircle, Circle, CircleNotch, EnvelopeSimple, GoogleLogo, SignOut } from '@phosphor-icons/react';
+import { useEffect, useState } from 'react';
+import { useHanaEvent } from '../hana/useHanaEvent';
+import { useProgress } from '../progress';
+import { href } from '../route';
+import { ErrorNotice, Notice } from '../ui/Notice';
+import { PageHead, Panel } from '../ui/Panel';
+import { useAction } from '../ui/useAction';
+
+const LOGIN_CODE = `
+import { HanaProvider, useHana } from '@hana-id/react';
+
+// main.tsx: one provider for the whole app
+<HanaProvider config={{
+  publishableKey: import.meta.env.VITE_HANA_PUBLISHABLE_KEY,
+  environment: 'sandbox-dev', // NEAR testnet
+  evm: { chains: [{ id: 84532, rpcUrl: 'https://sepolia.base.org' }], defaultChainId: 84532 },
+  stellar: { networkPassphrase: 'Test SDF Network ; September 2015' },
+}}>
+
+// In a component
+const { status, client } = useHana();
+
+// Call login() in the click itself, before any await,
+// so the browser lets Hana open its window.
+<button onClick={() => client.login({ method: 'google' })}>
+<button onClick={() => client.login({ method: 'email', emailHint })}>
+// useHana().login() also works: Hana shows its own chooser.
+
+client.on('loginProgress', ({ stage }) => …);
+client.cancelLogin(); // ends a pending sign-in`;
+
+const SESSION_CODE = `
+const { status, addresses, persistence, logout } = useHana();
+
+// After a reload Hana restores the session by itself:
+// status goes 'unlocking' → 'logged_in' with no popup.
+client.expiresAtMs;   // when the session ends
+client.on('sessionExpired', () => …); // sign in again
+
+await logout(); // this app, this device, every tab`;
+
+const STAGE_LABELS: Record<string, string> = {
+  popup_connected: 'Hana window open',
+  google: 'Signing in with Google',
+  email_code: 'Email code sent',
+  token: 'Checking your sign-in',
+  linking: 'Joining your sign-in methods',
+  chain: 'Preparing your wallet on NEAR testnet',
+  key_pending: 'Google just rotated its signing key: finishing in a few seconds',
+  done: 'Wallet ready',
+};
+
+function formatTime(ms: number | null | undefined): string {
+  if (!ms) return 'unknown';
+  return new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+export function ConnectPage() {
+  const { status, error, persistence, logout, client } = useHana();
+  const { markDone } = useProgress();
+  const login = useAction<unknown>();
+  const signOut = useAction<void>();
+  const [emailHint, setEmailHint] = useState('');
+  const [stages, setStages] = useState<string[]>([]);
+
+  useHanaEvent('loginProgress', ({ stage }) => setStages((s) => (s.includes(stage) ? s : [...s, stage])));
+  useEffect(() => {
+    if (status === 'logged_in') markDone('connect');
+  }, [status, markDone]);
+
+  const startLogin = (method: 'google' | 'email') => {
+    if (!client) return;
+    setStages([]);
+    // Synchronous in the click: client.login opens Hana's window before anything else.
+    const hint = emailHint.trim();
+    login.run(client.login(method === 'email' && hint ? { method, emailHint: hint } : { method }));
+  };
+
+  const vaultError = error && (error as HanaError).code === 'vault_unavailable' ? error : null;
+  const loginError = login.state.status === 'error' ? login.state.error : null;
+
+  return (
+    <>
+      <PageHead title="Connect a wallet">
+        Your users sign in with Google or email in a Hana window and get a Stellar and an EVM wallet. No extension, no
+        seed phrase, and the keys never touch this page.
+      </PageHead>
+
+      <Panel id="login" title="Sign in" code={LOGIN_CODE} codeTitle="Set up Hana and sign in">
+        {status === 'unlocking' ? (
+          <div aria-live="polite">
+            <p>Starting Hana and checking for an existing session.</p>
+            <span className="skeleton" style={{ width: '70%' }} />
+            <span className="skeleton" style={{ width: '45%', marginTop: 10 }} />
+          </div>
+        ) : null}
+
+        {vaultError ? (
+          <div style={{ marginBottom: 18 }}>
+            <ErrorNotice error={vaultError} title="Hana couldn’t start on this page." />
+          </div>
+        ) : null}
+
+        {status === 'logged_out' || status === 'error' ? (
+          <>
+            {vaultError ? null : <p>Pick a sign-in method. Hana opens its own window, so keep pop-ups allowed for this site.</p>}
+            <div className="field">
+              <label htmlFor="email-hint">Email address (optional)</label>
+              <input
+                id="email-hint"
+                className="input"
+                type="email"
+                autoComplete="email"
+                placeholder="ada@example.com"
+                value={emailHint}
+                onChange={(e) => setEmailHint(e.target.value)}
+              />
+              <span className="help">Hana prefills it in its window. The 6-digit code is typed there, never on this page.</span>
+            </div>
+            <div className="actions">
+              <button type="button" className="btn btn-primary" onClick={() => startLogin('google')} disabled={!client || !!vaultError}>
+                <GoogleLogo size={18} weight="bold" aria-hidden />
+                Continue with Google
+              </button>
+              <button type="button" className="btn btn-secondary" onClick={() => startLogin('email')} disabled={!client || !!vaultError}>
+                <EnvelopeSimple size={18} aria-hidden />
+                Continue with email
+              </button>
+            </div>
+            {loginError ? <ErrorNotice error={loginError} title="Sign-in didn’t finish." /> : null}
+          </>
+        ) : null}
+
+        {status === 'logging_in' ? (
+          <div aria-live="polite">
+            <p>Finish signing in in the Hana window. The first sign-in takes a few seconds after you choose an account.</p>
+            <ol className="progress">
+              {stages.length === 0 ? (
+                <li data-state="now">
+                  <CircleNotch size={16} className="spin" aria-hidden /> Opening the Hana window
+                </li>
+              ) : (
+                stages.map((s, i) => (
+                  <li key={s} data-state={i === stages.length - 1 ? 'now' : 'done'}>
+                    {i === stages.length - 1 ? (
+                      <CircleNotch size={16} className="spin" aria-hidden />
+                    ) : (
+                      <CheckCircle size={16} aria-hidden />
+                    )}
+                    {STAGE_LABELS[s] ?? s}
+                  </li>
+                ))
+              )}
+            </ol>
+            <div className="actions" style={{ marginTop: 16 }}>
+              <button type="button" className="btn btn-secondary" onClick={() => client?.cancelLogin()}>
+                Cancel sign-in
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {status === 'logged_in' ? (
+          <>
+            <Notice tone="good">
+              <p>
+                <strong>You’re signed in.</strong> Your wallet is ready.
+              </p>
+            </Notice>
+            <div className="actions" style={{ marginTop: 16 }}>
+              <a className="btn btn-primary" href={href('wallet')}>
+                See your wallet
+              </a>
+            </div>
+          </>
+        ) : null}
+      </Panel>
+
+      <Panel id="session" title="Your session" code={SESSION_CODE} codeTitle="Sessions and sign-out">
+        {status === 'logged_in' ? (
+          <>
+            <dl className="kv">
+              <dt>Status</dt>
+              <dd>Signed in</dd>
+              <dt>Ends</dt>
+              <dd>{formatTime(client?.expiresAtMs)} at the latest, or after 2 hours idle</dd>
+              <dt>Survives reload</dt>
+              <dd>{persistence === 'none' ? 'No: this browser blocked storage, so each page load signs in again' : 'Yes'}</dd>
+            </dl>
+            <p style={{ margin: '16px 0', color: 'var(--ink-soft)' }}>
+              Reload the page: Hana restores the wallet with one API call and no new sign-in.
+            </p>
+            <div className="actions">
+              <button type="button" className="btn btn-secondary" onClick={() => location.reload()}>
+                <ArrowClockwise size={18} aria-hidden />
+                Reload to test
+              </button>
+              <button
+                type="button"
+                className="btn btn-quiet"
+                disabled={signOut.running}
+                onClick={() => signOut.run(logout())}
+              >
+                <SignOut size={18} aria-hidden />
+                Log out
+              </button>
+            </div>
+            {signOut.state.status === 'error' ? <ErrorNotice error={signOut.state.error} title="Logging out failed." /> : null}
+          </>
+        ) : (
+          <p className="empty-inline" style={{ margin: 0, color: 'var(--muted)', display: 'flex', gap: 8, alignItems: 'center' }}>
+            <Circle size={16} aria-hidden />
+            {status === 'unlocking'
+              ? 'Checking for a saved session.'
+              : vaultError
+                ? 'No session: Hana isn’t available on this page.'
+                : 'No session yet. Sign in above.'}
+          </p>
+        )}
+        {signOut.state.status === 'done' && status === 'logged_out' ? (
+          <Notice tone="info">
+            <p>Logged out of this app on this device, in every tab.</p>
+          </Notice>
+        ) : null}
+      </Panel>
+    </>
+  );
+}
