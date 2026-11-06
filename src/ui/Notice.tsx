@@ -1,10 +1,10 @@
-import { CheckCircle, Info, Warning, WarningCircle } from '@phosphor-icons/react';
+import { CheckCircle, Info, Warning, WarningCircle, WarningOctagon } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 import { useHana } from '@hana-id/react';
 import { describeError, supportLine } from '../hana/errors';
 import { CopyButton } from './CopyButton';
 
-const ICONS = { info: Info, warn: Warning, error: WarningCircle, good: CheckCircle } as const;
+const ICONS = { info: Info, warn: Warning, error: WarningCircle, good: CheckCircle, danger: WarningOctagon } as const;
 
 export function Notice({ tone, children }: { tone: keyof typeof ICONS; children: ReactNode }) {
   const Icon = ICONS[tone];

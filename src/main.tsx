@@ -7,6 +7,7 @@ import { Component, StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { appConfig } from './hana/config';
+import { PreviewProvider } from './balances/addresses';
 import { ProgressProvider } from './progress';
 import { SetupNeeded } from './SetupNeeded';
 
@@ -32,7 +33,9 @@ root.render(
         {/* One Hana client for the whole app. It reads config once, at mount. */}
         <HanaProvider config={appConfig.hana}>
           <ProgressProvider>
-            <App />
+            <PreviewProvider>
+              <App />
+            </PreviewProvider>
           </ProgressProvider>
         </HanaProvider>
       </StartupBoundary>

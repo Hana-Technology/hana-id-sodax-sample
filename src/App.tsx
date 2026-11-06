@@ -10,15 +10,18 @@ import { useProgress } from './progress';
 import { href, STEPS, useRoute, type StepId } from './route';
 import { CopyButton } from './ui/CopyButton';
 import { PageBoundary } from './ui/PageBoundary';
+import { ThemeToggle } from './ui/ThemeToggle';
 
-// The Sodax SDK is large (it covers every Sodax chain), so its page loads on first visit, not with the app.
+// The Sodax SDK is large (it covers every Sodax chain), so the pages that use it load on first visit, not with the app.
 const SodaxPage = lazy(() => import('./pages/SodaxPage').then((m) => ({ default: m.SodaxPage })));
+const BalancesPage = lazy(() => import('./pages/BalancesPage').then((m) => ({ default: m.BalancesPage })));
 
 const PAGES: Record<StepId, ComponentType> = {
   connect: ConnectPage,
   wallet: WalletPage,
   sign: SignPage,
   identity: IdentityPage,
+  balances: BalancesPage,
   sodax: SodaxPage,
 };
 
@@ -38,7 +41,7 @@ export function Header({ status }: { status: HanaStatus | null }) {
         <span className="brand-name">
           Hana ID<span className="x">×</span>Sodax
         </span>
-        <span className="brand-sub">Integration sample on testnet</span>
+        <span className="brand-sub">Integration sample: testnet, and a capped mainnet demo</span>
       </div>
       {s ? (
         <span className="pill" data-tone={s.tone} role="status">
@@ -46,6 +49,7 @@ export function Header({ status }: { status: HanaStatus | null }) {
           {s.label}
         </span>
       ) : null}
+      <ThemeToggle />
     </header>
   );
 }
@@ -91,7 +95,7 @@ export function App() {
                 <CopyButton value={supportId} />
               </>
             ) : (
-              <p>Test networks only. Keys come from the NEAR testnet MPC and are disposable.</p>
+              <p>Keys come from the NEAR testnet MPC and are disposable. The mainnet demo pages hold real funds: keep under $10.</p>
             )}
           </div>
         </nav>

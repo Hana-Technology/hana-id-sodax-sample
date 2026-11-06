@@ -5,6 +5,7 @@ export const STEPS = [
   { id: 'wallet', label: 'Wallet' },
   { id: 'sign', label: 'Sign' },
   { id: 'identity', label: 'Identity token' },
+  { id: 'balances', label: 'Balances' },
   { id: 'sodax', label: 'Sodax swap' },
 ] as const;
 

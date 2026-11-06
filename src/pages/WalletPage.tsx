@@ -6,6 +6,8 @@ import { formatEther } from 'viem';
 import { BASE_SEPOLIA, STELLAR_TESTNET } from '../hana/config';
 import { balanceWei } from '../hana/evm';
 import { stellarTestnetBalance } from '../hana/stellar';
+import { BalancesPanel } from '../balances/BalancesPanel';
+import { useBalances } from '../balances/useBalances';
 import { useProgress } from '../progress';
 import { href } from '../route';
 import { CopyButton } from '../ui/CopyButton';
@@ -38,7 +40,7 @@ client.on('supportIdChanged', (id) => …);
 
 type Balance = { state: 'loading' } | { state: 'ok'; text: string } | { state: 'error' };
 
-function useBalances(evm: string | null, stellar: string | null, provider: HanaEthereumProvider | null) {
+function useTestnetBalances(evm: string | null, stellar: string | null, provider: HanaEthereumProvider | null) {
   const [evmBal, setEvmBal] = useState<Balance>({ state: 'loading' });
   const [xlmBal, setXlmBal] = useState<Balance>({ state: 'loading' });
   useEffect(() => {
@@ -72,7 +74,9 @@ export function WalletPage() {
   const { status, addresses, supportId } = useHana();
   const { provider } = useWallet('evm');
   const { markDone } = useProgress();
-  const { evmBal, xlmBal } = useBalances(addresses?.evm ?? null, addresses?.stellar ?? null, provider);
+  const { evmBal, xlmBal } = useTestnetBalances(addresses?.evm ?? null, addresses?.stellar ?? null, provider);
+  // The same wallets on mainnet, for the Sodax demo (the Balances step shows more).
+  const mainnet = useBalances(addresses ? { evm: addresses.evm, stellar: addresses.stellar } : null);
 
   useEffect(() => {
     if (addresses) markDone('wallet');
@@ -129,10 +133,18 @@ export function WalletPage() {
         </div>
         <Notice tone="info">
           <p>
-            Test networks only. A test app’s keys come from the NEAR testnet MPC and may change before Hana’s address
-            freeze, so never send real funds here. There is no NEAR wallet: NEAR is where Hana derives the keys.
+            Balances above are on test networks. A test app’s keys come from the NEAR testnet MPC and may change before
+            Hana’s address freeze. There is no NEAR wallet: NEAR is where Hana derives the keys.
           </p>
         </Notice>
+      </Panel>
+
+      <Panel id="mainnet" title="The same wallets on mainnet">
+        <p>
+          The same addresses exist on Base and Stellar mainnet, where the Sodax demo swaps (step 6). Real funds on test
+          custody: keep less than $10 here. <a href={href('balances')}>More on the Balances step</a>.
+        </p>
+        <BalancesPanel balances={mainnet} addresses={{ evm: addresses.evm, stellar: addresses.stellar }} mode="hana" />
       </Panel>
 
       <Panel id="support" title="Support ID" code={SUPPORT_CODE} codeTitle="Support ID">
