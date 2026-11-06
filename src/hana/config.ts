@@ -9,14 +9,29 @@ export const BASE_SEPOLIA = {
   explorer: 'https://sepolia.basescan.org',
 } as const;
 
-// Base mainnet is here only for the Sodax step: Sodax runs on mainnet, and Hana's Sodax adapter must be bound to a chain
-// listed in `evm.chains`. A test key (pk_test_…) never signs on it: Hana refuses with 4100 'mainnet_not_allowed'.
+// Base mainnet is here for the Sodax steps: Sodax runs on mainnet, and Hana's Sodax adapter must be bound to a chain
+// listed in `evm.chains`. A test key (pk_test_…) doesn't sign on it (4100 'mainnet_not_allowed') unless Hana turns on
+// its sandbox "mainnet demo" exception for the app (README "The mainnet demo").
 export const BASE_MAINNET = {
   id: 8453,
   name: 'Base',
-  rpcUrl: 'https://mainnet.base.org',
+  rpcUrl: import.meta.env.VITE_BASE_RPC || 'https://mainnet.base.org',
   explorer: 'https://basescan.org',
 } as const;
+
+// Stellar mainnet ("pubnet"), where Sodax's Stellar spoke lives. Hana's Sodax Stellar provider signs for it by passing
+// this passphrase on each call; createHana's own `stellar` network stays the testnet (the Sign page uses it).
+// The Soroban RPC default is the one Sodax's own config uses.
+export const STELLAR_PUBNET = {
+  name: 'Stellar',
+  networkPassphrase: 'Public Global Stellar Network ; September 2015',
+  horizonUrl: import.meta.env.VITE_STELLAR_HORIZON || 'https://horizon.stellar.org',
+  sorobanRpcUrl: import.meta.env.VITE_STELLAR_SOROBAN_RPC || 'https://rpc.ankr.com/stellar_soroban',
+  explorer: 'https://stellar.expert/explorer/public',
+} as const;
+
+// Sodax's hub chain: every cross-chain swap is registered and solved there.
+export const SONIC = { name: 'Sonic', explorer: 'https://sonicscan.org' } as const;
 
 export const STELLAR_TESTNET = {
   networkPassphrase: 'Test SDF Network ; September 2015',
