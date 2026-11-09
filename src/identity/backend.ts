@@ -5,6 +5,8 @@ export interface VerifiedIdentity {
   userId: string;
   supportId: string | null;
   sessionId: string;
+  /** Only when the user shared it with this app; key accounts on `userId`, not on this. */
+  email: string | null;
   wallets: { chain: 'stellar' | 'evm'; address: string }[];
   loginMethods: string[];
   issuedAt: number;

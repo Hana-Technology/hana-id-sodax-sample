@@ -6,7 +6,7 @@
 //
 // Never log the token itself (docs/integration.md section 15, rule 4).
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { supportIdFromSub } from '../src/identity/support-id.ts';
+import { supportIdFromSub } from '@hana-id/core/support-id';
 import { createHanaVerifier, HanaTokenError, type HanaVerifierConfig } from './verify.ts';
 
 export function createApp(config: Partial<HanaVerifierConfig>) {
@@ -43,6 +43,7 @@ export function createApp(config: Partial<HanaVerifierConfig>) {
           userId: identity.userId,
           supportId: supportIdFromSub(identity.userId),
           sessionId: identity.sessionId,
+          email: identity.email,
           wallets: identity.wallets,
           loginMethods: identity.loginMethods,
           issuedAt: identity.issuedAt,

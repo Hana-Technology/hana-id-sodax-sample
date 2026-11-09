@@ -81,7 +81,7 @@ describe('POST /api/session', () => {
   it('answers with the verified identity and its Support ID', async () => {
     const r = await call(createApp({ issuer, appId: APP_ID, pins: [thumbprint] }), `Bearer ${await token()}`);
     expect(r.status).toBe(200);
-    expect(r.body.identity).toMatchObject({ userId: SUB, supportId: 'HANA-0000-0000', pinned: true });
+    expect(r.body.identity).toMatchObject({ userId: SUB, supportId: 'HANA-0000-0000', email: null, pinned: true });
   });
 
   it('401s a bad token, 400s a missing one, 500s without an app id', async () => {

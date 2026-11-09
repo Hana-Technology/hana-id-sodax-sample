@@ -1,9 +1,9 @@
-import { useHana, useIdentityToken } from '@hana-id/react';
-import { ArrowClockwise, CheckCircle, ShieldCheck } from '@phosphor-icons/react';
+import { supportIdFromSub } from '@hana-id/core/support-id';
+import { useEmailSharing, useHana, useIdentityToken } from '@hana-id/react';
+import { ArrowClockwise, CheckCircle, EnvelopeSimple, ShieldCheck } from '@phosphor-icons/react';
 import { useEffect, useMemo } from 'react';
 import { sendToBackend, type BackendResult } from '../identity/backend';
 import { decodeForDisplay } from '../identity/jwt';
-import { supportIdFromSub } from '../identity/support-id';
 import { useProgress } from '../progress';
 import { href } from '../route';
 import { CopyButton } from '../ui/CopyButton';
@@ -43,6 +43,22 @@ const { payload } = await jwtVerify(token, hanaKeys, {
 payload.sub;      // your user id: key accounts on this
 payload.wallets;  // [{ chain, address }], each proven`;
 
+const EMAIL_CODE = `
+import { useEmailSharing, useIdentityToken } from '@hana-id/react';
+
+const { request, state, error } = useEmailSharing();
+const { refresh } = useIdentityToken();
+
+// In the click, synchronously: it opens Hana's window, like login().
+<button onClick={request}>Share my email</button>
+
+// state: 'granted' | 'declined' | 'dismissed' (window closed)
+// After 'granted' or 'declined', get a new token:
+const token = await refresh();
+// claims: email, email_verified (only once shared)
+
+// Already shared? The same call shows Hana's "Stop sharing".`;
+
 const CLAIM_NOTES: Record<string, string> = {
   iss: 'Hana’s issuer for this environment',
   aud: 'Your app id (app_…). Your backend must check it.',
@@ -53,6 +69,8 @@ const CLAIM_NOTES: Record<string, string> = {
   jti: 'Random token id',
   wallets: 'Addresses whose keys this session proved it holds',
   login_methods: 'How the account signs in',
+  email: 'Only for a user who shared it with your app. Key accounts on sub, not on this.',
+  email_verified: 'True when email is present: Hana checked the address',
 };
 
 function renderClaim(key: string, value: unknown): string {
@@ -78,6 +96,64 @@ function backendMessage(r: Extract<BackendResult, { ok: false }>): string {
   }
 }
 
+/**
+ * The user's choice to share their verified email with this app, on Hana's sheet. `email` comes from the token's claim
+ * (decoded for display). Always visible while signed in: the same call opens "Stop sharing" once shared, which the guide
+ * requires apps with an auto-approve policy to offer, since their users may never see Hana's approval window.
+ */
+function EmailSharingPanel({ email, refresh }: { email: string | null; refresh: () => Promise<string | null> }) {
+  const { request, state, error } = useEmailSharing();
+
+  // A new answer changes what new tokens carry (emailSharingChanged, or the sheet's own answer): fetch one. "Dismissed"
+  // changed nothing. A failure lands in useIdentityToken().error, shown above.
+  useEffect(() => {
+    if (state === 'granted' || state === 'declined') refresh().catch(() => undefined);
+  }, [state, refresh]);
+
+  return (
+    <Panel id="email-sharing" title="Share the user’s email" code={EMAIL_CODE} codeTitle="useEmailSharing()">
+      <p>
+        Your backend sees a user’s email only if they share it with your app, on Hana’s own sheet (your app’s name and the
+        exact address). Nothing is mandatory, and the user can stop at any time. The app’s email sharing setting has to be
+        on in Hana’s partner portal (app page, Login &amp; sessions).
+      </p>
+      <dl className="kv" style={{ marginBottom: 14 }}>
+        <dt>In this token</dt>
+        <dd className={email ? 'mono' : undefined}>{email ?? 'No email: not shared yet'}</dd>
+      </dl>
+      <div className="actions">
+        {/* request() in the click, synchronously: Hana's window opens here. */}
+        <button type="button" className={`btn ${email ? 'btn-secondary' : 'btn-primary'}`} onClick={request}>
+          <EnvelopeSimple size={18} aria-hidden />
+          {email ? 'Manage email sharing' : 'Share my email'}
+        </button>
+        {email ? <span className="muted small">Hana’s window offers “Stop sharing”.</span> : null}
+      </div>
+      {state === 'granted' ? (
+        <Notice tone="good">
+          <p>
+            <strong>Shared.</strong> New identity tokens carry <code>email</code> and <code>email_verified</code>.
+          </p>
+        </Notice>
+      ) : null}
+      {state === 'declined' ? (
+        <Notice tone="info">
+          <p>
+            <strong>Not shared.</strong> New tokens have no <code>email</code> claim. A token issued before you stopped keeps
+            it until it expires (at most 1 hour), and an address the backend stored is the backend’s to delete.
+          </p>
+        </Notice>
+      ) : null}
+      {state === 'dismissed' ? (
+        <Notice tone="info">
+          <p>The window was closed: nothing changed.</p>
+        </Notice>
+      ) : null}
+      {error ? <ErrorNotice error={error} title="Couldn’t open email sharing." /> : null}
+    </Panel>
+  );
+}
+
 export function IdentityPage() {
   const { status, supportId } = useHana();
   const { identityToken, refresh, error } = useIdentityToken();
@@ -94,7 +170,14 @@ export function IdentityPage() {
     }
   }, [identityToken]);
   const sub = typeof decoded?.claims.sub === 'string' ? decoded.claims.sub : null;
-  const computedSupportId = sub ? supportIdFromSub(sub) : null;
+  const computedSupportId = useMemo(() => {
+    try {
+      return sub ? supportIdFromSub(sub) : null; // a TypeError for anything that isn't a sub
+    } catch {
+      return null;
+    }
+  }, [sub]);
+  const email = decoded?.claims.email_verified === true && typeof decoded.claims.email === 'string' ? decoded.claims.email : null;
 
   useEffect(() => {
     if (identityToken) markDone('identity');
@@ -191,6 +274,8 @@ export function IdentityPage() {
         )}
       </Panel>
 
+      <EmailSharingPanel email={email} refresh={refresh} />
+
       <Panel id="verify" title="Verify it on your backend" code={SERVER_CODE} codeTitle="On your server">
         <p>
           The sample’s backend (<code>server/</code>, run with <code>npm run server</code>) checks the signature, issuer,
@@ -219,6 +304,8 @@ export function IdentityPage() {
               <dd className="mono">{verify.state.value.identity.supportId ?? 'n/a'}</dd>
               <dt>Session</dt>
               <dd className="mono">{verify.state.value.identity.sessionId}</dd>
+              <dt>Email</dt>
+              <dd className={verify.state.value.identity.email ? 'mono' : undefined}>{verify.state.value.identity.email ?? 'Not shared'}</dd>
               <dt>Wallets</dt>
               <dd>
                 {verify.state.value.identity.wallets.map((w) => (

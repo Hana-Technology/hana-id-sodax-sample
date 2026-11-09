@@ -21,13 +21,13 @@ import { HanaProvider, useHana } from '@hana-id/react';
 }}>
 
 // In a component
-const { status, client } = useHana();
+const { status, login, client } = useHana();
 
 // Call login() in the click itself, before any await,
 // so the browser lets Hana open its window.
-<button onClick={() => client.login({ method: 'google' })}>
-<button onClick={() => client.login({ method: 'email', emailHint })}>
-// useHana().login() also works: Hana shows its own chooser.
+<button onClick={() => login({ method: 'google' })}>
+<button onClick={() => login({ method: 'email', emailHint })}>
+// login() with no options: Hana shows its own chooser.
 
 client.on('loginProgress', ({ stage }) => …);
 client.cancelLogin(); // ends a pending sign-in`;
@@ -59,9 +59,9 @@ function formatTime(ms: number | null | undefined): string {
 }
 
 export function ConnectPage() {
-  const { status, error, persistence, logout, client } = useHana();
+  const { status, error, persistence, login, logout, client } = useHana();
   const { markDone } = useProgress();
-  const login = useAction<unknown>();
+  const signIn = useAction<unknown>();
   const signOut = useAction<void>();
   const [emailHint, setEmailHint] = useState('');
   const [stages, setStages] = useState<string[]>([]);
@@ -74,13 +74,13 @@ export function ConnectPage() {
   const startLogin = (method: 'google' | 'email') => {
     if (!client) return;
     setStages([]);
-    // Synchronous in the click: client.login opens Hana's window before anything else.
+    // Synchronous in the click: login() opens Hana's window before anything else.
     const hint = emailHint.trim();
-    login.run(client.login(method === 'email' && hint ? { method, emailHint: hint } : { method }));
+    signIn.run(login(method === 'email' && hint ? { method, emailHint: hint } : { method }));
   };
 
   const vaultError = error && (error as HanaError).code === 'vault_unavailable' ? error : null;
-  const loginError = login.state.status === 'error' ? login.state.error : null;
+  const loginError = signIn.state.status === 'error' ? signIn.state.error : null;
 
   return (
     <>
