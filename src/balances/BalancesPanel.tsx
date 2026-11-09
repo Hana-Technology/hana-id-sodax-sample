@@ -1,7 +1,7 @@
 import { useHana } from '@hana-id/react';
 import type { StellarRawTransaction } from '@sodax/sdk';
 import { ArrowClockwise, ArrowSquareOut, CheckCircle, LinkSimple } from '@phosphor-icons/react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { stellarMainnetProvider } from '../sodax/providers';
 import { CHAIN_NAMES, tokensOn, type DemoChain, type DemoToken } from '../tokens';
 import { WALLET_WARN_USD } from '../swap/limits';
@@ -234,14 +234,23 @@ function TrustlineAction({ token, stellar, address, mode, onChanged }: { token: 
   }, [canSign, address, token, stellar?.spendableXlm]);
 
   const sent = send.state.status === 'done' ? send.state.value : null;
+  // Re-read once per confirmed transaction, and twice more shortly after, in case Horizon is a moment behind. The row
+  // goes away when the trustline shows, which cancels the rest. `onChanged` is a new function on every render: as a
+  // dependency it would re-read forever, each read cancelling the one before.
+  const onChangedRef = useRef(onChanged);
+  onChangedRef.current = onChanged;
+  const confirmed = sent?.ok ? sent.hash : null;
   useEffect(() => {
-    if (sent?.ok) onChanged();
-  }, [sent, onChanged]);
+    if (!confirmed) return;
+    onChangedRef.current();
+    const timers = [3_000, 8_000].map((ms) => setTimeout(() => onChangedRef.current(), ms));
+    return () => timers.forEach(clearTimeout);
+  }, [confirmed]);
 
   return (
     <span className="trust">
       <span className="chip" data-tone="warn">
-        No trustline
+        {sent?.ok ? 'Confirming trustline…' : 'No trustline'}
       </span>
       {mode === 'hana' && stellar?.exists && !canAfford ? <span className="muted small">needs 0.5 XLM spendable to add one</span> : null}
       {canSign && !sent?.ok ? (

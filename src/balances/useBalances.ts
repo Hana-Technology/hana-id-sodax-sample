@@ -46,6 +46,12 @@ export function amountOf(s: Snapshot, tokenId: string): bigint | undefined {
 
 const PRICE_SYMBOLS = [...new Set(DEMO_TOKENS.map((t) => t.priceSymbol))];
 
+/** A read that never answers must not leave the page on "Refreshing" for good. */
+function withTimeout<T>(p: Promise<T>, ms: number, why: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  return Promise.race([p, new Promise<T>((_, reject) => (timer = setTimeout(() => reject(new Error(why)), ms)))]).finally(() => clearTimeout(timer));
+}
+
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /**
@@ -73,7 +79,7 @@ export function useBalances(addresses: WalletAddresses | null): Balances {
     setStellar((l) => ({ status: 'loading', last: valueOf(l) }));
     const before = snap.current;
     // Prices come from the Sodax SDK, loaded on first use so pages without a swap stay light.
-    const pricesP = import('../sodax/prices').then((m) => m.getUsdPrices(PRICE_SYMBOLS));
+    const pricesP = withTimeout(import('../sodax/prices').then((m) => m.getUsdPrices(PRICE_SYMBOLS)), 15_000, 'Sodax’s price oracle didn’t answer');
     const [b, s, p] = await Promise.allSettled([readBaseBalances(evm), readStellarAccount(g), pricesP]);
     if (!current()) return snap.current;
     const next: Snapshot = {

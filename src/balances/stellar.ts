@@ -69,7 +69,7 @@ export function parseHorizonAccount(json: HorizonAccount | null, tokens: DemoTok
 }
 
 export async function readStellarAccount(address: string, fetchImpl: typeof fetch = fetch): Promise<StellarAccount> {
-  const res = await fetchImpl(`${STELLAR_PUBNET.horizonUrl}/accounts/${encodeURIComponent(address)}`);
+  const res = await fetchImpl(`${STELLAR_PUBNET.horizonUrl}/accounts/${encodeURIComponent(address)}`, { signal: AbortSignal.timeout(15_000) });
   if (res.status === 404) return parseHorizonAccount(null);
   if (!res.ok) throw new Error(`Horizon answered ${res.status}`);
   return parseHorizonAccount((await res.json()) as HorizonAccount);
