@@ -1,7 +1,7 @@
 // The tokens this sample shows and swaps: each chain's gas token plus Circle's two stablecoins, all of which Sodax lists
 // as swap tokens on both Base and Stellar (sodax.config.getSupportedSwapTokensByChainId). Every address and issuer was
 // checked against Circle's published list, the issuer's stellar.toml and the chain itself (README "Tokens"), and
-// `checkAgainstSodax` compares them with Sodax's live config when the swap page loads.
+// `checkAgainstSodax` compares them with the config packaged in @sodax/sdk when the swap page loads.
 //
 // Pure data and helpers, no SDK import: the Wallet page shows balances without loading the Sodax SDK.
 
@@ -125,6 +125,15 @@ export const gasToken = (chain: DemoChain): DemoToken => tokensOn(chain).find((t
 
 export const otherChain = (chain: DemoChain): DemoChain => (chain === 'base' ? 'stellar' : 'base');
 
+/**
+ * Whether Sodax's stablecoin bridge can carry this pair: USDC on one chain to USDC on the other. Bridgeable tokens share
+ * a vault on Sodax's hub; EURC has a separate vault per chain, and ETH / XLM have no counterpart in this demo's list, so
+ * those pairs are swap-only. Pure, so the page can decide before loading anything.
+ */
+export function isBridgePair(from: DemoToken, to: DemoToken): boolean {
+  return from.symbol === 'USDC' && to.symbol === 'USDC' && from.chain !== to.chain;
+}
+
 /** What Sodax's config says about one token: `sodax.config.findSupportedTokenBySymbol(chainKey, symbol)`. */
 export interface SodaxTokenInfo {
   address: string;
@@ -132,7 +141,7 @@ export interface SodaxTokenInfo {
 }
 
 /**
- * Compares DEMO_TOKENS with Sodax's live token list. Returns one line per problem (empty: all good). A token that
+ * Compares DEMO_TOKENS with the token list packaged in @sodax/sdk. Returns one line per problem (empty: all good). A token that
  * disagrees isn't offered for swaps: swapping a token Sodax doesn't route, or at the wrong decimals, would fail or
  * move the wrong amount.
  */

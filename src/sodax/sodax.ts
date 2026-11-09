@@ -1,9 +1,10 @@
-// One Sodax instance for the page. `initialize()` loads Sodax's live chain and token config (with packaged defaults as
-// the fallback). Sodax is mainnet-only: everything here reads mainnet data; nothing in this file signs.
+// One Sodax instance for the page. In @sodax/sdk 2.2.0 `initialize()` does nothing (Sodax turned dynamic fetching off),
+// so the chain and token config is the one packaged with the SDK; it stays called because it is the SDK's documented
+// start-up step. Sodax is mainnet-only: everything here reads mainnet data; nothing in this file signs.
 //
 // The RPCs Sodax uses for Base and Stellar are the page's own (src/hana/config.ts, overridable in .env.local), so the
-// balances, the swap building and Hana's providers all read the same nodes. Constructor overrides survive
-// `initialize()`; read the effective values from `sodax.config.spokeChainConfig`.
+// balances, the swap building and Hana's providers all read the same nodes. Read the effective values from
+// `sodax.config.spokeChainConfig`.
 import './polyfills';
 import { ChainKeys, Sodax } from '@sodax/sdk';
 import { BASE_MAINNET, STELLAR_PUBNET } from '../hana/config';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkAgainstSodax, DEMO_TOKENS, gasToken, otherChain, tokenById, tokensOn } from '../src/tokens';
+import { checkAgainstSodax, DEMO_TOKENS, gasToken, isBridgePair, otherChain, tokenById, tokensOn } from '../src/tokens';
 
 describe('DEMO_TOKENS', () => {
   it('has the gas token, USDC and EURC on each chain', () => {
@@ -58,5 +58,29 @@ describe('checkAgainstSodax', () => {
     expect(problems.get('base:EURC')).toMatch(/doesn’t list EURC on Base/);
     expect(problems.get('stellar:USDC')).toMatch(/is CSOMETHINGELSE/);
     expect(problems.get('base:USDC')).toMatch(/18 decimals/);
+  });
+});
+
+describe('isBridgePair', () => {
+  const t = tokenById;
+
+  it('is true for USDC ⇄ USDC across chains', () => {
+    expect(isBridgePair(t('base:USDC'), t('stellar:USDC'))).toBe(true);
+    expect(isBridgePair(t('stellar:USDC'), t('base:USDC'))).toBe(true);
+  });
+
+  it('is false for EURC, which has a separate vault on each chain', () => {
+    expect(isBridgePair(t('base:EURC'), t('stellar:EURC'))).toBe(false);
+    expect(isBridgePair(t('stellar:EURC'), t('base:EURC'))).toBe(false);
+  });
+
+  it('is false for USDC against anything else', () => {
+    expect(isBridgePair(t('base:USDC'), t('stellar:EURC'))).toBe(false);
+    expect(isBridgePair(t('base:ETH'), t('stellar:USDC'))).toBe(false);
+    expect(isBridgePair(t('stellar:XLM'), t('base:USDC'))).toBe(false);
+  });
+
+  it('is false on one chain', () => {
+    expect(isBridgePair(t('base:USDC'), t('base:USDC'))).toBe(false);
   });
 });

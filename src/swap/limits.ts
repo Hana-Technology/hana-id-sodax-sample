@@ -10,6 +10,7 @@
 //   minimum, so the page uses $1.05 as a hint and lets the quote decide.
 // - The wallet warning: the demo is for small amounts, so a wallet holding more than $10 is flagged.
 import type { MainnetDemo } from '@hana-id/web';
+import type { BridgeLimit } from '@sodax/sdk';
 import { toNumber } from '../balances/format';
 import { gasToken, type DemoChain, type DemoToken } from '../tokens';
 
@@ -185,4 +186,24 @@ export function amountAfterRefusal({ amount, hanaUsd, capUsd, hanaMax }: { amoun
 /** Applies slippage (basis points) to a quoted output: the minimum the intent accepts. */
 export function minOutput(quoted: bigint, slippageBps: bigint): bigint {
   return (quoted * (10_000n - slippageBps)) / 10_000n;
+}
+
+/**
+ * What a bridge delivers for `amount`: strictly 1:1 after the decimals change, the way Sodax's bridge computes it (it
+ * goes through 18 decimals on the hub, so 7 → 6 decimals rounds down).
+ */
+export function bridgeOutput(amount: bigint, fromDecimals: number, toDecimals: number): bigint {
+  return (amount * 10n ** BigInt(toDecimals)) / 10n ** BigInt(fromDecimals);
+}
+
+/** Sodax's bridge limit expressed in a token's own decimals, rounded down; 0n when it is used up (or below zero). */
+export function limitInToken(limit: BridgeLimit, tokenDecimals: number): bigint {
+  if (limit.amount <= 0n) return 0n;
+  return (limit.amount * 10n ** BigInt(tokenDecimals)) / 10n ** BigInt(limit.decimals);
+}
+
+/** Whether `amount` (smallest units at `tokenDecimals`) fits under Sodax's limit, compared at `limit.decimals`. */
+export function withinBridgeLimit(amount: bigint, tokenDecimals: number, limit: BridgeLimit): boolean {
+  // Cross-multiplied, so neither side loses digits to rounding.
+  return amount * 10n ** BigInt(limit.decimals) <= limit.amount * 10n ** BigInt(tokenDecimals);
 }

@@ -44,7 +44,7 @@ export interface SwapPair {
   to: DemoToken;
 }
 
-/** DEMO_TOKENS checked against Sodax's live swap-token list: token id → problem. Empty when all match. */
+/** DEMO_TOKENS checked against the swap-token list packaged in @sodax/sdk: token id → problem. Empty when all match. */
 export async function tokenProblems(): Promise<Map<string, string>> {
   const sodax = await getSodax();
   return checkAgainstSodax((t) => sodax.config.findSupportedTokenBySymbol(chainKeyOf(t.chain), t.symbol), DEMO_TOKENS);
@@ -53,7 +53,7 @@ export async function tokenProblems(): Promise<Map<string, string>> {
 export type SodaxFailure = { ok: false; code: string; message: string };
 
 /** A `Result`'s error as a SodaxFailure; some SDK methods type it `unknown`. */
-function failed(error: unknown): SodaxFailure {
+export function failed(error: unknown): SodaxFailure {
   const e = (error ?? {}) as { code?: unknown; message?: unknown };
   return { ok: false, code: typeof e.code === 'string' ? e.code : 'UNKNOWN', message: shortMessage(typeof e.message === 'string' ? e.message : String(error)) };
 }
@@ -222,10 +222,10 @@ export interface SwapWallets {
 }
 
 /**
- * Sends the built swap with Hana's Sodax provider for its chain. Call it in the click handler, before any await: the
+ * Sends a built swap or bridge with Hana's Sodax provider for its chain. Call it in the click handler, before any await: the
  * provider opens Hana's approval window synchronously. Resolves with the source-chain transaction hash.
  */
-export function sendSwap(built: BuiltSwap, wallets: SwapWallets): Promise<string> {
+export function sendSwap(built: Pick<BuiltSwap, 'chain' | 'tx'>, wallets: SwapWallets): Promise<string> {
   return built.chain === 'base'
     ? wallets.base.sendTransaction(built.tx as EvmRawTransaction)
     : wallets.stellar.signAndSendTransaction(built.tx as StellarRawTransaction);
