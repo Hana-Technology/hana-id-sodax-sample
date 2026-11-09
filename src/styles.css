@@ -1278,3 +1278,14 @@ main {
     transition: none !important;
   }
 }
+
+.flow-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 12px 0 4px;
+}
+.flow-switch .seg {
+  margin-bottom: 0;
+}

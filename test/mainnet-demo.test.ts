@@ -103,3 +103,25 @@ describe('refusalText', () => {
     expect(refusalText(new Error('boom'), on, 'base')).toBeNull();
   });
 });
+
+describe('refusalText: a bridge Hana can’t value yet', () => {
+  const unknown = new ProviderRpcError(4100, 'refused', { code: 4100, reason: 'mainnet_demo_unknown_call' });
+
+  it('says plainly that bridge signing isn’t there, and offers Swap', () => {
+    const t = refusalText(unknown, on, 'base', 'bridge')!;
+    expect(t.title).toBe('Hana couldn’t value this bridge.');
+    expect(t.body).toMatch(/being added/);
+    expect(t.body).toMatch(/Nothing was signed/);
+    expect(t.body).toMatch(/Swap/);
+  });
+
+  it('keeps the plain wording for a swap', () => {
+    expect(refusalText(unknown, on, 'base')!.title).toBe('Hana couldn’t value this request.');
+    expect(refusalText(unknown, on, 'base', 'swap')!.title).toBe('Hana couldn’t value this request.');
+  });
+
+  it('leaves the other refusals alone in bridge mode', () => {
+    const cap = new ProviderRpcError(4100, 'refused', { code: 4100, reason: 'mainnet_demo_over_cap', usd: '$12.40', capUsd: '$9.99' });
+    expect(refusalText(cap, on, 'base', 'bridge')!.title).toBe('Over Hana’s mainnet demo limit.');
+  });
+});

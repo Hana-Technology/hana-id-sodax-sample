@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { formatUsd } from '../balances/format';
 import { isMainnetRefusal } from '../hana/errors';
 import { demoRules, refusalText, type DemoRules, type DemoView } from '../hana/mainnetDemo';
+import type { FlowMode } from '../swap/flow';
 import type { DemoChain } from '../tokens';
 import { ErrorDetails, ErrorNotice, Notice } from './Notice';
 
@@ -111,11 +112,12 @@ export function MainnetDemoStatus({ view }: { view: DemoView }) {
 
 /**
  * A failed signature: Hana's mainnet refusals explained in plain words (with Hana's value and cap when over it), any
- * other error with the support details. `action` goes under the explanation (the swap page's "use a smaller amount").
+ * other error with the support details. `action` goes under the explanation (the swap page's "use a smaller amount");
+ * `flow` says whether a swap or a bridge was refused.
  */
-export function SigningError({ error, chain, title = 'Not signed.', action }: { error: unknown; chain: DemoChain; title?: string; action?: ReactNode }) {
+export function SigningError({ error, chain, title = 'Not signed.', action, flow }: { error: unknown; chain: DemoChain; title?: string; action?: ReactNode; flow?: FlowMode }) {
   const view = useMainnetDemo();
-  const text = refusalText(error, view, chain);
+  const text = refusalText(error, view, chain, flow);
   if (!text) return <ErrorNotice error={error} title={title} />;
   return (
     <Notice tone={text.tone}>

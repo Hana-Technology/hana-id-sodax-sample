@@ -1,5 +1,6 @@
 import '../sodax/polyfills'; // first: @sodax/sdk needs a global Buffer in the browser
 import { useHana, useMainnetDemo } from '@hana-id/react';
+import type { BridgeLimit } from '@sodax/sdk';
 import { ArrowRight, ArrowSquareOut, ArrowsClockwise, CheckCircle, Hammer, PaperPlaneTilt, Signature, WarningCircle } from '@phosphor-icons/react';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { SODAX_UNAVAILABLE_CODE } from '../sodax/cooldown';
@@ -13,6 +14,7 @@ import { BASE_SEPOLIA } from '../hana/config';
 import { describeError, usdNumber } from '../hana/errors';
 import { demoAllows, demoRules } from '../hana/mainnetDemo';
 import { useProgress } from '../progress';
+import { bridgeLimit, buildBridge, checkBridgeApproval, checkBridgeBuiltFor, type BridgeBuildResult, type BridgeLimitResult } from '../sodax/bridge';
 import { baseMainnetProvider, baseSepoliaProvider, stellarMainnetProvider } from '../sodax/providers';
 import {
   buildSwap,
@@ -29,9 +31,11 @@ import {
   type SwapPair,
   type SwapWallets,
 } from '../sodax/swap';
+import { flowMode, keepChoice, pairKey, type FlowChoice, type FlowMode } from '../swap/flow';
 import {
   amountAfterRefusal,
   amountForUsd,
+  bridgeOutput,
   checkCap,
   checkHanaCap,
   DEFAULT_TX_CAP_USD,
@@ -40,18 +44,22 @@ import {
   hanaMaxAmount,
   hanaPricing,
   hanaValueMicros,
+  limitInToken,
   MAX_HELPER_USD,
   maxAmount,
   SODAX_MIN_USD_HINT,
   SODAX_TOO_LOW_CODE,
   usdValue,
+  withinBridgeLimit,
 } from '../swap/limits';
+import { bridgeStage } from '../swap/tracker';
 import { useSwapTracker, type Tracking } from '../swap/useSwapTracker';
-import { CHAIN_NAMES, gasToken, otherChain, tokenById, tokensOn, type DemoChain, type DemoToken } from '../tokens';
+import { CHAIN_NAMES, gasToken, isBridgePair, otherChain, tokenById, tokensOn, type DemoChain, type DemoToken } from '../tokens';
 import { MainnetDemoStatus, RealFundsWarning, SigningError } from '../ui/MainnetNotices';
 import { ErrorNotice, Notice } from '../ui/Notice';
 import { PageHead, Panel } from '../ui/Panel';
 import { useAction } from '../ui/useAction';
+import { href } from '../route';
 
 const QUOTE_CODE = `
 import { Sodax, ChainKeys } from '@sodax/sdk';
@@ -102,6 +110,45 @@ await sodax.api.swaps.submitTx({ txHash: hash, srcChainKey,
   relayData: r.value.relayData.payload });
 await sodax.swaps.getDetailedStatus({ srcChainKey, srcTxHash: hash });`;
 
+const BRIDGE_PICK_CODE = `
+// USDC ⇄ USDC only: bridgeable tokens share a vault on Sodax's hub.
+const usdcBase = sodax.config.findSupportedTokenBySymbol(ChainKeys.BASE_MAINNET, 'USDC');
+const usdcStellar = sodax.config.findSupportedTokenBySymbol(ChainKeys.STELLAR_MAINNET, 'USDC');
+sodax.bridge.isBridgeable({ from: usdcBase, to: usdcStellar }); // true
+
+// No quote: it is 1:1 after the decimals change. Only the room is live.
+const limit = await sodax.bridge.getBridgeableAmount(usdcBase, usdcStellar);
+if (limit.ok) limit.value;            // { amount, decimals, type }: compare at limit.value.decimals`;
+
+const BRIDGE_FLOW_CODE = `
+// Before the click: everything slow.
+const params = {
+  srcChainKey, dstChainKey,              // Base ⇄ Stellar
+  srcAddress: addresses.evm,             // or addresses.stellar
+  srcToken, dstToken, amount,
+  recipient: addresses.stellar,          // the same user's other wallet
+};
+// USDC on Base needs an allowance first. Never call approve for a Stellar source.
+const ok = await sodax.bridge.isAllowanceValid({ params, raw: true });
+if (ok.ok && !ok.value) approveTx = (await sodax.bridge.approve({ params, raw: true })).value;
+const r = await sodax.bridge.createBridgeIntent({ params, raw: true });
+// r.value: { tx, relayData: { address, payload } } (no intent, no deadline)
+
+// In the click: Hana's approval window opens now.
+const hash = fromBase
+  ? await baseWallet.sendTransaction(r.value.tx)
+  : await stellarWallet.signAndSendTransaction(r.value.tx);
+
+// After: hand it to Sodax (the whole relayData), falling back to the relay.
+const sent = await sodax.api.bridge.submitTx({ txHash: hash, srcChainKey,
+  walletAddress: params.srcAddress, relayData: r.value.relayData });
+if (!sent.ok || !sent.value.success) await relayTxAndWaitPacket({ srcTxHash: hash,
+  data: r.value.relayData, chainKey: srcChainKey,
+  relayerApiEndpoint: sodax.config.relay.relayerApiEndpoint, timeout: 180_000 });
+
+// "executed" means settled on the hub: watch the destination balance for arrival.
+await sodax.bridge.getDetailedStatus({ srcChainKey, srcTxHash: hash });`;
+
 const TESTNET_CODE = `
 // The same adapter, bound to Base Sepolia.
 const wallet = createSodaxEvmProvider(client, {
@@ -135,14 +182,12 @@ function spendableOf(b: Balances, t: DemoToken): bigint | undefined {
 }
 
 type QuoteState = { key: string; status: 'loading' } | { key: string; status: 'done'; result: QuoteResult; at: Date } | { key: string; status: 'error' };
+type LimitState = { key: string; status: 'loading' } | { key: string; status: 'done'; result: BridgeLimitResult } | { key: string; status: 'error' };
 
-interface Prepared {
-  approval: ApprovalResult;
-  build?: BuildResult;
-}
+type Prepared = { flow: 'swap'; approval: ApprovalResult; build: BuildResult } | { flow: 'bridge'; approval: ApprovalResult; build: BridgeBuildResult };
 
 export function SodaxPage() {
-  const { client, status, addresses: hanaAddresses } = useHana();
+  const { client, status, addresses: hanaAddresses, supportId } = useHana();
   const { addresses, mode } = useDemoAddresses();
   const balances = useBalances(addresses);
   const tracker = useSwapTracker(balances);
@@ -158,7 +203,15 @@ export function SodaxPage() {
   const amount = parseAmount(amountText, from.decimals);
   const validAmount = amount !== null && amount > 0n ? amount : null;
 
-  // DEMO_TOKENS against Sodax's live list.
+  // Bridge or swap: USDC ⇄ USDC starts on Bridge, every other pair is a swap, and the choice lasts as long as the pair.
+  const pairId = pairKey(from, to);
+  const [choice, setChoice] = useState<FlowChoice | null>(null);
+  if (keepChoice(choice, pairId) !== choice) setChoice(null);
+  const flow = flowMode(from, to, choice);
+  const isBridge = flow === 'bridge';
+  const noun = isBridge ? 'bridge' : 'swap';
+
+  // DEMO_TOKENS against the config packaged with Sodax's SDK.
   const [problems, setProblems] = useState<Map<string, string> | null>(null);
   useEffect(() => {
     tokenProblems().then(setProblems, () => setProblems(new Map()));
@@ -170,12 +223,12 @@ export function SodaxPage() {
     [client],
   );
 
-  // A live quote: asked again 600 ms after the pair or the amount last changed.
-  const quoteKey = `${fromId}>${toId}:${validAmount ?? ''}`;
+  // A live quote (swaps only): asked again 600 ms after the pair or the amount last changed.
+  const quoteKey = `${flow}:${pairId}:${validAmount ?? ''}`;
   const [q, setQ] = useState<QuoteState | null>(null);
   const [quoteNonce, setQuoteNonce] = useState(0);
   useEffect(() => {
-    if (validAmount === null) {
+    if (validAmount === null || isBridge) {
       setQ(null);
       return;
     }
@@ -193,7 +246,35 @@ export function SodaxPage() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- quoteKey covers pair and amount
   }, [quoteKey, quoteNonce]);
-  const quoted = q?.key === quoteKey && q.status === 'done' && q.result.ok ? q.result.quotedAmount : null;
+  // A bridge has no quote: what it delivers is the amount, 1:1, in the destination's decimals.
+  const delivered = isBridge && validAmount !== null ? bridgeOutput(validAmount, from.decimals, to.decimals) : null;
+  const quoted = isBridge ? delivered : q?.key === quoteKey && q.status === 'done' && q.result.ok ? q.result.quotedAmount : null;
+
+  // How much Sodax can bridge for this pair: read once per pair, and on "refresh".
+  const limitKey = isBridge ? pairId : null;
+  const [limitState, setLimitState] = useState<LimitState | null>(null);
+  const [limitNonce, setLimitNonce] = useState(0);
+  useEffect(() => {
+    if (limitKey === null) {
+      setLimitState(null);
+      return;
+    }
+    let live = true;
+    const t = setTimeout(() => {
+      setLimitState({ key: limitKey, status: 'loading' });
+      bridgeLimit(pair).then(
+        (result) => live && setLimitState({ key: limitKey, status: 'done', result }),
+        () => live && setLimitState({ key: limitKey, status: 'error' }),
+      );
+    }, 600);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- limitKey covers the pair and the mode
+  }, [limitKey, limitNonce]);
+  const limitRead = limitState?.key === limitKey ? limitState : null;
+  const limit = limitRead?.status === 'done' && limitRead.result.ok ? limitRead.result.limit : null;
 
   useEffect(() => {
     if (quoted !== null) markDone('sodax');
@@ -219,7 +300,7 @@ export function SodaxPage() {
   const hanaUsd = hana && validAmount !== null ? Number(hanaValueMicros(validAmount, hana)) / 1e6 : undefined;
   const spendable = spendableOf(balances, from);
   const reserve = from.kind === 'evm-native' || from.kind === 'stellar-native' ? GAS_RESERVE[from.chain] : 0n;
-  const max =
+  const walletMax =
     spendable === undefined
       ? null
       : hana
@@ -227,6 +308,9 @@ export function SodaxPage() {
         : fromPrice !== undefined
           ? truncate(maxAmount({ spendable, decimals: from.decimals, priceUsd: fromPrice, gasReserve: reserve }), from)
           : null;
+  // "Max" never asks for more than Sodax can bridge right now.
+  const limitMax = isBridge && limit ? truncate(limitInToken(limit, from.decimals), from) : null;
+  const max = walletMax !== null && limitMax !== null && limitMax < walletMax ? limitMax : walletMax;
   const minHint = fromPrice !== undefined ? amountForUsd(SODAX_MIN_USD_HINT, from.decimals, fromPrice) : null;
 
   // Building and sending.
@@ -271,12 +355,16 @@ export function SodaxPage() {
       : null;
 
   const runPrepare = useCallback(
-    (a: SwapArgs) =>
+    (a: SwapArgs, mode: FlowMode) =>
       prepare.run(
         (async (): Promise<Prepared> => {
-          // The raw intent doesn't need the allowance to exist; only sending it does.
+          // The raw transaction doesn't need the allowance to exist; only sending it does.
+          if (mode === 'bridge') {
+            const [approval, build] = await Promise.all([checkBridgeApproval(a), buildBridge(a)]);
+            return { flow: 'bridge', approval, build };
+          }
           const [approval, build] = await Promise.all([checkApproval(a), buildSwap(a)]);
-          return { approval, build };
+          return { flow: 'swap', approval, build };
         })(),
       ),
     [prepare],
@@ -284,25 +372,29 @@ export function SodaxPage() {
 
   // After an approval lands, check the allowance again and build.
   useEffect(() => {
-    if (approve.state.status === 'done' && approve.state.value.ok && swapArgs) void runPrepare(swapArgs);
+    if (approve.state.status === 'done' && approve.state.value.ok && swapArgs) void runPrepare(swapArgs, flow);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per approval
   }, [approve.state]);
 
   const prepared = prepare.state.status === 'done' ? prepare.state.value : null;
   const approval = prepared?.approval ?? null;
-  const built = prepared?.build?.ok ? prepared.build.swap : null;
+  const builtSwap = prepared?.flow === 'swap' && prepared.build.ok ? prepared.build.swap : null;
+  const builtBridge = prepared?.flow === 'bridge' && prepared.build.ok ? prepared.build.bridge : null;
+  const built = builtSwap ?? builtBridge;
   // An ERC-20 input can be sent once its allowance is in place.
   const approvalPending = !!approval?.ok && approval.needed;
 
   // Start tracking when the source transaction is sent.
   useEffect(() => {
     if (send.state.status !== 'done' || !built || !swapArgs) return;
-    tracker.start({ built, srcTxHash: send.state.value, srcAddress: swapArgs.srcAddress, output: to, baseline: tracker.baselineOf(to) });
+    const common = { srcTxHash: send.state.value, srcAddress: swapArgs.srcAddress, output: to, baseline: tracker.baselineOf(to) };
+    if (builtBridge) tracker.start({ flow: 'bridge', built: builtBridge, ...common });
+    else if (builtSwap) tracker.start({ flow: 'swap', built: builtSwap, ...common });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per sent swap
   }, [send.state]);
 
   // What stops the build, in plain words.
-  const blockers = swapBlockers({ addresses, mode, balances, from, to, validAmount, spendable, quoted, cap, capText, problems });
+  const blockers = swapBlockers({ addresses, mode, balances, flow, from, to, validAmount, spendable, quoted, cap, capText, problems, limit: limit ?? null, limitRead });
 
   // Hana refused the amount as over its cap: offer Hana's own max, or the amount scaled by Hana's value of it.
   const smallerAmount = (error: unknown): ReactNode => {
@@ -323,9 +415,9 @@ export function SodaxPage() {
   return (
     <>
       <PageHead title="Swap across chains with Sodax">
-        Sodax swaps between Base and Stellar, either way, from one of the user’s Hana wallets to the other. Sodax runs on
-        mainnet only, so this is a real mainnet swap with real quotes, kept under the per-transaction limit of Hana’s
-        mainnet demo.
+        Sodax swaps between Base and Stellar, either way, from one of the user’s Hana wallets to the other, and bridges
+        USDC between them 1:1. Sodax runs on mainnet only, so this moves real funds, kept under the per-transaction limit
+        of Hana’s mainnet demo.
       </PageHead>
 
       <RealFundsWarning />
@@ -340,7 +432,7 @@ export function SodaxPage() {
         </Panel>
       ) : null}
 
-      <Panel id="quote" title="Choose the swap" code={QUOTE_CODE} codeTitle="Sodax: quote (read-only)">
+      <Panel id="quote" title={`Choose the ${noun}`} code={isBridge ? BRIDGE_PICK_CODE : QUOTE_CODE} codeTitle={isBridge ? 'Sodax: can it bridge, and how much (read-only)' : 'Sodax: quote (read-only)'}>
         <div className="seg" role="group" aria-label="Direction">
           {DIRECTIONS.map((d) => (
             <button
@@ -377,6 +469,19 @@ export function SodaxPage() {
             <TokenSelect id="to-token" chain={to.chain} value={toId} problems={problems} disabled={sent} onChange={setToId} />
           </div>
         </div>
+
+        {isBridgePair(from, to) ? (
+          <div className="flow-switch">
+            <div className="seg" role="group" aria-label="Bridge or swap">
+              {(['bridge', 'swap'] as const).map((m) => (
+                <button key={m} type="button" aria-pressed={flow === m} disabled={sent} onClick={() => setChoice({ pair: pairId, mode: m })}>
+                  {m === 'bridge' ? 'Bridge' : 'Swap'}
+                </button>
+              ))}
+            </div>
+            <span className="muted small">{isBridge ? 'Exactly 1:1 through Sodax’s USDC vault, no slippage.' : 'A solver’s quote; the rate can differ from 1:1.'}</span>
+          </div>
+        ) : null}
 
         <div className="field">
           <label htmlFor="amount">Amount</label>
@@ -421,7 +526,7 @@ export function SodaxPage() {
                 <span className="muted"> · fee up to {formatUsd(Number(hanaFeeMicros(hana)) / 1e6)}</span>
               </span>
             ) : null}
-            {minHint !== null ? (
+            {!isBridge && minHint !== null ? (
               <span>
                 Sodax minimum ≈ {formatAmount(minHint, from.decimals, INPUT_DECIMALS[from.symbol] ?? 4)} {from.symbol} (about $1)
               </span>
@@ -430,7 +535,24 @@ export function SodaxPage() {
           {amountText !== '' && validAmount === null ? <span className="help">Enter an amount above 0, with at most {from.decimals} decimals.</span> : null}
         </div>
 
-        <QuoteBox q={q?.key === quoteKey ? q : null} pair={pair} amount={validAmount} outputUsd={outputUsd} minHint={minHint} onRefresh={() => setQuoteNonce((n) => n + 1)} />
+        {isBridge ? (
+          <BridgeBox pair={pair} amount={validAmount} delivered={delivered} limit={limit} read={limitRead} onRefresh={() => setLimitNonce((n) => n + 1)} />
+        ) : (
+          <QuoteBox q={q?.key === quoteKey ? q : null} pair={pair} amount={validAmount} outputUsd={outputUsd} minHint={minHint} onRefresh={() => setQuoteNonce((n) => n + 1)} />
+        )}
+
+        {isBridge ? (
+          <Notice tone="warn">
+            <p>
+              <strong>A failed bridge has no automatic refund.</strong> Unlike a swap, which returns the input if it expires
+              unfilled, a bridge that fails after it is sent (for example, the destination runs out of USDC or a call on
+              Sodax’s hub reverts) can leave the USDC on Sodax’s hub until someone moves it. To reach it, use your own key
+              (“Export private key” on the <a href={href('wallet')}>Wallet</a> page) or contact Hana support
+              {supportId ? ` with your Support ID (${supportId})` : ' with your Support ID'} and the transaction link. Hana’s{' '}
+              {capText} limit per transaction applies to every bridge, so that is the most one bridge can put at risk here.
+            </p>
+          </Notice>
+        ) : null}
 
         {cap.ok === false && cap.reason === 'over_cap' ? (
           <Notice tone="warn">
@@ -445,27 +567,27 @@ export function SodaxPage() {
           <Notice tone="warn">
             <p>Sodax’s price oracle isn’t answering, so the page can’t check Hana’s {capText} limit. Refresh the balances to try again.</p>
           </Notice>
-        ) : cap.ok === false && cap.reason === 'below_min' ? (
+        ) : cap.ok === false && cap.reason === 'below_min' && !isBridge ? (
           <Notice tone="info">
             <p>This is below about $1, Sodax’s usual minimum; the quote will say whether the solver takes it.</p>
           </Notice>
         ) : null}
       </Panel>
 
-      <Panel id="send" title="Build, sign and track" code={FLOW_CODE} codeTitle="Sodax builds, Hana signs, Sodax delivers">
+      <Panel id="send" title="Build, sign and track" code={isBridge ? BRIDGE_FLOW_CODE : FLOW_CODE} codeTitle="Sodax builds, Hana signs, Sodax delivers">
         <p>
-          Everything slow happens before the click (the allowance check, building the intent), so the click hands a
+          Everything slow happens before the click (the allowance check, building the {isBridge ? 'transaction' : 'intent'}), so the click hands a
           finished transaction to Hana’s Sodax provider and Hana’s window opens in that click.
         </p>
         <ol className="steps">
-          <Step n={1} state={quoted !== null ? 'done' : q?.status === 'loading' ? 'now' : 'todo'} title="Quote">
+          <Step n={1} state={quoted !== null ? 'done' : q?.status === 'loading' ? 'now' : 'todo'} title={isBridge ? 'Amount' : 'Quote'}>
             {quoted !== null ? (
               <>
-                {formatAmount(validAmount ?? 0n, from.decimals, 8)} {from.symbol} on {CHAIN_NAMES[from.chain]} ≈ {formatAmount(quoted, to.decimals, 6)}{' '}
+                {formatAmount(validAmount ?? 0n, from.decimals, 8)} {from.symbol} on {CHAIN_NAMES[from.chain]} {isBridge ? '→ exactly' : '≈'} {formatAmount(quoted, to.decimals, isBridge ? to.decimals : 6)}{' '}
                 {to.symbol} on {CHAIN_NAMES[to.chain]}
               </>
             ) : (
-              'Choose the swap above.'
+              `Choose the ${noun} above.`
             )}
           </Step>
 
@@ -477,8 +599,8 @@ export function SodaxPage() {
             >
               {approval?.ok && approval.needed ? (
                 <>
-                  An ERC-20 on Base needs an allowance for Sodax’s asset manager first: one more Hana approval, then the
-                  swap.
+                  An ERC-20 on Base needs an allowance for Sodax’s asset manager first: one more Hana approval, then the{' '}
+                  {noun}.
                   <div className="actions">
                     <button
                       type="button"
@@ -509,13 +631,28 @@ export function SodaxPage() {
               ) : approval?.ok ? (
                 'Already allowed.'
               ) : (
-                prepared && !prepared.approval.ok ? 'Couldn’t check the allowance (below).' : 'Checked when you build the swap.'
+                prepared && !prepared.approval.ok ? 'Couldn’t check the allowance (below).' : `Checked when you build the ${noun}.`
               )}
             </Step>
           ) : null}
 
-          <Step n={from.kind === 'erc20' ? 3 : 2} state={built ? 'done' : prepare.running ? 'now' : prepared && (!prepared.approval.ok || prepared.build?.ok === false) ? 'error' : 'todo'} title="Build the swap intent">
-            {built ? (
+          <Step n={from.kind === 'erc20' ? 3 : 2} state={built ? 'done' : prepare.running ? 'now' : prepared && (!prepared.approval.ok || prepared.build.ok === false) ? 'error' : 'todo'} title={isBridge ? 'Build the bridge transaction' : 'Build the swap intent'}>
+            {builtBridge ? (
+              <dl className="kv" style={{ marginTop: 6 }}>
+                <dt>Sends</dt>
+                <dd>
+                  {formatAmount(builtBridge.amountIn, from.decimals, from.decimals)} {from.symbol} from {shortHex(builtBridge.srcAddress, 6)}
+                </dd>
+                <dt>To</dt>
+                <dd>Sodax’s asset manager on {CHAIN_NAMES[from.chain]}</dd>
+                <dt>Receives exactly</dt>
+                <dd>
+                  {formatAmount(builtBridge.delivered, to.decimals, to.decimals)} {to.symbol} at {shortHex(builtBridge.dstAddress, 6)} (1:1)
+                </dd>
+                <dt>Hub wallet</dt>
+                <dd className="mono">{shortHex(builtBridge.relayData.address, 8)}</dd>
+              </dl>
+            ) : builtSwap ? (
               <dl className="kv" style={{ marginTop: 6 }}>
                 <dt>Sends</dt>
                 <dd>
@@ -525,12 +662,12 @@ export function SodaxPage() {
                 <dd>Sodax’s asset manager on {CHAIN_NAMES[from.chain]}</dd>
                 <dt>Receives at least</dt>
                 <dd>
-                  {formatAmount(built.minOutputAmount, to.decimals, 6)} {to.symbol} at {shortHex(swapArgs?.dstAddress ?? '', 6)} ({Number(SLIPPAGE_BPS) / 100}% slippage)
+                  {formatAmount(builtSwap.minOutputAmount, to.decimals, 6)} {to.symbol} at {shortHex(swapArgs?.dstAddress ?? '', 6)} ({Number(SLIPPAGE_BPS) / 100}% slippage)
                 </dd>
                 <dt>Intent</dt>
-                <dd className="mono">{shortHex(built.intentHash, 8)}</dd>
+                <dd className="mono">{shortHex(builtSwap.intentHash, 8)}</dd>
                 <dt>Valid until</dt>
-                <dd>{new Date(Number(built.deadline) * 1000).toLocaleTimeString()}</dd>
+                <dd>{new Date(Number(builtSwap.deadline) * 1000).toLocaleTimeString()}</dd>
               </dl>
             ) : (
               <>
@@ -548,19 +685,19 @@ export function SodaxPage() {
                     type="button"
                     className="btn btn-primary"
                     disabled={!swapArgs || blockers.length > 0 || prepare.running || sent}
-                    onClick={() => swapArgs && void runPrepare(swapArgs)}
+                    onClick={() => swapArgs && void runPrepare(swapArgs, flow)}
                   >
                     <Hammer size={18} aria-hidden />
-                    {prepare.running ? 'Building' : 'Build swap'}
+                    {prepare.running ? 'Building' : `Build ${noun}`}
                   </button>
                 </div>
               </>
             )}
             {prepared && !prepared.approval.ok ? <SodaxProblem what="check the allowance" r={prepared.approval} /> : null}
-            {prepared?.build && !prepared.build.ok ? <SodaxProblem what="build the swap" r={prepared.build} /> : null}
+            {prepared?.build && !prepared.build.ok ? <SodaxProblem what={`build the ${noun}`} r={prepared.build} /> : null}
             {prepare.state.status === 'error' ? (
               <Notice tone="error">
-                <p>Sodax didn’t answer while building the swap. Try again.</p>
+                <p>Sodax didn’t answer while building the {noun}. Try again.</p>
               </Notice>
             ) : null}
           </Step>
@@ -575,7 +712,7 @@ export function SodaxPage() {
             ) : (
               <>
                 {!built
-                  ? 'Build the swap first.'
+                  ? `Build the ${noun} first.`
                   : approvalPending
                     ? `Approve ${from.symbol} first (step 2).`
                     : signsHere === false
@@ -588,21 +725,24 @@ export function SodaxPage() {
                     disabled={!built || !wallets || mode !== 'hana' || approvalPending || send.running || sent}
                     onClick={() => {
                       if (!built || !wallets) return;
-                      // Only ever send a swap built for the signed-in user's own two wallets.
+                      // Only ever send what was built for the signed-in user's own two wallets.
+                      const owner = hanaAddresses && {
+                        srcAddress: built.chain === 'base' ? hanaAddresses.evm : hanaAddresses.stellar,
+                        dstAddress: built.dstChain === 'base' ? hanaAddresses.evm : hanaAddresses.stellar,
+                      };
                       const problem =
-                        status === 'logged_in' && hanaAddresses
-                          ? checkBuiltFor(built, {
-                              srcAddress: built.chain === 'base' ? hanaAddresses.evm : hanaAddresses.stellar,
-                              dstAddress: built.dstChain === 'base' ? hanaAddresses.evm : hanaAddresses.stellar,
-                            })
-                          : 'Sign in to send a swap.';
+                        status === 'logged_in' && owner
+                          ? builtBridge
+                            ? checkBridgeBuiltFor(builtBridge, owner)
+                            : builtSwap && checkBuiltFor(builtSwap, owner)
+                          : `Sign in to send a ${noun}.`;
                       if (problem) {
-                        setOwnerProblem(`${problem} Nothing was signed; build the swap again.`);
+                        setOwnerProblem(`${problem} Nothing was signed; build the ${noun} again.`);
                         prepare.reset();
                         return;
                       }
                       setOwnerProblem(null);
-                      if (Number(built.deadline) * 1000 < Date.now() + 30_000) {
+                      if (builtSwap && Number(builtSwap.deadline) * 1000 < Date.now() + 30_000) {
                         setExpired(true);
                         prepare.reset();
                         return;
@@ -612,7 +752,7 @@ export function SodaxPage() {
                     }}
                   >
                     <PaperPlaneTilt size={18} aria-hidden />
-                    {send.running ? 'Waiting for Hana' : 'Swap with Hana'}
+                    {send.running ? 'Waiting for Hana' : isBridge ? 'Bridge with Hana' : 'Swap with Hana'}
                   </button>
                   {mode === 'preview' && built ? <span className="muted small">Preview: built for the previewed addresses, for display. Signing in discards it.</span> : null}
                 </div>
@@ -624,10 +764,10 @@ export function SodaxPage() {
                 ) : null}
               </>
             )}
-            {send.state.status === 'error' ? <SigningError error={send.state.error} chain={from.chain} action={smallerAmount(send.state.error)} /> : null}
+            {send.state.status === 'error' ? <SigningError error={send.state.error} chain={from.chain} flow={flow} action={smallerAmount(send.state.error)} /> : null}
           </Step>
 
-          <TrackingSteps first={from.kind === 'erc20' ? 5 : 4} tracking={tracker.tracking} to={to} onKeepWatching={tracker.keepWatching} />
+          <TrackingSteps first={from.kind === 'erc20' ? 5 : 4} flow={flow} tracking={tracker.tracking} to={to} onKeepWatching={tracker.keepWatching} />
         </ol>
 
         {sent ? (
@@ -642,7 +782,7 @@ export function SodaxPage() {
               }}
             >
               <ArrowsClockwise size={18} aria-hidden />
-              New swap
+              New {noun}
             </button>
           </div>
         ) : null}
@@ -651,7 +791,7 @@ export function SodaxPage() {
       <TestnetPanel wallets={wallets} addresses={mode === 'hana' ? addresses : null} />
 
       <p className="footer-note">
-        Tokens: ETH, USDC and EURC on Base; XLM, USDC and EURC on Stellar, checked against Sodax’s live config with{' '}
+        Tokens: ETH, USDC and EURC on Base; XLM, USDC and EURC on Stellar, checked against the config packaged with Sodax’s SDK using{' '}
         <code>sodax.config.findSupportedTokenBySymbol</code>
         {problems && problems.size ? `: ${[...problems.values()].join('; ')}` : ''}. USD values: Sodax’s oracle, approximate.{' '}
         {hana ? 'Hana’s limit: Hana’s own prices, above.' : 'Hana’s limit: Hana’s value of the request has the last word.'}
@@ -664,6 +804,7 @@ function swapBlockers(a: {
   addresses: WalletAddresses | null;
   mode: AddressMode;
   balances: Balances;
+  flow: FlowMode;
   from: DemoToken;
   to: DemoToken;
   validAmount: bigint | null;
@@ -672,6 +813,8 @@ function swapBlockers(a: {
   cap: ReturnType<typeof checkCap>;
   capText: string;
   problems: Map<string, string> | null;
+  limit: BridgeLimit | null;
+  limitRead: LimitState | null;
 }): string[] {
   const out: string[] = [];
   if (!a.addresses) out.push('Sign in (step 1), or preview an address above.');
@@ -680,7 +823,13 @@ function swapBlockers(a: {
     if (p) out.push(p);
   }
   if (a.validAmount === null) out.push('Enter an amount.');
-  else if (a.quoted === null) out.push('Waiting for a quote.');
+  else if (a.flow === 'swap' && a.quoted === null) out.push('Waiting for a quote.');
+  else if (a.flow === 'bridge') {
+    // No read of Sodax's limit, no build: a bridge over the limit can fail with no automatic refund.
+    if (!a.limit) out.push(a.limitRead?.status === 'error' || (a.limitRead?.status === 'done' && !a.limitRead.result.ok) ? 'Sodax’s bridge limit couldn’t be read. Try again above.' : 'Waiting for Sodax’s bridge limit.');
+    else if (!withinBridgeLimit(a.validAmount, a.from.decimals, a.limit)) out.push('That is more than Sodax can bridge right now.');
+    if (a.quoted === 0n) out.push('That is too small to bridge: it rounds down to nothing on the destination.');
+  }
   if (a.cap.ok === false && a.cap.reason === 'over_cap') out.push(`Keep it at or under ${a.capText} (Hana’s limit per transaction).`);
   if (a.cap.ok === false && a.cap.reason === 'no_price') out.push(`Waiting for prices to check Hana’s ${a.capText} limit.`);
   if (a.validAmount !== null && a.spendable !== undefined && a.validAmount > a.spendable) out.push(`That is more ${a.from.symbol} than this wallet can spend.`);
@@ -776,6 +925,40 @@ function QuoteBox(props: { q: QuoteState | null; pair: SwapPair; amount: bigint 
   );
 }
 
+function BridgeBox(props: { pair: SwapPair; amount: bigint | null; delivered: bigint | null; limit: BridgeLimit | null; read: LimitState | null; onRefresh(): void }) {
+  const { pair, limit, read } = props;
+  const refresh = (
+    <button type="button" className="linkish" onClick={props.onRefresh}>
+      refresh
+    </button>
+  );
+  const available = limit ? limitInToken(limit, pair.from.decimals) : null;
+  const failure = read?.status === 'error' ? 'Couldn’t read Sodax’s bridge limit.' : read?.status === 'done' && !read.result.ok ? read.result.message : null;
+  return (
+    <div className="quote-box" aria-live="polite">
+      {props.amount !== null && props.delivered !== null ? (
+        <>
+          <span className="muted small">You receive exactly</span>
+          <span className="quote-main">
+            {formatAmount(props.delivered, pair.to.decimals, pair.to.decimals)} {pair.to.symbol} <span className="muted small">(1:1)</span>
+          </span>
+        </>
+      ) : null}
+      {failure ? (
+        <span className="muted small">
+          {failure} {refresh}
+        </span>
+      ) : available !== null ? (
+        <span className="muted small">
+          Sodax can bridge up to {formatAmount(available, pair.from.decimals, 2)} {pair.from.symbol} right now · {refresh}
+        </span>
+      ) : (
+        <span className="skeleton" style={{ width: '45%' }} aria-label="Loading Sodax’s bridge limit" />
+      )}
+    </div>
+  );
+}
+
 type StepState = 'todo' | 'now' | 'done' | 'error' | 'wait';
 
 function Step({ n, state, title, children }: { n: number; state: StepState; title: string; children?: ReactNode }) {
@@ -817,20 +1000,28 @@ function SodaxProblem({ what, r }: { what: string; r: { ok: false; code: string;
   );
 }
 
-const STAGE_TEXT = {
+const STAGE_TEXT: Record<string, string> = {
   relaying: 'Relaying the swap to Sodax’s hub (Sonic)…',
   on_hub: 'On Sodax’s hub; waiting for the solver.',
   solving: 'The solver is filling the swap.',
   solved: 'Filled by the solver; delivering.',
   failed: 'Sodax reports the swap failed.',
+};
+
+const BRIDGE_STAGE_TEXT = {
+  relaying: 'Relaying the bridge to Sodax’s hub (Sonic)…',
+  settled: 'Settled on Sodax’s hub; on its way to the destination.',
+  arrived: 'Settled on Sodax’s hub and delivered.',
+  failed: 'Sodax reports the bridge failed.',
 } as const;
 
-function TrackingSteps({ first, tracking: t, to, onKeepWatching }: { first: number; tracking: Tracking | null; to: DemoToken; onKeepWatching(): void }) {
+function TrackingSteps({ first, flow, tracking: t, to, onKeepWatching }: { first: number; flow: FlowMode; tracking: Tracking | null; to: DemoToken; onKeepWatching(): void }) {
+  const isBridge = flow === 'bridge';
   const stage = t?.progress?.stage;
   const delivered = t?.phase === 'delivered';
   const failed = t?.phase === 'failed';
   const handed: StepState = !t ? 'todo' : t.submit.status === 'running' ? 'now' : t.submit.status === 'error' || (t.submit.status === 'done' && !t.submit.result.ok) ? 'error' : 'done';
-  const solverState: StepState = !t ? 'todo' : delivered || stage === 'solved' ? 'done' : failed ? 'error' : t.phase === 'settling' || t.phase === 'timed_out' ? 'wait' : 'now';
+  const solverState: StepState = !t ? 'todo' : delivered || stage === 'solved' || stage === 'settled' ? 'done' : failed ? 'error' : t.phase === 'settling' || t.phase === 'timed_out' ? 'wait' : 'now';
   return (
     <>
       <Step n={first} state={handed} title="Hand it to Sodax">
@@ -841,17 +1032,17 @@ function TrackingSteps({ first, tracking: t, to, onKeepWatching }: { first: numb
         ) : t.submit.status === 'error' ? (
           `Couldn’t reach Sodax: ${t.submit.message}. The status below keeps checking.`
         ) : t.submit.result.ok ? (
-          t.submit.result.via === 'backend' ? 'Sodax’s backend took it (it relays and asks the solver).' : 'Relayed from this page (Sodax’s backend didn’t take it).'
+          t.submit.result.via === 'backend' ? (isBridge ? 'Sodax’s backend took it and relays it to the hub.' : 'Sodax’s backend took it (it relays and asks the solver).') : 'Relayed from this page (Sodax’s backend didn’t take it).'
         ) : (
           `Sodax didn’t take it: ${t.submit.result.message} (code ${t.submit.result.code}).`
         )}
       </Step>
-      <Step n={first + 1} state={solverState} title="Sodax hub and solver">
+      <Step n={first + 1} state={solverState} title={isBridge ? 'Settling on Sodax’s hub' : 'Sodax hub and solver'}>
         {!t ? (
-          'The intent is registered on Sodax’s hub chain and a solver fills it.'
+          isBridge ? 'Sodax’s hub moves the USDC through its vault toward the destination.' : 'The intent is registered on Sodax’s hub chain and a solver fills it.'
         ) : (
           <>
-            {stage ? STAGE_TEXT[stage] : 'Waiting for the first status…'}
+            {isBridge ? BRIDGE_STAGE_TEXT[bridgeStage(t)] : stage ? STAGE_TEXT[stage] : 'Waiting for the first status…'}
             {t.progress ? (
               <span className="muted small">
                 {' '}
@@ -861,7 +1052,7 @@ function TrackingSteps({ first, tracking: t, to, onKeepWatching }: { first: numb
             {t.progress?.detail ? <div>{t.progress.detail}</div> : null}
             {t.progress?.hubTxHash ? (
               <div>
-                <TxLink chain="sonic" hash={t.progress.hubTxHash} label="Intent on the hub" />
+                <TxLink chain="sonic" hash={t.progress.hubTxHash} label={isBridge ? 'Settled on the hub' : 'Intent on the hub'} />
               </div>
             ) : null}
           </>
@@ -879,8 +1070,10 @@ function TrackingSteps({ first, tracking: t, to, onKeepWatching }: { first: numb
           </>
         ) : t.phase === 'timed_out' ? (
           <>
-            Still settling after {Math.round((Date.now() - t.startedAt) / 60_000)} minutes. Cross-chain swaps can take a
-            while; the funds are with Sodax, not lost.
+            Still settling after {Math.round((Date.now() - t.startedAt) / 60_000)} minutes.{' '}
+            {isBridge
+              ? 'Bridges can take a while. If it doesn’t arrive, there is no automatic refund: see the note above for how to reach the funds.'
+              : 'Cross-chain swaps can take a while; the funds are with Sodax, not lost.'}
             <div className="actions">
               <button type="button" className="btn btn-secondary btn-small" onClick={onKeepWatching}>
                 Keep watching
@@ -888,9 +1081,9 @@ function TrackingSteps({ first, tracking: t, to, onKeepWatching }: { first: numb
             </div>
           </>
         ) : t.phase === 'settling' ? (
-          'Still settling: cross-chain swaps usually take a minute or two, sometimes longer. Checking every few seconds.'
+          `Still settling: cross-chain ${isBridge ? 'bridges' : 'swaps'} usually take a minute or two, sometimes longer. Checking every few seconds.`
         ) : failed ? (
-          'Sodax reported a failure; if the intent expired unfilled, Sodax returns the input. Check the links above.'
+          isBridge ? 'Sodax reported a failure, and a bridge has no automatic refund. See the note above for how to reach the funds, and keep the links above for Hana support.' : 'Sodax reported a failure; if the intent expired unfilled, Sodax returns the input. Check the links above.'
         ) : (
           `Watching your ${to.symbol} balance…`
         )}

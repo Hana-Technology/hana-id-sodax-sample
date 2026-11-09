@@ -4,6 +4,7 @@
 import type { MainnetDemo } from '@hana-id/web';
 import { BASE_MAINNET, STELLAR_PUBNET } from './config';
 import { describeError, type ErrorInfo } from './errors';
+import type { FlowMode } from '../swap/flow';
 import type { DemoChain } from '../tokens';
 
 /** What `useMainnetDemo()` returns from `@hana-id/react`. */
@@ -86,7 +87,7 @@ const CHAIN_NAME: Record<DemoChain, string> = { base: 'Base', stellar: 'Stellar'
  * Hana's mainnet refusal (errors.ts MAINNET_REFUSAL_REASONS) in plain words, given what the page knows of the demo.
  * Null for any other error.
  */
-export function refusalText(error: unknown, view: DemoView, chain: DemoChain): RefusalText | null {
+export function refusalText(error: unknown, view: DemoView, chain: DemoChain, flow: FlowMode = 'swap'): RefusalText | null {
   const info = describeError(error);
   switch (info.reason) {
     case 'mainnet_not_allowed':
@@ -120,6 +121,13 @@ export function refusalText(error: unknown, view: DemoView, chain: DemoChain): R
         info,
       };
     case 'mainnet_demo_unknown_call':
+      if (flow === 'bridge')
+        return {
+          tone: 'error',
+          title: 'Hana couldn’t value this bridge.',
+          body: 'Hana’s mainnet demo signs only requests it can value, and support for Sodax’s bridge is still being added to Hana’s vault: until the vault this app uses has it, every bridge stops here. Nothing was signed and nothing moved. To move USDC now, press Swap in the Bridge/Swap switch above.',
+          info,
+        };
       return {
         tone: 'error',
         title: 'Hana couldn’t value this request.',
