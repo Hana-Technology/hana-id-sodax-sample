@@ -123,7 +123,7 @@ These are SDK **0.3.0**, packed from Hana's `develop` branch @ `85a42d3` (2026-1
 | Page | `docs/integration.md` |
 |---|---|
 | Connect | 1 "Get an app", 3 "Create the client", 4 "Log in, log out" (email login, sessions), 10 "React" |
-| Wallet | 3 (`hana.addresses`), 4 "Support ID", 12 "Test and live keys" |
+| Wallet | 3 (`hana.addresses`), 4 "Support ID" and `exportKey`, 12 "Test and live keys" |
 | Sign | 8 "Signing" (EVM, Stellar), 5 (popups and clicks) |
 | Identity token | 15 "Identity token (your backend)", "Email sharing" and "Support ID from the `sub`"; `server/verify.ts` is its "Verify it (Node, jose)" code |
 | Balances | 3 (`hana.addresses`); balances are chain reads, not Hana calls; the trustline is 8 "Signing" (Stellar) through 11 |

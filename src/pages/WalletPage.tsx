@@ -11,7 +11,8 @@ import { useBalances } from '../balances/useBalances';
 import { useProgress } from '../progress';
 import { href } from '../route';
 import { CopyButton } from '../ui/CopyButton';
-import { Notice } from '../ui/Notice';
+import { ErrorNotice, Notice } from '../ui/Notice';
+import { describeError } from '../hana/errors';
 import { PageHead, Panel } from '../ui/Panel';
 import { SignInFirst } from '../ui/SignInFirst';
 
@@ -37,6 +38,43 @@ client.on('supportIdChanged', (id) => …);
 
 // The same user's User ID is the identity token's sub
 // (step 4): HANA-XXXX-XXXX is its short form.`;
+
+const EXPORT_CODE = `
+// In the click handler, before any await: it opens Hana's window.
+const { exportKey } = useHana();
+await exportKey('evm'); // or 'stellar'
+
+// Resolves null: no SDK method ever returns a key. Hana shows it in
+// its own window, after a fresh sign-in and a typed confirmation.`;
+
+function ExportPanel() {
+  const { exportKey } = useHana();
+  const [error, setError] = useState<unknown>(null);
+  const start = (chain: 'evm' | 'stellar') => {
+    setError(null);
+    // Called straight from the click, so the browser lets Hana open its window.
+    exportKey(chain).catch((e: unknown) => {
+      if (describeError(e).rpcCode !== 4001) setError(e); // 4001: the user closed the window
+    });
+  };
+  return (
+    <Panel id="export" title="Export private key" code={EXPORT_CODE} codeTitle="Export a key">
+      <p style={{ marginTop: 0 }}>
+        Take this wallet’s key elsewhere, for example if Hana’s key service ever can’t derive it. The key appears only
+        in Hana’s own window, after a fresh sign-in, and never reaches this page. Each key hides itself after 60 seconds.
+      </p>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+        <button type="button" className="btn" onClick={() => start('evm')}>
+          Export EVM key
+        </button>
+        <button type="button" className="btn" onClick={() => start('stellar')}>
+          Export Stellar key
+        </button>
+      </div>
+      {error ? <ErrorNotice error={error} title="The key wasn’t exported." /> : null}
+    </Panel>
+  );
+}
 
 type Balance = { state: 'loading' } | { state: 'ok'; text: string } | { state: 'error' };
 
@@ -164,6 +202,8 @@ export function WalletPage() {
           </p>
         )}
       </Panel>
+
+      <ExportPanel />
 
       <div className="next">
         <a className="btn btn-primary" href={href('sign')}>
