@@ -2,6 +2,7 @@ import '../sodax/polyfills'; // first: @sodax/sdk needs a global Buffer in the b
 import { useHana, useMainnetDemo } from '@hana-id/react';
 import { ArrowRight, ArrowSquareOut, ArrowsClockwise, CheckCircle, Hammer, PaperPlaneTilt, Signature, WarningCircle } from '@phosphor-icons/react';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { SODAX_UNAVAILABLE_CODE } from '../sodax/cooldown';
 import { useDemoAddresses, type AddressMode } from '../balances/addresses';
 import { BalancesPanel } from '../balances/BalancesPanel';
 import { formatAmount, formatUsd, parseAmount, shortHex, toInputText } from '../balances/format';
@@ -725,6 +726,17 @@ function QuoteBox(props: { q: QuoteState | null; pair: SwapPair; amount: bigint 
             try again
           </button>
           .
+        </p>
+      </Notice>
+    );
+  if (!q.result.ok && q.result.code === SODAX_UNAVAILABLE_CODE)
+    return (
+      <Notice tone="warn">
+        <p>
+          {q.result.message}{' '}
+          <button type="button" className="linkish" onClick={props.onRefresh}>
+            Try again
+          </button>
         </p>
       </Notice>
     );
