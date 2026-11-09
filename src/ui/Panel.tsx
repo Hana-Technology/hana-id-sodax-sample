@@ -2,10 +2,10 @@ import type { ReactNode } from 'react';
 import { Code } from './Code';
 
 /** One step of a page: what it does and the controls on the left, the exact SDK code that runs on the right. */
-export function Panel(props: { title: string; intro?: ReactNode; code?: string; codeTitle?: string; children?: ReactNode; id?: string }) {
+export function Panel(props: { title: string; intro?: ReactNode; code?: string; codeTitle?: string; children?: ReactNode; id?: string; locked?: boolean }) {
   const headingId = props.id ? `${props.id}-title` : undefined;
   return (
-    <section className={props.code ? 'panel' : 'panel single'} aria-labelledby={headingId} id={props.id}>
+    <section className={props.code ? 'panel' : 'panel single'} aria-labelledby={headingId} id={props.id} data-locked={props.locked ? '' : undefined}>
       <div className="panel-body">
         <h2 id={headingId}>{props.title}</h2>
         {props.intro ? <p>{props.intro}</p> : null}

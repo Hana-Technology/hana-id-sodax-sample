@@ -1289,3 +1289,26 @@ main {
 .flow-switch .seg {
   margin-bottom: 0;
 }
+
+/* A panel whose choices are fixed for now: say so, and make it look it. */
+.locked-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  margin-bottom: 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-sunk);
+}
+.locked-note p {
+  flex: 1 1 200px;
+  margin: 0;
+}
+section[data-locked] .panel-body > *:not(h2, .locked-note) {
+  opacity: 0.45;
+}
+section[data-locked] .panel-body :disabled {
+  cursor: not-allowed;
+}

@@ -1,7 +1,7 @@
 import '../sodax/polyfills'; // first: @sodax/sdk needs a global Buffer in the browser
 import { useHana, useMainnetDemo } from '@hana-id/react';
 import type { BridgeLimit } from '@sodax/sdk';
-import { ArrowRight, ArrowSquareOut, ArrowsClockwise, CheckCircle, Hammer, PaperPlaneTilt, Signature, WarningCircle } from '@phosphor-icons/react';
+import { ArrowRight, ArrowSquareOut, ArrowsClockwise, CheckCircle, Hammer, Lock, PaperPlaneTilt, Signature, WarningCircle } from '@phosphor-icons/react';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { SODAX_UNAVAILABLE_CODE } from '../sodax/cooldown';
 import { useDemoAddresses, type AddressMode } from '../balances/addresses';
@@ -394,6 +394,12 @@ export function SodaxPage() {
   }, [send.state]);
 
   // What stops the build, in plain words.
+  const startNew = () => {
+    tracker.reset();
+    resetFlow();
+    void balances.refresh();
+  };
+
   const blockers = swapBlockers({ addresses, mode, balances, flow, from, to, validAmount, spendable, quoted, cap, capText, problems, limit: limit ?? null, limitRead });
 
   // Hana refused the amount as over its cap: offer Hana's own max, or the amount scaled by Hana's value of it.
@@ -432,7 +438,18 @@ export function SodaxPage() {
         </Panel>
       ) : null}
 
-      <Panel id="quote" title={`Choose the ${noun}`} code={isBridge ? BRIDGE_PICK_CODE : QUOTE_CODE} codeTitle={isBridge ? 'Sodax: can it bridge, and how much (read-only)' : 'Sodax: quote (read-only)'}>
+      <Panel id="quote" locked={sent} title={`Choose the ${noun}`} code={isBridge ? BRIDGE_PICK_CODE : QUOTE_CODE} codeTitle={isBridge ? 'Sodax: can it bridge, and how much (read-only)' : 'Sodax: quote (read-only)'}>
+        {sent ? (
+          <div className="locked-note" role="status">
+            <Lock size={18} aria-hidden />
+            <p>
+              <strong>This {noun} is locked in.</strong> You can follow it below. To make another, start a new one.
+            </p>
+            <button type="button" className="btn btn-secondary btn-small" onClick={startNew}>
+              New {noun}
+            </button>
+          </div>
+        ) : null}
         <div className="seg" role="group" aria-label="Direction">
           {DIRECTIONS.map((d) => (
             <button
@@ -775,11 +792,7 @@ export function SodaxPage() {
             <button
               type="button"
               className="btn btn-secondary"
-              onClick={() => {
-                tracker.reset();
-                resetFlow();
-                void balances.refresh();
-              }}
+              onClick={startNew}
             >
               <ArrowsClockwise size={18} aria-hidden />
               New {noun}
