@@ -80,14 +80,26 @@ describe('describeError', () => {
 });
 
 describe('usdText and usdNumber', () => {
-  it('reads the dollar amounts of a cap refusal in any reasonable shape', () => {
+  it('reads the documented "$12.40" strings of a cap refusal, and nothing else', () => {
     expect(usdText('$12.40')).toBe('$12.40');
-    expect(usdText('9.99')).toBe('$9.99');
-    expect(usdText(12.4)).toBe('$12.40');
+    expect(usdText('$123.00')).toBe('$123.00');
+    expect(usdText('12.40')).toBeNull();
+    expect(usdText(12.4)).toBeNull();
     expect(usdText('about $5')).toBeNull();
-    expect(usdText(-1)).toBeNull();
     expect(usdText(undefined)).toBeNull();
     expect(usdNumber('$12.40')).toBe(12.4);
     expect(usdNumber(null)).toBeNull();
+  });
+});
+
+describe('email sharing errors', () => {
+  it('names the setting when email sharing is off for the app', () => {
+    expect(describeError(new HanaError('email_sharing_unavailable', 'x', { reason: 'off' })).hint).toMatch(/partner portal/);
+  });
+  it('asks the user to sign in again when Hana has no address', () => {
+    expect(describeError(new HanaError('email_sharing_unavailable', 'x', { reason: 'no_address' })).hint).toMatch(/Sign in again/);
+  });
+  it('explains busy during a sign-in', () => {
+    expect(describeError(new HanaError('busy', 'x')).hint).toMatch(/sign-in/);
   });
 });

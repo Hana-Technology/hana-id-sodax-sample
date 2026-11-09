@@ -1,3 +1,4 @@
+import { useMainnetDemo } from '@hana-id/react';
 import { ArrowSquareOut } from '@phosphor-icons/react';
 import { useEffect } from 'react';
 import { useDemoAddresses } from '../balances/addresses';
@@ -9,7 +10,6 @@ import { useBalances, valueOf } from '../balances/useBalances';
 import { useProgress } from '../progress';
 import { href } from '../route';
 import { CHAIN_NAMES, DEMO_TOKENS } from '../tokens';
-import { useMainnetDemo } from '../hana/useMainnetDemo';
 import { MainnetDemoStatus, RealFundsWarning } from '../ui/MainnetNotices';
 import { PageHead, Panel } from '../ui/Panel';
 
@@ -70,7 +70,7 @@ export function BalancesPage() {
       </PageHead>
 
       <RealFundsWarning />
-      <MainnetDemoStatus state={demo} />
+      <MainnetDemoStatus view={demo} />
       <div style={{ height: 20 }} />
 
       {mode !== 'hana' ? <PreviewForm /> : null}

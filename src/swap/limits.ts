@@ -1,14 +1,17 @@
 // The demo's money limits, in one place. Pure, so it is unit-tested.
 //
 // - Hana's sandbox "mainnet demo" signs a transaction only up to its cap, fee included: `hana.mainnetDemo.txCapUsd`
-//   ("9.99"), enforced by Hana. The page checks the same line with its own prices (Sodax's oracle) so the user isn't
-//   sent to an approval Hana will refuse, and its "max" helper aims at $9. Hana values with its own, deliberately high
-//   prices, so a swap the page puts under the cap can still be refused (`mainnet_demo_over_cap`, with Hana's value):
-//   `amountUnderCap` then scales the amount down by Hana's own numbers.
+//   ("9.99"), enforced by Hana. With `hana.mainnetDemo.prices` the page values a swap exactly as Hana does (the deposit
+//   plus the transaction's maximum fee in the native asset, partner guide section 12), checks it before the click, and
+//   aims "Max" just under the cap with a margin for prices moving between the read and the click.
+// - `prices` is null with a vault older than this SDK: then the page checks with Sodax's oracle, aims "Max" at $9, and
+//   after a refusal (`mainnet_demo_over_cap`, with Hana's value) `amountUnderCap` scales the amount by Hana's numbers.
 // - Sodax's solver refuses inputs worth less than about $1 ("Input amount too low", code -23). Sodax publishes no
 //   minimum, so the page uses $1.05 as a hint and lets the quote decide.
 // - The wallet warning: the demo is for small amounts, so a wallet holding more than $10 is flagged.
+import type { MainnetDemo } from '@hana-id/web';
 import { toNumber } from '../balances/format';
+import { gasToken, type DemoChain, type DemoToken } from '../tokens';
 
 /** The cap when Hana hasn't said (the demo off, or not known yet): the partner guide's "$9.99 per transaction". */
 export const DEFAULT_TX_CAP_USD = 9.99;
@@ -18,8 +21,12 @@ export const SODAX_MIN_USD_HINT = 1.05;
 /** Sodax's solver error code for an input below its minimum. */
 export const SODAX_TOO_LOW_CODE = '-23';
 
-/** Gas kept back by the max helper: ample for an approval and a swap on Base, a Soroban call on Stellar. */
-export const GAS_RESERVE: Record<'base' | 'stellar', bigint> = {
+/**
+ * Gas kept back by the max helper, and the most the page assumes a transaction's fee can cost when it values one the
+ * way Hana does: ample for an approval and a swap on Base, a Soroban call on Stellar. The SDK fills gas and fees when
+ * it sends, so the exact fee isn't known before the click (FRICTION.md 29).
+ */
+export const GAS_RESERVE: Record<DemoChain, bigint> = {
   base: 50_000_000_000_000n, // 0.00005 ETH
   stellar: 5_000_000n, // 0.5 XLM, on top of the account's locked reserve
 };
@@ -55,6 +62,78 @@ export function maxAmount({ spendable, decimals, priceUsd, gasReserve = 0n, targ
   return v > 0n ? v : 0n;
 }
 
+/** The margin "Max" leaves for Hana's live prices moving between the read and the click: 2%. */
+export const PRICE_MARGIN_BPS = 200n;
+
+/** What's needed to value a request as Hana does. Token amounts in smallest units, prices in USD micros per whole unit. */
+export interface HanaPricing {
+  decimals: number;
+  priceMicros: bigint;
+  /** "live" or "fixed", for this asset. */
+  source: 'live' | 'fixed';
+  /** The most the fee can be, in the chain's native asset (GAS_RESERVE). */
+  maxFee: bigint;
+  feeDecimals: number;
+  feePriceMicros: bigint;
+  capMicros: bigint;
+}
+
+/** Hana's numbers for sending `token` (`hana.mainnetDemo.prices`), or null when Hana doesn't give them. */
+export function hanaPricing(demo: MainnetDemo, token: DemoToken): HanaPricing | null {
+  if (!demo.prices) return null;
+  const assets = demo.prices.assets as Record<string, { usdMicros: string; source: 'live' | 'fixed' } | undefined>;
+  const native = gasToken(token.chain);
+  const own = assets[token.symbol];
+  const fee = assets[native.symbol];
+  if (!own || !fee) return null;
+  return {
+    decimals: token.decimals,
+    priceMicros: BigInt(own.usdMicros),
+    source: own.source,
+    maxFee: GAS_RESERVE[token.chain],
+    feeDecimals: native.decimals,
+    feePriceMicros: BigInt(fee.usdMicros),
+    capMicros: BigInt(demo.txCapUsdMicros),
+  };
+}
+
+const ceilDiv = (a: bigint, b: bigint): bigint => (a + b - 1n) / b;
+
+/** The most the fee can cost at Hana's price, in USD micros, rounded up. */
+export function hanaFeeMicros(p: HanaPricing): bigint {
+  return ceilDiv(p.maxFee * p.feePriceMicros, 10n ** BigInt(p.feeDecimals));
+}
+
+/** What Hana counts for sending `amount`, in USD micros, rounded up: the amount plus the transaction's maximum fee. */
+export function hanaValueMicros(amount: bigint, p: HanaPricing): bigint {
+  return ceilDiv(amount * p.priceMicros, 10n ** BigInt(p.decimals)) + hanaFeeMicros(p);
+}
+
+/**
+ * The page's "Max" with Hana's prices: the most Hana's cap lets through, fee included, at Hana's prices raised by
+ * `marginBps`, within what the wallet can spend after gas. Rounded down; 0n when the fee alone takes the cap.
+ */
+export function hanaMaxAmount({
+  pricing: p,
+  spendable,
+  gasReserve = 0n,
+  marginBps = PRICE_MARGIN_BPS,
+}: {
+  pricing: HanaPricing;
+  spendable: bigint;
+  gasReserve?: bigint;
+  marginBps?: bigint;
+}): bigint {
+  const raise = (micros: bigint) => ceilDiv(micros * (10_000n + marginBps), 10_000n);
+  const feeMicros = ceilDiv(p.maxFee * raise(p.feePriceMicros), 10n ** BigInt(p.feeDecimals));
+  const budget = p.capMicros - feeMicros;
+  if (budget <= 0n) return 0n;
+  const atCap = (budget * 10n ** BigInt(p.decimals)) / raise(p.priceMicros);
+  const afterGas = spendable - gasReserve;
+  const v = afterGas < atCap ? afterGas : atCap;
+  return v > 0n ? v : 0n;
+}
+
 export type CapCheck =
   | { ok: true }
   | { ok: false; reason: 'no_price' }
@@ -74,6 +153,14 @@ export function checkCap(inputUsd: number | undefined, outputUsd?: number, capUs
   return { ok: true };
 }
 
+/** As Hana will check it: `amount` plus its maximum fee, at Hana's prices, against Hana's cap (and Sodax's minimum). */
+export function checkHanaCap(amount: bigint, p: HanaPricing, inputUsd: number | undefined): CapCheck {
+  const micros = hanaValueMicros(amount, p);
+  if (micros > p.capMicros) return { ok: false, reason: 'over_cap', usd: Number(micros) / 1e6 };
+  if (inputUsd !== undefined && inputUsd < SODAX_MIN_USD_HINT * 0.95) return { ok: false, reason: 'below_min', usd: inputUsd };
+  return { ok: true };
+}
+
 /**
  * After Hana refused `amount` as over its cap (`mainnet_demo_over_cap`: Hana valued it at `hanaUsd`, the cap is
  * `capUsd`): the same amount scaled by Hana's own valuation, with `margin` to spare for the fee and rounding, which
@@ -84,6 +171,15 @@ export function amountUnderCap(amount: bigint, hanaUsd: number, capUsd: number, 
   const ratio = Math.min(1, (capUsd / hanaUsd) * margin);
   const ppm = BigInt(Math.floor(ratio * 1_000_000));
   return (amount * ppm) / 1_000_000n;
+}
+
+/**
+ * The amount to offer after a `mainnet_demo_over_cap` refusal: Hana's own max for this asset (`hanaMax`, from its
+ * prices) when that is smaller, else `amountUnderCap`, the scaling by Hana's value. 0n when nothing sensible fits.
+ */
+export function amountAfterRefusal({ amount, hanaUsd, capUsd, hanaMax }: { amount: bigint; hanaUsd: number; capUsd: number; hanaMax: bigint | null }): bigint {
+  if (hanaMax !== null && hanaMax > 0n && hanaMax < amount) return hanaMax;
+  return amountUnderCap(amount, hanaUsd, capUsd);
 }
 
 /** Applies slippage (basis points) to a quoted output: the minimum the intent accepts. */

@@ -1,5 +1,5 @@
 import '../sodax/polyfills'; // first: @sodax/sdk needs a global Buffer in the browser
-import { useHana } from '@hana-id/react';
+import { useHana, useMainnetDemo } from '@hana-id/react';
 import { ArrowRight, ArrowSquareOut, ArrowsClockwise, CheckCircle, Hammer, PaperPlaneTilt, Signature, WarningCircle } from '@phosphor-icons/react';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useDemoAddresses, type AddressMode } from '../balances/addresses';
@@ -11,7 +11,6 @@ import { amountOf, useBalances, valueOf, type Balances, type WalletAddresses } f
 import { BASE_SEPOLIA } from '../hana/config';
 import { describeError, usdNumber } from '../hana/errors';
 import { demoAllows, demoRules } from '../hana/mainnetDemo';
-import { useMainnetDemo } from '../hana/useMainnetDemo';
 import { useProgress } from '../progress';
 import { baseMainnetProvider, baseSepoliaProvider, stellarMainnetProvider } from '../sodax/providers';
 import {
@@ -30,11 +29,16 @@ import {
   type SwapWallets,
 } from '../sodax/swap';
 import {
+  amountAfterRefusal,
   amountForUsd,
-  amountUnderCap,
   checkCap,
+  checkHanaCap,
   DEFAULT_TX_CAP_USD,
   GAS_RESERVE,
+  hanaFeeMicros,
+  hanaMaxAmount,
+  hanaPricing,
+  hanaValueMicros,
   MAX_HELPER_USD,
   maxAmount,
   SODAX_MIN_USD_HINT,
@@ -195,11 +199,13 @@ export function SodaxPage() {
   }, [quoted, markDone]);
 
   // Hana's mainnet demo for this app: its cap, and whether it signs on the source chain.
-  const demo = useMainnetDemo();
-  const rules = demo.status === 'on' ? demoRules(demo.demo) : null;
+  const demoView = useMainnetDemo();
+  const rules = demoView.demo ? demoRules(demoView.demo) : null;
   const capUsd = rules?.capUsd ?? DEFAULT_TX_CAP_USD;
   const capText = rules?.capText ?? `$${DEFAULT_TX_CAP_USD}`;
-  const signsHere = demoAllows(demo, from.chain);
+  const signsHere = demoAllows(demoView, from.chain);
+  // Hana's own numbers for this asset (hana.mainnetDemo.prices); null when the vault doesn't send them.
+  const hana = demoView.demo ? hanaPricing(demoView.demo, from) : null;
 
   // Prices, cap and minimum.
   const prices = valueOf(balances.prices);
@@ -207,10 +213,19 @@ export function SodaxPage() {
   const toPrice = prices?.get(to.priceSymbol);
   const inputUsd = validAmount === null ? undefined : usdValue(validAmount, from.decimals, fromPrice);
   const outputUsd = quoted === null ? undefined : usdValue(quoted, to.decimals, toPrice);
-  const cap = checkCap(inputUsd, outputUsd, capUsd);
+  // With Hana's prices the page checks what Hana will count; otherwise it estimates with Sodax's oracle.
+  const cap = hana ? checkHanaCap(validAmount ?? 0n, hana, inputUsd) : checkCap(inputUsd, outputUsd, capUsd);
+  const hanaUsd = hana && validAmount !== null ? Number(hanaValueMicros(validAmount, hana)) / 1e6 : undefined;
   const spendable = spendableOf(balances, from);
   const reserve = from.kind === 'evm-native' || from.kind === 'stellar-native' ? GAS_RESERVE[from.chain] : 0n;
-  const max = spendable !== undefined && fromPrice !== undefined ? truncate(maxAmount({ spendable, decimals: from.decimals, priceUsd: fromPrice, gasReserve: reserve }), from) : null;
+  const max =
+    spendable === undefined
+      ? null
+      : hana
+        ? truncate(hanaMaxAmount({ pricing: hana, spendable, gasReserve: reserve }), from)
+        : fromPrice !== undefined
+          ? truncate(maxAmount({ spendable, decimals: from.decimals, priceUsd: fromPrice, gasReserve: reserve }), from)
+          : null;
   const minHint = fromPrice !== undefined ? amountForUsd(SODAX_MIN_USD_HINT, from.decimals, fromPrice) : null;
 
   // Building and sending.
@@ -288,13 +303,14 @@ export function SodaxPage() {
   // What stops the build, in plain words.
   const blockers = swapBlockers({ addresses, mode, balances, from, to, validAmount, spendable, quoted, cap, capText, problems });
 
-  // Hana refused the amount as over its cap: offer the amount scaled by Hana's own value of it.
+  // Hana refused the amount as over its cap: offer Hana's own max, or the amount scaled by Hana's value of it.
   const smallerAmount = (error: unknown): ReactNode => {
     const info = describeError(error);
-    const hanaUsd = usdNumber(info.usd);
-    const hanaCap = usdNumber(info.capUsd);
-    if (info.reason !== 'mainnet_demo_over_cap' || validAmount === null || hanaUsd === null || hanaCap === null) return null;
-    const next = truncate(amountUnderCap(validAmount, hanaUsd, hanaCap), from);
+    const refusedUsd = usdNumber(info.usd);
+    const refusedCap = usdNumber(info.capUsd);
+    if (info.reason !== 'mainnet_demo_over_cap' || validAmount === null || refusedUsd === null || refusedCap === null) return null;
+    const hanaMax = hana ? hanaMaxAmount({ pricing: hana, spendable: validAmount }) : null;
+    const next = truncate(amountAfterRefusal({ amount: validAmount, hanaUsd: refusedUsd, capUsd: refusedCap, hanaMax }), from);
     if (next <= 0n) return null;
     return (
       <button type="button" className="btn btn-secondary btn-small" onClick={() => setAmountText(toInputText(next, from.decimals))}>
@@ -312,7 +328,7 @@ export function SodaxPage() {
       </PageHead>
 
       <RealFundsWarning />
-      <MainnetDemoStatus state={demo} />
+      <MainnetDemoStatus view={demoView} />
       <div style={{ height: 20 }} />
 
       {mode !== 'hana' ? <PreviewForm /> : null}
@@ -383,9 +399,13 @@ export function SodaxPage() {
               className="linkish"
               disabled={sent || max === null || max === 0n}
               onClick={() => max !== null && setAmountText(toInputText(max, from.decimals))}
-              title={`The most this wallet can send that stays near $${MAX_HELPER_USD}, keeping gas back`}
+              title={
+                hana
+                  ? `The most Hana’s ${capText} limit lets through at Hana’s prices, keeping back the transaction fee and a small margin for prices moving before you click`
+                  : `The most this wallet can send that stays near $${MAX_HELPER_USD}, keeping gas back`
+              }
             >
-              Max ${MAX_HELPER_USD}
+              {hana ? 'Max' : `Max $${MAX_HELPER_USD}`}
             </button>
             {spendable !== undefined ? (
               <span>
@@ -393,6 +413,13 @@ export function SodaxPage() {
               </span>
             ) : null}
             {inputUsd !== undefined ? <span>≈ {formatUsd(inputUsd)}</span> : null}
+            {hana ? (
+              <span>
+                Hana prices {from.symbol} at {formatUsd(Number(hana.priceMicros) / 1e6)} ({hana.source})
+                {hanaUsd !== undefined ? `, so it counts ${formatUsd(hanaUsd)} with the fee` : ''}, limit {capText}
+                <span className="muted"> · fee up to {formatUsd(Number(hanaFeeMicros(hana)) / 1e6)}</span>
+              </span>
+            ) : null}
             {minHint !== null ? (
               <span>
                 Sodax minimum ≈ {formatAmount(minHint, from.decimals, INPUT_DECIMALS[from.symbol] ?? 4)} {from.symbol} (about $1)
@@ -407,8 +434,10 @@ export function SodaxPage() {
         {cap.ok === false && cap.reason === 'over_cap' ? (
           <Notice tone="warn">
             <p>
-              <strong>About {formatUsd(cap.usd)}: over Hana’s {capText} limit.</strong> Hana’s mainnet demo signs at most{' '}
-              {capText} per transaction, fee included. Use “Max ${MAX_HELPER_USD}”.
+              <strong>
+                {hana ? `Hana counts ${formatUsd(cap.usd)}` : `About ${formatUsd(cap.usd)}`}: over Hana’s {capText} limit.
+              </strong>{' '}
+              Hana’s mainnet demo signs at most {capText} per transaction, fee included. Use “{hana ? 'Max' : `Max $${MAX_HELPER_USD}`}”.
             </p>
           </Notice>
         ) : cap.ok === false && cap.reason === 'no_price' && validAmount !== null && balances.prices.status === 'error' ? (
@@ -623,7 +652,8 @@ export function SodaxPage() {
       <p className="footer-note">
         Tokens: ETH, USDC and EURC on Base; XLM, USDC and EURC on Stellar, checked against Sodax’s live config with{' '}
         <code>sodax.config.findSupportedTokenBySymbol</code>
-        {problems && problems.size ? `: ${[...problems.values()].join('; ')}` : ''}. Prices: Sodax’s oracle, approximate.
+        {problems && problems.size ? `: ${[...problems.values()].join('; ')}` : ''}. USD values: Sodax’s oracle, approximate.{' '}
+        {hana ? 'Hana’s limit: Hana’s own prices, above.' : 'Hana’s limit: Hana’s value of the request has the last word.'}
       </p>
     </>
   );

@@ -1,50 +1,24 @@
-// Hana's sandbox "mainnet demo" for this app, as the SDK reports it: `hana.mainnetDemo` (the rules, or null) and the
-// `mainnetDemoChanged` event. docs/integration.md section 12, "Test and live keys".
-//
-// `hana.mainnetDemo` is null both while the vault is still connecting and when the demo is off, so the page waits for
-// `hana.ready` before it says "off". The vault announces the demo before `ready` resolves.
-// Pure (no React), so it is unit-tested; src/hana/useMainnetDemo.ts is the hook.
+// Hana's sandbox "mainnet demo" for this app, as the SDK reports it: `useMainnetDemo()` gives `{ demo, known }`
+// (docs/integration.md section 12, "Test and live keys"). `known` is false until `hana.ready` resolves, so a null `demo`
+// then means "not known yet", and after it "off". These helpers are pure, so they are unit-tested.
 import type { MainnetDemo } from '@hana-id/web';
 import { BASE_MAINNET, STELLAR_PUBNET } from './config';
 import { describeError, type ErrorInfo } from './errors';
 import type { DemoChain } from '../tokens';
 
-export type DemoState =
-  /** The vault hasn't connected yet. */
-  | { status: 'checking' }
-  | { status: 'on'; demo: MainnetDemo }
-  | { status: 'off' }
-  /** Hana didn't load (`ready` rejected): the page can't tell. */
-  | { status: 'unknown' };
-
-/** What watchMainnetDemo needs of a HanaClient. */
-export interface DemoSource {
-  readonly mainnetDemo: MainnetDemo | null;
-  readonly ready: Promise<void>;
-  on(event: 'mainnetDemoChanged', listener: (demo: MainnetDemo | null) => void): unknown;
-  off(event: 'mainnetDemoChanged', listener: (demo: MainnetDemo | null) => void): unknown;
+/** What `useMainnetDemo()` returns from `@hana-id/react`. */
+export interface DemoView {
+  demo: MainnetDemo | null;
+  known: boolean;
 }
 
-/** Calls `onChange` with the demo's state now and whenever it changes. Returns the unsubscribe. */
-export function watchMainnetDemo(client: DemoSource, onChange: (state: DemoState) => void): () => void {
-  let ready: 'pending' | 'done' | 'failed' = 'pending';
-  let stopped = false;
-  const push = () => {
-    if (stopped) return;
-    const demo = client.mainnetDemo;
-    onChange(demo ? { status: 'on', demo } : ready === 'done' ? { status: 'off' } : ready === 'failed' ? { status: 'unknown' } : { status: 'checking' });
-  };
-  const listener = () => push();
-  client.on('mainnetDemoChanged', listener);
-  client.ready.then(
-    () => ((ready = 'done'), push()),
-    () => ((ready = 'failed'), push()),
-  );
-  push();
-  return () => {
-    stopped = true;
-    client.off('mainnetDemoChanged', listener);
-  };
+export const isDemoOff = (v: DemoView): boolean => v.known && !v.demo;
+
+/** One asset's price in force, for display. */
+export interface DemoPrice {
+  symbol: string;
+  usd: number;
+  source: 'live' | 'fixed';
 }
 
 export interface DemoRules {
@@ -57,6 +31,12 @@ export interface DemoRules {
   capText: string;
   pricesReviewedAt: string;
   pricesValidUntil: Date;
+  /** The prices in force, or null with a vault older than this SDK. */
+  prices: DemoPrice[] | null;
+  /** `live` only when every asset's price is live. */
+  pricesSource: 'live' | 'fixed' | null;
+  /** The oldest live price's time, or null when none is live. */
+  pricesAt: Date | null;
 }
 
 export function demoRules(demo: MainnetDemo): DemoRules {
@@ -75,13 +55,22 @@ export function demoRules(demo: MainnetDemo): DemoRules {
     capText: `$${demo.txCapUsd}`,
     pricesReviewedAt: demo.pricesReviewedAt,
     pricesValidUntil: new Date(demo.pricesValidUntilMs),
+    prices: demo.prices
+      ? (['ETH', 'XLM', 'USDC', 'EURC'] as const).map((symbol) => ({
+          symbol,
+          usd: Number(demo.prices!.assets[symbol].usd),
+          source: demo.prices!.assets[symbol].source,
+        }))
+      : null,
+    pricesSource: demo.prices?.source ?? null,
+    pricesAt: demo.prices?.atMs ? new Date(demo.prices.atMs) : null,
   };
 }
 
 /** Whether Hana's demo signs on `chain` for this app: true or false, or null while it can't tell. */
-export function demoAllows(state: DemoState, chain: DemoChain): boolean | null {
-  if (state.status === 'on') return chain === 'base' ? demoRules(state.demo).base : demoRules(state.demo).stellar;
-  return state.status === 'off' ? false : null;
+export function demoAllows(view: DemoView, chain: DemoChain): boolean | null {
+  if (view.demo) return chain === 'base' ? demoRules(view.demo).base : demoRules(view.demo).stellar;
+  return view.known ? false : null;
 }
 
 export interface RefusalText {
@@ -97,12 +86,12 @@ const CHAIN_NAME: Record<DemoChain, string> = { base: 'Base', stellar: 'Stellar'
  * Hana's mainnet refusal (errors.ts MAINNET_REFUSAL_REASONS) in plain words, given what the page knows of the demo.
  * Null for any other error.
  */
-export function refusalText(error: unknown, state: DemoState, chain: DemoChain): RefusalText | null {
+export function refusalText(error: unknown, view: DemoView, chain: DemoChain): RefusalText | null {
   const info = describeError(error);
   switch (info.reason) {
     case 'mainnet_not_allowed':
-      if (state.status === 'on') {
-        const rules = demoRules(state.demo);
+      if (view.demo) {
+        const rules = demoRules(view.demo);
         return {
           tone: 'error',
           title: `Hana’s mainnet demo doesn’t cover this ${CHAIN_NAME[chain]} request.`,
@@ -115,7 +104,7 @@ export function refusalText(error: unknown, state: DemoState, chain: DemoChain):
         title: 'Mainnet signing is off for this app.',
         body:
           'Hana refused before anything was signed: this is a test app (pk_test_ key), and test apps sign for test networks only unless Hana’s sandbox mainnet demo is on for the app. ' +
-          (state.status === 'off' ? 'Hana says it is off right now. ' : '') +
+          (isDemoOff(view) ? 'Hana says it is off right now. ' : '') +
           'Balances, quotes and the built transaction above are real; only the signature stops here.',
         info,
       };
@@ -127,7 +116,7 @@ export function refusalText(error: unknown, state: DemoState, chain: DemoChain):
           (info.usd && info.capUsd
             ? `Hana values this request at ${info.usd}; its mainnet demo signs at most ${info.capUsd} per transaction, fee included. `
             : 'Hana’s mainnet demo signs only up to its per-transaction limit, fee included. ') +
-          'Hana uses its own, deliberately high prices, so the page’s estimate (Sodax’s oracle) can be lower than Hana’s. Nothing was signed: try a smaller amount.',
+          'Hana counts the amount and the transaction’s maximum fee at its own prices (market plus 5%, or its fixed table). Nothing was signed: try a smaller amount.',
         info,
       };
     case 'mainnet_demo_unknown_call':

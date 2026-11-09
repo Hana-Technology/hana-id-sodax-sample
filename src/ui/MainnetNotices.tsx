@@ -1,7 +1,9 @@
+import { useHana, useMainnetDemo } from '@hana-id/react';
+import type { HanaError } from '@hana-id/web';
 import type { ReactNode } from 'react';
+import { formatUsd } from '../balances/format';
 import { isMainnetRefusal } from '../hana/errors';
-import { demoRules, refusalText, type DemoState } from '../hana/mainnetDemo';
-import { useMainnetDemo } from '../hana/useMainnetDemo';
+import { demoRules, refusalText, type DemoRules, type DemoView } from '../hana/mainnetDemo';
 import type { DemoChain } from '../tokens';
 import { ErrorDetails, ErrorNotice, Notice } from './Notice';
 
@@ -21,28 +23,59 @@ export function RealFundsWarning() {
 }
 
 const dateFmt = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+
+/** The prices Hana values with right now, each with its source, or today's note when the vault doesn't send them. */
+function PricesInForce({ rules }: { rules: DemoRules }) {
+  if (!rules.prices)
+    return (
+      <>
+        Hana’s own prices for ETH, XLM, USDC and EURC (reviewed {rules.pricesReviewedAt}, used until {dateFmt.format(rules.pricesValidUntil)}),
+        deliberately high: Hana can value a swap above the page’s estimate
+      </>
+    );
+  return (
+    <>
+      {rules.prices.map((p, i) => (
+        <span key={p.symbol}>
+          {i > 0 ? ', ' : ''}
+          {p.symbol} {formatUsd(p.usd)} <span className="muted small">({p.source})</span>
+        </span>
+      ))}
+      <br />
+      <span className="muted small">
+        {rules.pricesSource === 'live'
+          ? `Live: CoinGecko’s market price plus 5%, rounded up, within a band per asset${rules.pricesAt ? ` (as of ${timeFmt.format(rules.pricesAt)})` : ''}.`
+          : `Fixed: Hana’s reviewed table (reviewed ${rules.pricesReviewedAt}, used until ${dateFmt.format(rules.pricesValidUntil)}), where no live price is available.`}{' '}
+        The vault values each request with exactly these.
+      </span>
+    </>
+  );
+}
 
 /**
  * Whether Hana's mainnet demo is on for this app (`hana.mainnetDemo`), and its rules when it is. Shown under the red
  * warning on every page that signs on mainnet.
  */
-export function MainnetDemoStatus({ state: s }: { state: DemoState }) {
-  if (s.status === 'checking')
+export function MainnetDemoStatus({ view }: { view: DemoView }) {
+  const { error } = useHana();
+  if (!view.demo && !view.known) {
+    if (error && (error as HanaError).code === 'vault_unavailable')
+      return (
+        <Notice tone="warn">
+          <p>
+            <strong>Hana didn’t load, so the page can’t tell whether the mainnet demo is on.</strong> Reload the page; if it
+            keeps happening, check the error on the Connect page.
+          </p>
+        </Notice>
+      );
     return (
       <Notice tone="info">
         <p>Checking with Hana whether its mainnet demo is on for this app…</p>
       </Notice>
     );
-  if (s.status === 'unknown')
-    return (
-      <Notice tone="warn">
-        <p>
-          <strong>Hana didn’t load, so the page can’t tell whether the mainnet demo is on.</strong> Reload the page; if it
-          keeps happening, check the error on the Connect page.
-        </p>
-      </Notice>
-    );
-  if (s.status === 'off')
+  }
+  if (!view.demo)
     return (
       <Notice tone="info">
         <p>
@@ -53,7 +86,7 @@ export function MainnetDemoStatus({ state: s }: { state: DemoState }) {
         </p>
       </Notice>
     );
-  const rules = demoRules(s.demo);
+  const rules = demoRules(view.demo);
   return (
     <Notice tone="good">
       <p>
@@ -69,8 +102,7 @@ export function MainnetDemoStatus({ state: s }: { state: DemoState }) {
         </dd>
         <dt>Valued with</dt>
         <dd>
-          Hana’s own prices for ETH, XLM, USDC and EURC (reviewed {rules.pricesReviewedAt}, used until{' '}
-          {dateFmt.format(rules.pricesValidUntil)}), deliberately high: Hana can value a swap above the page’s estimate
+          <PricesInForce rules={rules} />
         </dd>
       </dl>
     </Notice>
@@ -82,8 +114,8 @@ export function MainnetDemoStatus({ state: s }: { state: DemoState }) {
  * other error with the support details. `action` goes under the explanation (the swap page's "use a smaller amount").
  */
 export function SigningError({ error, chain, title = 'Not signed.', action }: { error: unknown; chain: DemoChain; title?: string; action?: ReactNode }) {
-  const state = useMainnetDemo();
-  const text = refusalText(error, state, chain);
+  const view = useMainnetDemo();
+  const text = refusalText(error, view, chain);
   if (!text) return <ErrorNotice error={error} title={title} />;
   return (
     <Notice tone={text.tone}>

@@ -1,6 +1,6 @@
 import { HanaError, ProviderRpcError, type MainnetDemo } from '@hana-id/web';
 import { describe, expect, it } from 'vitest';
-import { demoAllows, demoRules, refusalText, watchMainnetDemo, type DemoSource, type DemoState } from '../src/hana/mainnetDemo';
+import { demoAllows, demoRules, isDemoOff, refusalText, type DemoView } from '../src/hana/mainnetDemo';
 
 const DEMO: MainnetDemo = {
   evmChains: [8453],
@@ -9,90 +9,32 @@ const DEMO: MainnetDemo = {
   txCapUsd: '9.99',
   pricesReviewedAt: '2026-11-06',
   pricesValidUntilMs: Date.UTC(2026, 11, 21),
-};
-
-/** A HanaClient stand-in: `mainnetDemo`, `ready` and the `mainnetDemoChanged` event. */
-function fakeClient() {
-  let resolve!: () => void;
-  let reject!: (e: unknown) => void;
-  const ready = new Promise<void>((res, rej) => ((resolve = res), (reject = rej)));
-  const listeners = new Set<(d: MainnetDemo | null) => void>();
-  const client: DemoSource & { mainnetDemo: MainnetDemo | null } = {
-    mainnetDemo: null,
-    ready,
-    on: (_e, l) => listeners.add(l),
-    off: (_e, l) => listeners.delete(l),
-  };
-  return {
-    client,
-    listeners,
-    resolve,
-    reject,
-    change(d: MainnetDemo | null) {
-      client.mainnetDemo = d;
-      for (const l of listeners) l(d);
+  prices: {
+    source: 'live',
+    atMs: Date.UTC(2026, 10, 9, 12, 0),
+    assets: {
+      ETH: { usd: '2251.7985', usdMicros: '2251798500', source: 'live' },
+      XLM: { usd: '0.315', usdMicros: '315000', source: 'live' },
+      USDC: { usd: '1.05', usdMicros: '1050000', source: 'live' },
+      EURC: { usd: '1.2285', usdMicros: '1228500', source: 'live' },
     },
-  };
-}
+  },
+};
+const on: DemoView = { demo: DEMO, known: true };
+const off: DemoView = { demo: null, known: true };
+const notKnown: DemoView = { demo: null, known: false };
 
-const flush = () => new Promise((r) => setTimeout(r, 0));
-
-describe('watchMainnetDemo', () => {
-  it('says "checking" until the vault is ready, then "off" when Hana announced nothing', async () => {
-    const f = fakeClient();
-    const seen: DemoState[] = [];
-    watchMainnetDemo(f.client, (s) => seen.push(s));
-    expect(seen).toEqual([{ status: 'checking' }]);
-    f.resolve();
-    await flush();
-    expect(seen.at(-1)).toEqual({ status: 'off' });
-  });
-
-  it('is "on" with the rules as soon as the vault announces them (before ready), and follows changes', async () => {
-    const f = fakeClient();
-    const seen: DemoState[] = [];
-    watchMainnetDemo(f.client, (s) => seen.push(s));
-    f.change(DEMO);
-    expect(seen.at(-1)).toEqual({ status: 'on', demo: DEMO });
-    f.resolve();
-    await flush();
-    expect(seen.at(-1)).toEqual({ status: 'on', demo: DEMO });
-    f.change(null); // Hana turned it off
-    expect(seen.at(-1)).toEqual({ status: 'off' });
-  });
-
-  it('starts from what the client already holds', () => {
-    const f = fakeClient();
-    f.client.mainnetDemo = DEMO;
-    const seen: DemoState[] = [];
-    watchMainnetDemo(f.client, (s) => seen.push(s));
-    expect(seen).toEqual([{ status: 'on', demo: DEMO }]);
-  });
-
-  it('says "unknown" when Hana didn’t load', async () => {
-    const f = fakeClient();
-    const seen: DemoState[] = [];
-    watchMainnetDemo(f.client, (s) => seen.push(s));
-    f.reject(new HanaError('vault_unavailable', 'x', { reason: 'no_answer' }));
-    await flush();
-    expect(seen.at(-1)).toEqual({ status: 'unknown' });
-  });
-
-  it('stops listening when unsubscribed', async () => {
-    const f = fakeClient();
-    const seen: DemoState[] = [];
-    const stop = watchMainnetDemo(f.client, (s) => seen.push(s));
-    expect(f.listeners.size).toBe(1);
-    stop();
-    expect(f.listeners.size).toBe(0);
-    f.resolve();
-    await flush();
-    expect(seen).toEqual([{ status: 'checking' }]);
+describe('isDemoOff: off is not the same as not known yet', () => {
+  it('is off only once known', () => {
+    expect(isDemoOff(off)).toBe(true);
+    expect(isDemoOff(notKnown)).toBe(false);
+    expect(isDemoOff(on)).toBe(false);
+    expect(isDemoOff({ demo: DEMO, known: false })).toBe(false); // the vault announces the demo before ready
   });
 });
 
 describe('demoRules and demoAllows', () => {
-  it('reads the networks, the cap and the price table dates', () => {
+  it('reads the networks, the cap, the dates and the prices in force', () => {
     expect(demoRules(DEMO)).toEqual({
       networks: ['Base (8453)', 'Stellar (public network)'],
       base: true,
@@ -101,22 +43,32 @@ describe('demoRules and demoAllows', () => {
       capText: '$9.99',
       pricesReviewedAt: '2026-11-06',
       pricesValidUntil: new Date(Date.UTC(2026, 11, 21)),
+      prices: [
+        { symbol: 'ETH', usd: 2251.7985, source: 'live' },
+        { symbol: 'XLM', usd: 0.315, source: 'live' },
+        { symbol: 'USDC', usd: 1.05, source: 'live' },
+        { symbol: 'EURC', usd: 1.2285, source: 'live' },
+      ],
+      pricesSource: 'live',
+      pricesAt: new Date(Date.UTC(2026, 10, 9, 12, 0)),
     });
   });
 
+  it('has no prices with a vault that doesn’t send them', () => {
+    expect(demoRules({ ...DEMO, prices: null })).toMatchObject({ prices: null, pricesSource: null, pricesAt: null });
+  });
+
   it('allows a chain only when Hana names it', () => {
-    const stellarOnly: DemoState = { status: 'on', demo: { ...DEMO, evmChains: [] } };
+    const stellarOnly: DemoView = { demo: { ...DEMO, evmChains: [] }, known: true };
     expect(demoAllows(stellarOnly, 'base')).toBe(false);
     expect(demoAllows(stellarOnly, 'stellar')).toBe(true);
-    expect(demoAllows({ status: 'on', demo: DEMO }, 'base')).toBe(true);
-    expect(demoAllows({ status: 'off' }, 'stellar')).toBe(false);
-    expect(demoAllows({ status: 'checking' }, 'base')).toBeNull();
-    expect(demoAllows({ status: 'unknown' }, 'base')).toBeNull();
+    expect(demoAllows(on, 'base')).toBe(true);
+    expect(demoAllows(off, 'stellar')).toBe(false);
+    expect(demoAllows(notKnown, 'base')).toBeNull();
   });
 });
 
 describe('refusalText', () => {
-  const on: DemoState = { status: 'on', demo: DEMO };
   const refusal = (reason: string, extra: Record<string, unknown> = {}) => new ProviderRpcError(4100, 'refused', { code: 4100, reason, ...extra });
 
   it('says over the cap with Hana’s value against the cap', () => {
@@ -124,14 +76,14 @@ describe('refusalText', () => {
     expect(t.tone).toBe('warn');
     expect(t.title).toBe('Over Hana’s mainnet demo limit.');
     expect(t.body).toMatch(/^Hana values this request at \$12\.40; its mainnet demo signs at most \$9\.99 per transaction, fee included\./);
-    expect(t.body).toMatch(/own, deliberately high prices/);
+    expect(t.body).toMatch(/maximum fee at its own prices/);
   });
 
   it('explains mainnet_not_allowed by the demo’s state', () => {
-    const off = refusalText(refusal('mainnet_not_allowed'), { status: 'off' }, 'stellar')!;
-    expect(off.title).toBe('Mainnet signing is off for this app.');
-    expect(off.body).toMatch(/Hana says it is off right now/);
-    const checking = refusalText(refusal('mainnet_not_allowed'), { status: 'checking' }, 'stellar')!;
+    const offText = refusalText(refusal('mainnet_not_allowed'), off, 'stellar')!;
+    expect(offText.title).toBe('Mainnet signing is off for this app.');
+    expect(offText.body).toMatch(/Hana says it is off right now/);
+    const checking = refusalText(refusal('mainnet_not_allowed'), notKnown, 'stellar')!;
     expect(checking.body).not.toMatch(/Hana says it is off/);
     const other = refusalText(refusal('mainnet_not_allowed'), on, 'base')!;
     expect(other.tone).toBe('error');

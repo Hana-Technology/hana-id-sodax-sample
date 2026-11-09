@@ -45,6 +45,8 @@ const HINTS: Record<string, string> = {
   identity_unavailable: 'Hana could not issue an identity token right now. Try again shortly.',
   session_ended: 'Your Hana session has ended. Sign in again.',
   storage_unavailable: 'The browser blocked the storage Hana needs. Allow site data or try another browser.',
+  email_sharing_unavailable: 'Hana can’t ask for the email right now. Try again in a moment.',
+  busy: 'Hana is busy with a sign-in or a key export. Try again when it finishes.',
   derive_failed: 'Hana could not prepare the wallet. Sign in again.',
 };
 
@@ -58,7 +60,7 @@ export const MAINNET_REFUSAL_REASONS: ReadonlySet<string> = new Set([
   'mainnet_demo_unknown_call',
   'mainnet_demo_unpriced',
   'mainnet_demo_prices_stale',
-  // Not in the partner guide (FRICTION.md 25): the vault couldn't confirm with Hana's API that the demo is on.
+  // `api_unavailable` with this reason: the vault couldn't confirm with Hana's API that the demo is on (section 12).
   'mainnet_demo_unconfirmed',
 ]);
 
@@ -70,6 +72,10 @@ const REASON_HINTS: Record<string, string> = {
   mainnet_demo_unpriced: 'This moves an asset Hana’s mainnet demo has no price for (it prices ETH, XLM, USDC and EURC), so it refused before signing.',
   mainnet_demo_prices_stale: 'Hana’s mainnet demo prices have expired, so it signs nothing until Hana reviews them. Tell Hana.',
   mainnet_demo_unconfirmed: 'Hana couldn’t confirm that the mainnet demo is on for this app just now. Nothing was signed: try again in a few seconds.',
+  'email_sharing_unavailable:off':
+    'Email sharing is off for this app. Turn it on in Hana’s partner portal, on the app’s Login & sessions page (“When the app asks”).',
+  'email_sharing_unavailable:no_address': 'Hana has no email address for this session. Sign in again, then try once more.',
+  'email_sharing_unavailable:unavailable': 'Hana’s email sharing isn’t available right now. Try again in a moment.',
   no_answer:
     'The Hana vault did not answer. Usually this page’s origin is not (yet) an allowed origin for the key, or the key is unknown. A new origin takes effect about a minute after it is announced on sandbox-dev.',
   csp_frame_src: 'This page’s Content-Security-Policy blocks the Hana vault frame. Allow it in frame-src.',
@@ -85,22 +91,14 @@ function str(v: unknown): string | null {
   return typeof v === 'string' && v ? v : null;
 }
 
-/**
- * A dollar amount from an error's data, as `$12.40`. The guide names `data.usd` and `data.capUsd` without a format; the
- * SDK sends strings such as `"$12.40"`, so this accepts those, a bare `"12.40"` and a number.
- */
+/** `data.usd` and `data.capUsd`: section 12 documents them as strings such as `"$12.40"`, always rounded up to the cent. */
 export function usdText(v: unknown): string | null {
-  if (typeof v === 'number') return Number.isFinite(v) && v >= 0 ? `$${v.toFixed(2)}` : null;
-  if (typeof v !== 'string') return null;
-  const m = /^\s*\$?\s*(\d+(?:\.\d+)?)\s*$/.exec(v);
-  return m ? `$${m[1]}` : null;
+  return typeof v === 'string' && /^\$\d+\.\d{2}$/.test(v) ? v : null;
 }
 
-/** `$12.40` → 12.4; null for anything else. */
+/** `$12.40` → 12.4; for scaling an amount only (Hana's numbers to compare with are `usdMicros`). */
 export function usdNumber(text: string | null): number | null {
-  if (!text) return null;
-  const n = Number(text.replace(/^\$/, ''));
-  return Number.isFinite(n) ? n : null;
+  return text ? Number(text.slice(1)) : null;
 }
 
 export function describeError(e: unknown): ErrorInfo {
@@ -121,7 +119,7 @@ export function describeError(e: unknown): ErrorInfo {
       : null;
   const hint =
     overCap ??
-    (reason && REASON_HINTS[reason]) ??
+    (reason && (REASON_HINTS[`${code}:${reason}`] ?? REASON_HINTS[reason])) ??
     HINTS[code] ??
     (rpcCode !== null ? HINTS[String(rpcCode)] : undefined) ??
     'Something went wrong. If it keeps happening, send Hana the details below.';
