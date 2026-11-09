@@ -5,27 +5,31 @@
 
 Built on 2026-11-06 against Hana ID SDK **0.2.0**, packed from `Hana-Technology/hana-id` `origin/develop` @ `8a797fe`
 (items 1–22). Re-checked the same day against the tarballs repacked from `develop` @ **`556ed46`** (the mainnet demo,
-D427's friction fixes): the Status column says what that commit fixed, and items 23–28 are new. Using only the partner
-guide (`docs/integration.md`), the four package READMEs, the packages' type declarations and the public sandbox-dev
-endpoints. Where I had to read Hana's internal source or docs to get unstuck, the entry says so.
+D427's friction fixes): items 23–28 came from that pass. Re-checked on 2026-11-09 against SDK **0.3.0**, packed from
+`develop` @ **`85a42d3`** (the code going to sandbox-dev): the Summary's Status column is current for that build, and
+the details keep the earlier notes with a new status line where something changed. Items 29–32 are new. Using only the
+partner guide (`docs/integration.md`), the four package READMEs, the packages' type declarations and the public
+sandbox-dev endpoints. Where I had to read Hana's internal source or docs to get unstuck, the entry says so. Nothing
+here was tried with a live session (no sign-in from automation): live prices and email sharing are read from the shipped
+code and docs only.
 
 Severity: **blocker** (a partner can't continue), **major** (a partner gets stuck, ships a bug, or needs to ask Hana),
 **minor** (confusing or slower than it should be).
 
 ## Summary
 
-| # | Severity | Area | Item | Status (`556ed46`) |
+| # | Severity | Area | Item | Status (0.3.0, `85a42d3`) |
 |---|---|---|---|---|
 | 1 | major | Docs: security | The guide's verifier accepts every app's tokens if `HANA_APP_ID` is unset | resolved |
 | 2 | major | Docs / portal | No partner documentation of the partner portal; section 1 still says "send Hana" | resolved |
 | 3 | major | Docs / portal | Where to find the app id (`app_…`) and the identity key pins is never said | resolved |
 | 4 | major | Docs: Sodax | "Integrate and test on chain testnets" has no Sodax flow behind it | resolved |
 | 5 | major | Dev loop | A busy port 5173 silently becomes an unallowed origin; the failure takes ~10 s and says `no_answer` | resolved |
-| 6 | minor | SDK: React | `useHana().login()` takes no options: email sign-in in React needs `client.login({ method })` | resolved |
+| 6 | minor | SDK: React | `useHana().login()` takes no options: email sign-in in React needs `client.login({ method })` | resolved (sample now uses `login(options)`) |
 | 7 | minor | SDK | No way to know which sign-in methods the app offers before calling `login()` | open (deferred by Hana) |
 | 8 | minor | Packaging | `@sodax/types@2.1.0` in the install line doesn't match `@sodax/sdk` 2.2.0's pinned types | resolved |
-| 9 | minor | Docs | The Support ID derivation leaves bit order and case unstated; no helper is exported | resolved |
-| 10 | minor | Docs | The partner guide points at internal files and decision numbers a partner can't open | resolved (guide, READMEs); see 28 |
+| 9 | minor | Docs | The Support ID derivation leaves bit order and case unstated; no helper is exported | resolved (sample now uses `supportIdFromSub`) |
+| 10 | minor | Docs | The partner guide points at internal files and decision numbers a partner can't open | resolved |
 | 11 | minor | Docs | The "Last verified" header is a long internal changelog | resolved |
 | 12 | minor | Docs / product | "NEAR testnet" in the environment table reads like the wallet's chain; there is no NEAR wallet | resolved |
 | 13 | minor | Docs: Sodax | Mainnet chains in a test app's `evm.chains`: allowed or not? And does the refusal come before or after the popup? | resolved |
@@ -34,16 +38,20 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 | 16 | minor | SDK | The User ID (`sub`) isn't on the client; only inside the identity token | open (deferred by Hana) |
 | 17 | minor | Docs | Small mismatches between the guide and the types | resolved |
 | 18 | major | SDK: mainnet demo | SDK 0.2.0 refuses Base mainnet for a test key in the page: the vault exception alone won't enable Base | resolved |
-| 19 | major | Docs / product: mainnet demo | The exception's rules (what counts toward $10, which price) and whether an app has it are invisible to the page | mostly resolved; prices: 23 |
+| 19 | major | Docs / product: mainnet demo | The exception's rules (what counts toward $10, which price) and whether an app has it are invisible to the page | resolved (prices: 23, valuation: 26) |
 | 20 | minor | SDK: EVM | A test app can't read Base mainnet through `hana.ethereum` either; a second client is needed for balances | open (narrower) |
 | 21 | minor | SDK: Stellar | One Stellar network per `createHana`, but the Sodax Stellar provider signs for another | resolved |
 | 22 | minor | SDK: Sodax adapter | `sodax.swaps.swap()` can't be used from a click as-is; the guide should show the build-then-send pattern for swaps | mostly resolved |
-| 23 | major | Mainnet demo | Hana's prices aren't visible to the page, so the page's own cap check passes and Hana refuses | new |
-| 24 | minor | Mainnet demo | The type and format of `data.usd` / `data.capUsd` aren't stated | new |
-| 25 | minor | Mainnet demo | `mainnet_demo_unconfirmed` (`api_unavailable`) isn't in the guide | new |
-| 26 | minor | Mainnet demo | What the demo can value isn't in the guide, so `mainnet_demo_unknown_call` can't be avoided up front | new |
-| 27 | minor | Mainnet demo | `hana.mainnetDemo` is null for "off" and for "not known yet"; no React hook; the READMEs don't mention it | new |
-| 28 | minor | Packaging | Shipped type comments cite decision numbers and internal docs; `MainnetDemo`'s says it holds a price table | new |
+| 23 | major | Mainnet demo | Hana's prices aren't visible to the page, so the page's own cap check passes and Hana refuses | resolved |
+| 24 | minor | Mainnet demo | The type and format of `data.usd` / `data.capUsd` aren't stated | resolved |
+| 25 | minor | Mainnet demo | `mainnet_demo_unconfirmed` (`api_unavailable`) isn't in the guide | resolved |
+| 26 | minor | Mainnet demo | What the demo can value isn't in the guide, so `mainnet_demo_unknown_call` can't be avoided up front | resolved |
+| 27 | minor | Mainnet demo | `hana.mainnetDemo` is null for "off" and for "not known yet"; no React hook; the READMEs don't mention it | resolved (one gap: 32) |
+| 28 | minor | Packaging | Shipped type comments cite decision numbers and internal docs; `MainnetDemo`'s says it holds a price table | mostly resolved |
+| 29 | minor | Mainnet demo | The transaction's maximum fee can't be known before the click: the SDK fills gas and fees when it sends | new |
+| 30 | minor | Docs | Section 12 still says "SDK 0.2.1" for what ships in 0.3.0 | new |
+| 31 | minor | Email sharing | No way to read the current sharing state; the page infers it from the token's claim | new |
+| 32 | minor | SDK: mainnet demo | `known` stays false forever if the vault never connects; the guide and README don't say so | new |
 
 ## Details
 
@@ -119,6 +127,7 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 
 ### 6. minor: `useHana().login()` takes no options
 
+- **Status (0.3.0)**: **Resolved**, and the sample's Connect page now uses `useHana().login({ method, emailHint })`.
 - **Status (`556ed46`)**: **Resolved** (D427, in the `556ed46` tarballs). `useHana().login(options)` passes `{ method, emailHint }` and ignores an event argument; the React README and section 10 show it. The sample's Connect page still calls `client.login({ method })`, which keeps working; switching it is optional.
 - **Where**: section 10 "React", `@hana-id/react` README, `UseHanaResult.login(): Promise<HanaAddresses>`.
 - **What a partner hits**: section 4 shows `hana.login({ method: 'email', emailHint })`, but the React hook's `login`
@@ -152,6 +161,7 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 
 ### 9. minor: the Support ID derivation is under-specified
 
+- **Status (0.3.0)**: **Resolved**, and the sample now uses `supportIdFromSub` from `@hana-id/core/support-id`, on the Identity page and in `server/app.ts`.
 - **Status (`556ed46`)**: **Resolved** (D427). `supportIdFromSub` is exported from `@hana-id/core` (and `@hana-id/core/support-id`), with the format and the test vector `u1_ASNFZ4mrze8BI0VniavN7w` → `HANA-04HM-ASW9` in the core README. The sample still has its own copy (`src/identity/support-id.ts`, same vector); it can switch to the export.
 - **Where**: section 15, `sub` row ("Crockford base32 of the first 5 bytes of the 16 the `sub`'s base64url encodes").
 - **What a partner hits**: bit order, case and padding aren't stated, and there's no test vector, so a partner's
@@ -257,6 +267,7 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 
 ### 19. major: the demo exception's rules aren't visible to the page
 
+- **Status (0.3.0)**: **Resolved.** The prices are on `hana.mainnetDemo.prices` (23), and section 12 lists what the demo can value (26).
 - **Status (`556ed46`)**: **Mostly resolved** (D428). Whether the app has the demo, and its rules, are on the client: `hana.mainnetDemo` (`evmChains`, the Stellar passphrase, `txCapUsd: '9.99'`, the price table's review and expiry dates) and `mainnetDemoChanged`; the sample shows them on Balances and Sodax swap. A cap refusal has its own reason, `mainnet_demo_over_cap`, with `data.usd` and `data.capUsd`, and the others theirs (`mainnet_demo_unknown_call`, `mainnet_demo_unpriced`, `mainnet_demo_prices_stale`); the sample maps each to a plain message. Section 12 says the cap is $9.99 per transaction, fee included, valued with Hana's own deliberately high prices for ETH, XLM, USDC and EURC. What's left: the prices themselves (23), and which requests can be valued (26).
 - **Where**: the exception as described (mainnet Base and Stellar, per-transaction cap < $10, a red "Real funds, test
   custody" warning, a warning above $10 held).
@@ -307,6 +318,7 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 
 ### 23. major: Hana's demo prices aren't visible to the page
 
+- **Status (0.3.0)**: **Resolved.** `hana.mainnetDemo.prices` is `{ source, atMs, assets }` with `usd`, `usdMicros` and `source` per asset, the same numbers the vault uses. The sample's Max and pre-check use them (`hanaPricing`, `hanaMaxAmount`, `checkHanaCap`); `amountUnderCap` remains only for `prices === null` and as the fallback when Hana's max doesn't help. The maximum fee is the one estimate left (29).
 - **Where**: section 12 ("Hana values each request with its own, deliberately high prices (not the page's price
   source)"); `MainnetDemo` carries `pricesReviewedAt` and `pricesValidUntilMs` but no prices.
 - **What a partner hits**: the page can read the cap (`txCapUsd`) but not how Hana will value the request, so its own
@@ -324,6 +336,7 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 
 ### 24. minor: the type and format of `data.usd` and `data.capUsd`
 
+- **Status (0.3.0)**: **Resolved.** Section 12 says they are strings such as `"$12.40"`, always rounded up to the cent, and to compare numbers with `usdMicros`. The sample's parser now accepts only that form.
 - **Where**: section 12 ("`mainnet_demo_over_cap` (`data.usd`, `data.capUsd`)"), the `MainnetDemo` doc comment.
 - **What a partner hits**: nothing says whether these are numbers, micros like `txCapUsdMicros`, or strings. They are
   display strings such as `"$12.40"` (rounded up to the cent; read from `packages/web/src/vault/signing.ts`). The
@@ -333,6 +346,7 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 
 ### 25. minor: `mainnet_demo_unconfirmed` isn't in the guide
 
+- **Status (0.3.0)**: **Resolved.** Listed in section 12 and in section 13's `api_unavailable` reasons.
 - **Where**: section 12's refusal list; section 13.
 - **What a partner hits**: before each demo signature the vault re-checks with Hana's API that the demo is still on;
   when that check fails it refuses with `api_unavailable` and `data.reason: 'mainnet_demo_unconfirmed'` (found in
@@ -342,6 +356,7 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 
 ### 26. minor: what the demo can value isn't in the guide
 
+- **Status (0.3.0)**: **Resolved.** Section 12 has the table of what is valued and how, and what is refused.
 - **Where**: section 12 (`mainnet_demo_unknown_call`).
 - **What a partner hits**: the vault refuses anything it can't value, but the guide doesn't say what it can: plain
   sends, ERC-20 `transfer`/`approve` of the priced tokens (an approval valued at its amount, so an unlimited approval
@@ -354,6 +369,7 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 
 ### 27. minor: `hana.mainnetDemo` is null both for "off" and "not known yet"
 
+- **Status (0.3.0)**: **Resolved.** `hana.mainnetDemoKnown`, `useMainnetDemo()` returning `{ demo, known }`, section 12 promises the state is final at `ready`, and the web and React READMEs cover it. The sample dropped its own hook and watcher. One gap: 32.
 - **Where**: `HanaClient.mainnetDemo` ("or null (not on, a production env, or before the vault connected)"), section
   12, `@hana-id/react`.
 - **What a partner hits**: a page that reads `hana.mainnetDemo` at first render says "off" for an app that has it on.
@@ -366,6 +382,7 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 
 ### 28. minor: internal references in the shipped types, and one version for different builds
 
+- **Status (0.3.0)**: **Mostly resolved.** No decision numbers or internal paths in the shipped `.d.ts` files any more, and `MainnetDemo`'s comment is accurate about the prices. Left: `.js` comments still cite them (e.g. `@hana-id/react` `email-sharing.js`, "D411"), and repacks from `develop` still all say `0.3.0`, so only the SHA-256 tells two builds apart.
 - **Where**: `@hana-id/web` `dist/lib/client/client.d.ts` (and others): "Hana's mainnet demo exception for this app
   (D428; docs/integration.md "Test and live keys")", "Sent only by a dev testnet build of the vault, for apps Hana
   staff switched on"; the `@hana-id/react` store's "docs/batch-b-spec.md, React", "batch C15".
@@ -378,6 +395,45 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
   of the old SDK after the tarballs were replaced, and the demo state read "off"; a restart with `--force` is needed.)
 - **Suggested fix**: extend the lint to the emitted `.d.ts` files, fix `MainnetDemo`'s comment, and give repacked
   tarballs a prerelease version (`0.2.1-dev.556ed46`).
+
+### 29. minor: the maximum fee isn't known before the click
+
+- **Where**: section 12 ("Value what you're about to send, plus the transaction's maximum fee in the native asset, at
+  these prices"), section 8 ("the SDK fills nonce, gas and fees").
+- **What a partner hits**: the page is told to add the transaction's maximum fee, but with the provider filling gas and
+  fees at send time that number doesn't exist yet when the page aims Max or checks the cap before the click. The
+  sample subtracts a fixed upper bound (0.00005 ETH or 0.5 XLM, the gas it keeps back anyway) and leaves a 2% margin on
+  prices. The formula (`gas × (2 × baseFee + priority)`) is only in the shipped JS.
+- **Suggested fix**: state the fill rule in section 8, or offer `hana.estimateMainnetDemo(tx)`, or say how a page should
+  bound the fee (a reasonable reserve per network).
+
+### 30. minor: section 12 says "SDK 0.2.1"
+
+- **Where**: section 12: "What the SDK shows of it (SDK 0.2.1; the `prices` field and `mainnetDemoKnown` need a current
+  vault)".
+- **What a partner hits**: the tarballs are 0.3.0, and "needs a current vault" gives no way to tell which vault a page
+  has beyond `prices` being null.
+- **Suggested fix**: name the SDK release that has them, and say `prices` null means "older vault" (it already does, one
+  paragraph on).
+
+### 31. minor: no way to read whether the user is sharing their email
+
+- **Where**: section 15 "Email sharing" (`emailStatus` "on Hana's side"), `useEmailSharing()` (`state` is null until an
+  answer on this page).
+- **What a partner hits**: the page learns the current state only from the token's `email` claim, so it can't tell
+  "never asked" from "declined" from "setting off" before the user presses the button (the setting shows up as
+  `email_sharing_unavailable` after the click). The guide mentions `emailStatus` without saying how a partner reads it.
+  The sample infers shared from the claim and shows the last answer from the hook.
+- **Suggested fix**: `hana.emailSharing` (`'off' | 'not_shared' | 'shared'`) on the client, or say in the guide that the
+  claim is the only signal.
+
+### 32. minor: `known` stays false if the vault never connects
+
+- **Where**: `useMainnetDemo()` / `mainnetDemoKnown` (types: "It stays false if the vault never connected"); section 12
+  and the READMEs say only "false until `ready` resolves".
+- **What a partner hits**: on a wrong origin or key the demo stays "not known yet" forever, so the page has to look at
+  `useHana().error` (`vault_unavailable`) to say "Hana didn't load" instead of "checking…" (the sample does).
+- **Suggested fix**: one line in section 12, or a third `known` state.
 
 ## What worked well
 
