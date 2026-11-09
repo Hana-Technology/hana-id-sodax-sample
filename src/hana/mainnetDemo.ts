@@ -120,6 +120,13 @@ export function refusalText(error: unknown, view: DemoView, chain: DemoChain, fl
           'Hana counts the amount and the transaction’s maximum fee at its own prices (market plus 5%, or its fixed table). Nothing was signed: try a smaller amount.',
         info,
       };
+    case 'mainnet_demo_wrong_destination':
+      return {
+        tone: 'error',
+        title: 'Hana refused: the funds wouldn’t reach your wallet.',
+        body: 'Nothing was signed. Build it again from this page; if it happens again, stop and contact the app.',
+        info,
+      };
     case 'mainnet_demo_unknown_call':
       if (flow === 'bridge')
         return {

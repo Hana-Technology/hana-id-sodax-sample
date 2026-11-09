@@ -45,6 +45,7 @@ describe('describeError', () => {
       'mainnet_demo_unconfirmed',
       'mainnet_demo_unknown_call',
       'mainnet_demo_unpriced',
+      'mainnet_demo_wrong_destination',
       'mainnet_not_allowed',
     ]);
     expect(isMainnetRefusal(new ProviderRpcError(4100, 'no', { code: 4100, reason: 'invalid_request' }))).toBe(false);

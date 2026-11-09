@@ -58,6 +58,7 @@ export const MAINNET_REFUSAL_REASONS: ReadonlySet<string> = new Set([
   'mainnet_not_allowed',
   'mainnet_demo_over_cap',
   'mainnet_demo_unknown_call',
+  'mainnet_demo_wrong_destination',
   'mainnet_demo_unpriced',
   'mainnet_demo_prices_stale',
   // `api_unavailable` with this reason: the vault couldn't confirm with Hana's API that the demo is on (section 12).
@@ -69,6 +70,7 @@ const REASON_HINTS: Record<string, string> = {
     'This is a test app (pk_test_ key): Hana signs for test networks only (and, under Hana’s mainnet demo, Base and Stellar) and refused before signing.',
   mainnet_demo_over_cap: 'Over Hana’s mainnet demo limit per transaction (fee included). Nothing was signed: try a smaller amount.',
   mainnet_demo_unknown_call: 'Hana’s mainnet demo can’t tell how much this request could move, so it refused before signing.',
+  mainnet_demo_wrong_destination: 'Hana’s mainnet demo refused before signing: this would send funds to a wallet that isn’t yours.',
   mainnet_demo_unpriced: 'This moves an asset Hana’s mainnet demo has no price for (it prices ETH, XLM, USDC and EURC), so it refused before signing.',
   mainnet_demo_prices_stale: 'Hana’s mainnet demo prices have expired, so it signs nothing until Hana reviews them. Tell Hana.',
   mainnet_demo_unconfirmed: 'Hana couldn’t confirm that the mainnet demo is on for this app just now. Nothing was signed: try again in a few seconds.',

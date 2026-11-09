@@ -91,6 +91,7 @@ describe('refusalText', () => {
   });
 
   it('has words for each of the demo’s refusals', () => {
+    expect(refusalText(refusal('mainnet_demo_wrong_destination'), on, 'base')!.title).toMatch(/wouldn’t reach your wallet/);
     expect(refusalText(refusal('mainnet_demo_unknown_call'), on, 'base')!.title).toBe('Hana couldn’t value this request.');
     expect(refusalText(refusal('mainnet_demo_unpriced'), on, 'stellar')!.body).toMatch(/ETH, XLM, USDC and EURC/);
     expect(refusalText(refusal('mainnet_demo_prices_stale'), on, 'base')!.title).toMatch(/expired/);
