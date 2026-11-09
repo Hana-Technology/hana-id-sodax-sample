@@ -115,7 +115,14 @@ export async function checkBridgeApproval(a: BridgeArgs): Promise<ApprovalResult
   return { ok: true, needed: true, tx: tx.value };
 }
 
+/** A built bridge is sent within this long, or built again, which re-reads Sodax's limit. A bridge has no refund path. */
+export const BRIDGE_TTL_MS = 120_000;
+
+export const isBridgeStale = (built: { builtAt: number }, now = Date.now()): boolean => now - built.builtAt >= BRIDGE_TTL_MS;
+
 export interface BuiltBridge {
+  /** When it was built, for BRIDGE_TTL_MS. */
+  builtAt: number;
   chain: DemoChain;
   /** The chain the output is delivered on. */
   dstChain: DemoChain;
@@ -155,6 +162,7 @@ export async function buildBridge(a: BridgeArgs): Promise<BridgeBuildResult> {
   return {
     ok: true,
     bridge: {
+      builtAt: Date.now(),
       chain: a.pair.from.chain,
       dstChain: a.pair.to.chain,
       srcAddress: a.srcAddress,

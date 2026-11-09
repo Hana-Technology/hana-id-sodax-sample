@@ -14,7 +14,7 @@ import { BASE_SEPOLIA } from '../hana/config';
 import { describeError, usdNumber } from '../hana/errors';
 import { demoAllows, demoRules } from '../hana/mainnetDemo';
 import { useProgress } from '../progress';
-import { bridgeLimit, buildBridge, checkBridgeApproval, checkBridgeBuiltFor, type BridgeBuildResult, type BridgeLimitResult } from '../sodax/bridge';
+import { bridgeLimit, buildBridge, checkBridgeApproval, checkBridgeBuiltFor, type BridgeBuildResult, type BridgeLimitResult, isBridgeStale } from '../sodax/bridge';
 import { baseMainnetProvider, baseSepoliaProvider, stellarMainnetProvider } from '../sodax/providers';
 import {
   buildSwap,
@@ -742,7 +742,7 @@ export function SodaxPage() {
                         return;
                       }
                       setOwnerProblem(null);
-                      if (builtSwap && Number(builtSwap.deadline) * 1000 < Date.now() + 30_000) {
+                      if ((builtSwap && Number(builtSwap.deadline) * 1000 < Date.now() + 30_000) || (builtBridge && isBridgeStale(builtBridge))) {
                         setExpired(true);
                         prepare.reset();
                         return;
@@ -756,7 +756,7 @@ export function SodaxPage() {
                   </button>
                   {mode === 'preview' && built ? <span className="muted small">Preview: built for the previewed addresses, for display. Signing in discards it.</span> : null}
                 </div>
-                {expired ? <p className="muted small">That intent expired before it was sent. Build it again.</p> : null}
+                {expired ? <p className="muted small">That was built too long ago to send safely. Build it again.</p> : null}
                 {ownerProblem ? (
                   <Notice tone="error">
                     <p>{ownerProblem}</p>

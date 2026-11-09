@@ -100,6 +100,7 @@ function stellarTxData(payload: Hex): string {
 
 function builtBridge(chain: 'base' | 'stellar', from: string, payload: Hex, data: string): BuiltBridge {
   return {
+    builtAt: 0,
     chain,
     dstChain: chain === 'base' ? 'stellar' : 'base',
     srcAddress: from,
