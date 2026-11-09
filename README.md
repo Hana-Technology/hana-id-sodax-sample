@@ -2,7 +2,7 @@
 
 A small web app that shows, step by step, how a partner adds **Hana ID** (embedded wallets from a Google or email
 sign-in) to their own app and uses those wallets with the **Sodax SDK**: a cross-chain swap between Base and Stellar,
-either way, from one of the user's Hana wallets to the other.
+either way, from one of the user's Hana wallets to the other, and, for USDC, Sodax's 1:1 stablecoin bridge.
 
 It is written the way a partner would write it: Vite, React 18 and TypeScript, plain npm, the Hana SDK installed from
 the tarballs Hana hands over, and only what Hana's partner documentation describes.
@@ -14,7 +14,7 @@ the tarballs Hana hands over, and only what Hana's partner documentation describ
 | 3 | Sign | `personal_sign`, a Base Sepolia transaction (`eth_signTransaction`, optional broadcast), a Stellar message, each through Hana's approval window |
 | 4 | Identity token | `useIdentityToken()`, its claims (decoded for display), "Share my email" (`useEmailSharing()`, the `email` claim), and a backend (`server/`) that verifies it |
 | 5 | Balances | ETH, USDC, EURC on Base and XLM, USDC, EURC on Stellar (mainnet), USD values, Stellar trustlines and "Add USDC trustline" |
-| 6 | Sodax swap | Base → Stellar or Stellar → Base: live quote, "Max" from Hana's own prices, ERC-20 approval, the built intent, Hana's signature, Sodax's status, and the balances updating when the output lands |
+| 6 | Sodax swap | Base → Stellar or Stellar → Base: live quote, "Max" from Hana's own prices, ERC-20 approval, the built intent, Hana's signature, Sodax's status, and the balances updating when the output lands. For USDC ⇄ USDC, a Bridge/Swap switch (Bridge by default): "you receive exactly X (1:1)" and Sodax's available limit |
 
 Every action sits next to the code that runs it, and the SDK calls live in small modules you can lift into your own
 app: `src/hana/` (Hana), `src/identity/` and `server/` (identity token), `src/sodax/` (Sodax), `src/balances/`
@@ -74,8 +74,10 @@ npm run typecheck               # page, server and tests
 npm test                        # unit tests (no network): config, errors, Support ID, token decoding, the backend,
                                 # amount formatting, the cap, "Max" (Hana's prices) and over-cap helpers, the token list,
                                 # Horizon parsing,
-                                # the check that a built swap belongs to the signed-in wallets, the mainnet demo state
-                                # and the plain-language mainnet refusals
+                                # the check that a built swap or bridge belongs to the signed-in wallets, the mainnet
+                                # demo state and the plain-language mainnet refusals, the bridge (pairs, default and
+                                # switch, limits and decimals, submit and status with a mocked Sodax), the tracker's
+                                # stages
 npm run build                   # production build into dist/
 ```
 
@@ -170,7 +172,7 @@ table); off, why every mainnet signature will be refused; not known yet, "checki
 |---|---|---|
 | `mainnet_not_allowed` | The demo is off for the app, or the request names another mainnet | "Mainnet signing is off for this app", or which networks the demo covers |
 | `mainnet_demo_over_cap` (`data.usd`, `data.capUsd`, strings such as `"$12.40"`, rounded up) | Hana values the request above the cap | Hana's value against the cap, and a "Use … instead" button with Hana's own max (or the amount scaled by Hana's value) |
-| `mainnet_demo_unknown_call` | Hana can't tell how much the request could move | "Hana couldn't value this request", with the support details |
+| `mainnet_demo_unknown_call` | Hana can't tell how much the request could move | "Hana couldn't value this request", with the support details. On a bridge: Hana's vault can't value bridges yet (support is being added), nothing was signed, use Swap above |
 | `mainnet_demo_unpriced` | It moves an asset Hana has no price for | Hana prices ETH, XLM, USDC and EURC only |
 | `mainnet_demo_prices_stale` | Hana's price table expired | Nothing is signed until Hana reviews it: tell Hana |
 | `mainnet_demo_unconfirmed` (code `api_unavailable`) | The vault couldn't confirm with Hana's API that the demo is still on | Try again in a few seconds |
@@ -193,6 +195,8 @@ the cap check by Sodax's oracle, and after a refusal the amount scaled by Hana's
 | Add USDC / EURC trustline (Stellar `change_trust`) | | yes |
 | Approve USDC / EURC on Base | | yes |
 | Sign and send the swap, either direction, then Sodax's status and the balance watch | | yes |
+| Bridge limit, allowance check, building the bridge (`createBridgeIntent({ raw: true })`) | yes (Stellar: the account must hold the input) | |
+| Sign and send a bridge | | yes, and a vault that can value bridges (below) |
 | Hana's Sodax provider on Base Sepolia (0 ETH self-transfer) | yes (needs Base Sepolia ETH) | |
 
 ### Demo script
@@ -219,6 +223,19 @@ the cap check by Sodax's oracle, and after a refusal the amount scaled by Hana's
    says "Still settling" and keeps checking; after 15 minutes it stops and offers "Keep watching".
 8. **New swap**, switch to **Stellar → Base**, pay USDC (or XLM), receive ETH, and swap back the same way
    (stellar.expert links the Stellar transaction).
+
+**Bridging USDC.** This needs Hana's vault to value bridges; until that ships, step 12 stops with the plain refusal and
+nothing moves (the swap flow above still works).
+
+9. On Sodax swap, choose **USDC** on both sides, either direction: the switch appears, on **Bridge**. Check "you receive
+   exactly" and "Sodax can bridge up to".
+10. Type an amount, or press **Max** (the most Hana's limit lets through, never more than Sodax's limit).
+11. **Build bridge**. From Base, approve USDC in Hana's window first if the allowance is short; from Stellar there is no
+    approval. To Stellar, the USDC trustline has to exist (the balances panel adds it).
+12. **Bridge with Hana** and approve. The page hands it to Sodax and shows "Relaying", then "Settled on Sodax's hub".
+13. Keep watching: only the destination balance going up ends it, usually within a few minutes. **New bridge** resets.
+
+To try it as a swap instead, press **Swap** on the switch; changing the token or the direction goes back to Bridge.
 
 Afterwards, move what's left to a wallet you control: these keys are test custody.
 
@@ -256,6 +273,50 @@ Afterwards, move what's left to a wallet you control: these keys are test custod
 check and simulation before it signs, so Hana's window would open outside the click (unless you call
 `hana.prepareApproval()` first). Building first keeps the click instant and lets the page show the transaction.
 
+### The bridge (USDC ⇄ USDC)
+
+Sodax's bridge carries USDC between Base and Stellar through a shared vault on its hub: 1:1 after the decimals change,
+no solver, no slippage, no deadline and no $1 minimum. Only USDC qualifies among this sample's tokens: EURC has a separate
+vault per chain, so EURC pairs are swap-only (`src/tokens.ts` `isBridgePair`, with `sodax.bridge.isBridgeable` deciding).
+
+- **Mode** (`src/swap/flow.ts`): a Bridge/Swap switch appears only for USDC ⇄ USDC, on Bridge by default. The user's choice
+  lasts as long as the pair; another token or the opposite direction goes back to the default, and every other pair is
+  forced to Swap. The mode is part of the key that throws away a built transaction.
+- **Amount and limit** (`src/swap/limits.ts`): `bridgeOutput` is the 1:1 result (7 → 6 decimals rounds down). `bridgeLimit`
+  (`src/sodax/bridge.ts`) reads `sodax.bridge.getBridgeableAmount`, once per pair and again when building, and
+  `withinBridgeLimit` compares in the limit's own `decimals`. No limit read, no build.
+- **Approval** (`checkBridgeApproval`): USDC on Base gets the same ERC-20 approval flow as swaps (an earlier swap's
+  allowance counts). A Stellar source needs none, and `sodax.bridge.approve` is never called for one: it would build a
+  trustline. Bridging to Stellar keeps the swap's trustline blocker.
+- **Build** (`buildBridge`): `sodax.bridge.createBridgeIntent({ raw: true })`, before the click.
+- **Whose bridge** (`checkBridgeBuiltFor`, `src/swap/owner.ts`): there is no intent, so the click checks `tx.from`, decodes
+  the recipient from the last hub call in `relayData.payload`, and checks the signed transaction carries that payload.
+- **Sign** (`sendSwap`): the same providers as a swap, in the click. `sodax.bridge.bridge()` would await first and open
+  Hana's window outside the click.
+- **Deliver** (`submitBridge`, `bridgeStatus`): `sodax.api.bridge.submitTx`, with the whole `relayData` (swaps send only
+  `.payload`), falling back to `relayTxAndWaitPacket`. `src/swap/tracker.ts` then polls `sodax.bridge.getDetailedStatus`
+  and the destination balance. Polling respects the page's Sodax pause (`src/sodax/cooldown.ts`). Sodax's `executed` means
+  **settled on the hub only**; the balance going up is what says it arrived.
+
+**If a bridge fails, there is no automatic refund.** Swaps return the input if the intent expires unfilled; a bridge that
+fails after it is sent can stay on Sodax's hub until someone moves it. The page says so: reach the funds with the wallet's
+key (Wallet page, "Export private key") or through Hana support with the Support ID and the transaction link. Hana's demo
+cap still applies per transaction, so that is the most one bridge can put at risk here. (Sodax's `sodax.recovery` signs a
+message Hana's mainnet demo can't value, so under the demo the key export is the way.)
+
+### What hasn't been confirmed live
+
+The bridge was built against the packaged SDK, its types and unit tests, without calling Sodax. These can only be
+confirmed on the real network, once Hana's vault can value bridges:
+
+- Hana's vault accepting and valuing both directions. Until it can, every bridge is refused as `mainnet_demo_unknown_call`.
+- That the bridge is truly 1:1: Sodax's vault has `depositFee` and `withdrawalFee` fields the SDK ignores, so a non-zero
+  fee would make "exactly X" wrong.
+- The live limit and how much USDC is on the Stellar side; Sodax's spoke rate limit.
+- `createBridgeIntent({ raw: true })` against real chains, including the Soroban simulation for a Stellar source.
+- `sodax.api.bridge.submitTx` and `getDetailedStatus` responses, their timing, and the hub-to-destination hop.
+- How failures look in practice, and whether key export is enough to recover funds stuck on the hub.
+
 ### On mainnet, after Hana's launch
 
 A real partner does the same thing with a **live key** and none of the demo's limits:
@@ -277,7 +338,7 @@ A real partner does the same thing with a **live key** and none of the demo's li
 Each chain's gas token plus Circle's USDC and EURC: Sodax lists all six as swap tokens on Base and Stellar
 (`sodax.config.getSupportedSwapTokensByChainId`), and quotes route for every pair under $10. Sodax lists more (weETH,
 cbBTC, SODA, bnUSD, …); this sample keeps to the most familiar ones. `src/tokens.ts` holds them, and the swap page
-compares them with Sodax's live config (`checkAgainstSodax`) and disables any token that disagrees.
+compares them with the config packaged in `@sodax/sdk` (`checkAgainstSodax`) and disables any token that disagrees.
 
 | Token | Chain | Address / issuer | Verified against |
 |---|---|---|---|
@@ -341,9 +402,10 @@ src/
   identity/             token decoding for display, the call to the backend
   balances/             Base (viem) and Stellar (Horizon) balance readers, formatting, the balances hook and panel,
                         the read-only preview addresses, explorer links
-  sodax/                the Sodax instance, quote / approval / intent / send / status, trustlines, oracle prices,
-                        Hana's Sodax providers, the Buffer polyfill
-  swap/                 the cap, "Max" (Hana's prices) and minimum helpers, the post-send tracker
+  sodax/                the Sodax instance, quote / approval / intent / send / status, the bridge, trustlines,
+                        oracle prices, Hana's Sodax providers, the Buffer polyfill
+  swap/                 the cap, "Max" (Hana's prices), minimum and bridge-limit helpers, swap-or-bridge, the owner
+                        check, the post-send tracker
   pages/                one file per step
   ui/                   presentational pieces (panels, code blocks, notices, copy buttons, theme switch)
 server/                 the identity token backend (Node, jose): verify.ts, app.ts, index.ts

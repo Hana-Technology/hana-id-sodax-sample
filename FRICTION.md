@@ -7,7 +7,8 @@ Built on 2026-11-06 against Hana ID SDK **0.2.0**, packed from `Hana-Technology/
 (items 1–22). Re-checked the same day against the tarballs repacked from `develop` @ **`556ed46`** (the mainnet demo,
 D427's friction fixes): items 23–28 came from that pass. Re-checked on 2026-11-09 against SDK **0.3.0**, packed from
 `develop` @ **`85a42d3`** (the code going to sandbox-dev): the Summary's Status column is current for that build, and
-the details keep the earlier notes with a new status line where something changed. Items 29–32 are new. Using only the
+the details keep the earlier notes with a new status line where something changed. Items 29–32 are new; 33 and 34 came
+from adding Sodax's bridge on 2026-11-09 (built offline, against packaged code and types). Using only the
 partner guide (`docs/integration.md`), the four package READMEs, the packages' type declarations and the public
 sandbox-dev endpoints. Where I had to read Hana's internal source or docs to get unstuck, the entry says so. Nothing
 here was tried with a live session (no sign-in from automation): live prices and email sharing are read from the shipped
@@ -52,6 +53,8 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 | 30 | minor | Docs | Section 12 still says "SDK 0.2.1" for what ships in 0.3.0 | new |
 | 31 | minor | Email sharing | No way to read the current sharing state; the page infers it from the token's claim | new |
 | 32 | minor | SDK: mainnet demo | `known` stays false forever if the vault never connects; the guide and README don't say so | new |
+| 33 | major | Mainnet demo | Sodax's bridge is refused as `mainnet_demo_unknown_call`: Hana can't value its hub calls yet | new (being added) |
+| 34 | minor | Mainnet demo | A stuck bridge has no recovery path Hana can sign under the demo: key export only | new |
 
 ## Details
 
@@ -435,6 +438,24 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
   `useHana().error` (`vault_unavailable`) to say "Hana didn't load" instead of "checking…" (the sample does).
 - **Suggested fix**: one line in section 12, or a third `known` state.
 
+### 33. major: Sodax's bridge is refused by the mainnet demo
+
+- **Where**: section 12, what the demo can value; `mainnet_demo_unknown_call`.
+- **What a partner hits**: a built bridge is a Sodax asset-manager deposit like a swap, but its hub calls are four, not
+  two, so the vault's value check doesn't recognise them and refuses before any window. Section 12 doesn't say bridges are
+  out, so `unknown_call` looks like a page bug. Hana is adding it; the sample maps the refusal to a plain "Hana couldn't
+  value this bridge, nothing was signed, use Swap".
+- **Suggested fix**: ship the vault change, and list bridges (and swap-only until then) in section 12's table.
+
+### 34. minor: a stuck bridge can't be recovered through Hana under the demo
+
+- **Where**: Sodax's `sodax.recovery` (`withdrawHubAsset`), section 12.
+- **What a partner hits**: a bridge that fails on the hub has no automatic refund, and Sodax's recovery signs a
+  `sendMessage` to its `connection` contract, which the demo refuses as a call it can't value (inferred from the packaged
+  code). The sample tells the user to export the key or contact Hana support. A partner with a real user needs a clearer
+  story.
+- **Suggested fix**: say in section 12 what happens to funds stuck on Sodax's hub under the demo.
+
 ## What worked well
 
 - The tarballs installed cleanly with plain npm from `file:` paths (after deleting `node_modules` and the lockfile),
@@ -469,3 +490,18 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 - All 18 pairs between {ETH, USDC, EURC} on Base and {XLM, USDC, EURC} on Stellar quoted at about $5, both ways.
 - Constructor RPC overrides (`new Sodax({ chains: { [ChainKeys.STELLAR_MAINNET]: { sorobanRpcUrl } } })`) survive
   `config.initialize()`, which the skill docs left me unsure about.
+- **`sodax.config.initialize()` does nothing in 2.2.0** (`dynamic fetch is disabled`), though the skill docs say it loads
+  chain and token config from the backend. Tokens are the packaged ones; the sample's comments no longer say "live".
+- **`useBackendSubmitTx` defaults on in 2.2.0** for swaps and bridges; the bridge skill doc says it defaults off.
+- **`sodax.bridge.bridge()` can't be used from a click**: like `swap()`, it awaits building and simulation before signing.
+  The sample builds with `createBridgeIntent({ raw: true })` and signs in the click.
+- **`executed` means settled on the hub, not delivered.** `bridge()` returning, `dstChainTxHash` and status `executed` are
+  all the hub, for a spoke-to-spoke bridge; the destination is a second hop with no status of its own. Easy to report
+  success too early; the sample watches the destination balance.
+- **The bridge's `submitTx` takes the whole `relayData`** (`{ address, payload }`), swaps' only `.payload`.
+- **`getBridgeableAmount`'s `decimals` isn't necessarily the token's.** Compare at `limit.decimals`, not the token's. And
+  `createBridgeIntent` doesn't check the limit, so a page has to.
+- **`bridge.approve` on a Stellar source builds a `changeTrust`**, so "approve" means different things by chain; the sample
+  never calls it for a Stellar source. It also can't add the destination's trustline.
+- **Bridge fees**: the vault's `depositFee` and `withdrawalFee` exist, and the SDK ignores them when computing the amount.
+  A published "bridge is 1:1 unless…" would help.
