@@ -8,7 +8,9 @@ Built on 2026-11-06 against Hana ID SDK **0.2.0**, packed from `Hana-Technology/
 D427's friction fixes): items 23–28 came from that pass. Re-checked on 2026-11-09 against SDK **0.3.0**, packed from
 `develop` @ **`85a42d3`** (the code going to sandbox-dev): the Summary's Status column is current for that build, and
 the details keep the earlier notes with a new status line where something changed. Items 29–32 are new; 33 and 34 came
-from adding Sodax's bridge on 2026-11-09 (built offline, against packaged code and types). Using only the
+from adding Sodax's bridge on 2026-11-09 (built offline, against packaged code and types). Items 35–38 came on
+2026-11-10, from a review of partner onboarding against the partner guide's update of sections 1 and 6 (Hana's
+`feat/partner-onboarding` branch) and its staff runbook, and from the sample's limit messages. Using only the
 partner guide (`docs/integration.md`), the four package READMEs, the packages' type declarations and the public
 sandbox-dev endpoints. Where I had to read Hana's internal source or docs to get unstuck, the entry says so. Nothing
 here was tried with a live session (no sign-in from automation): live prices and email sharing are read from the shipped
@@ -55,6 +57,10 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 | 32 | minor | SDK: mainnet demo | `known` stays false forever if the vault never connects; the guide and README don't say so | new |
 | 33 | major | Mainnet demo | Sodax's bridge is refused as `mainnet_demo_unknown_call`: Hana can't value its hub calls yet | new (being added) |
 | 34 | minor | Mainnet demo | A stuck bridge has no recovery path Hana can sign under the demo: key export only | new |
+| 35 | major | Onboarding: Google | Shared Google login on sandbox works only for Hana's Google test users; the partner guide doesn't say so | new |
+| 36 | major | Onboarding / portal | Adding an origin (or a policy, a Google client, the email client) needs an on-chain owner; a later owner can't | documented (onboarding update) |
+| 37 | minor | SDK: errors | `rate_limited` carries no retry time or window, so a page can't say how long to wait | new |
+| 38 | minor | Key export | The export window's limit message says "Wait a minute" for a limit of 3 an hour | new |
 
 ## Details
 
@@ -74,6 +80,7 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 
 ### 2. major: no partner documentation of the partner portal
 
+- **Status (onboarding update, 2026-11-10)**: section 1 now says, on purpose, what Hana needs from you (owners' Google addresses, a security contact, the app name and first origins; no Google client) and in what order (accept the invite first, then Hana registers the scope and creates the app). During the pilot Hana creates the app; the sample's README no longer says "Create a test app" and follows that order.
 - **Status (`556ed46`)**: **Resolved** (D427). Section 1 is now "Your app and the partner portal": what Hana still does in the pilot, signing in by invite, the app page's tabs, origins as guarded changes with their delay, members. "Send Hana" is gone.
 - **Where**: `docs/integration.md` section 1 "Get an app" and the `@hana-id/web` README "Before you start".
 - **What a partner hits**: both say Hana registers apps during the pilot and that "the self-serve dashboard comes with
@@ -142,8 +149,9 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
 
 ### 7. minor: which sign-in methods does my app offer?
 
+- **Status (onboarding update, 2026-11-10)**: still **open**. Email login is now turned on by the app's owners (the app's **Email login** page, two steps, the second by an on-chain owner and timelocked), not by Hana; the sample's README says so.
 - **Status (`556ed46`)**: **Open**, deferred by Hana (D427). A page still learns that email is off from `login_method_unavailable` after the click.
-- **Where**: section 4 "Email login" ("off until Hana turns it on for your app").
+- **Where**: section 4 "Email login" ("off until Hana turns it on for your app"; now "until an owner turns it on").
 - **What a partner hits**: there is no `hana.loginMethods` (the vault already reads them with `GET /v1/app`), so a page
   can't hide the email button when email is off; it finds out from `login_method_unavailable` after the click.
 - **Suggested fix**: expose the app's methods on the client once `ready` resolves.
@@ -455,6 +463,54 @@ Severity: **blocker** (a partner can't continue), **major** (a partner gets stuc
   code). The sample tells the user to export the key or contact Hana support. A partner with a real user needs a clearer
   story.
 - **Suggested fix**: say in section 12 what happens to funds stuck on Sodax's hub under the demo.
+
+### 35. major: shared Google login on sandbox works only for Hana's test users
+
+- **Where**: section 1 (what Hana needs from you), section 6 (shared or your own client); the staff runbook's onboarding
+  step 0 is the only place that says it.
+- **What a partner hits**: Hana's Google consent screen is in **testing** mode, so Google lets only the accounts Hana
+  added as test users sign in through the shared client (and the portal's). A partner's developer or tester who isn't
+  listed gets Google's "Access blocked: … has not completed the Google verification process" and never reaches Hana,
+  so nothing in the SDK's errors points at the cause. A hosted demo has the same wall for every visitor. Email login
+  isn't affected.
+- **Suggested fix**: say it in section 1's "What Hana needs from you" (the Google address of everyone who will sign
+  in, up to Google's 100 test users per project) and in section 6's table; the sample's README now does.
+
+### 36. major: adding an origin needs an on-chain owner
+
+- **Status (onboarding update, 2026-11-10)**: **documented**. Section 1 explains on-chain owners, the line other owners
+  see instead of the forms, and how an on-chain owner adds a later owner (scope page, **Propose: set the on-chain owners
+  to your organisation's owners**, timelock, **Execute**). The sample's README follows it.
+- **Where**: section 1 "On-chain owners" and "Allowed origins"; section 6.
+- **What a partner hits**: an owner in the portal isn't necessarily allowed to add an origin, propose a policy, add a
+  Google client or finish turning on email login: that takes an owner on Hana's contract. The first owner is one once
+  Hana registers the scope; an owner invited afterwards isn't until an on-chain owner proposes it and the timelock
+  passes. A team whose only on-chain owner is away can't add an origin (removing one still works for every owner).
+- **Suggested fix**: keep the portal's line naming the on-chain owners; consider letting Hana staff's "Propose origins"
+  fallback be requested from the portal, and say in the invite flow whether the new owner will be on chain.
+
+### 37. minor: `rate_limited` doesn't say how long to wait
+
+- **Where**: section 13 (`rate_limited`: "back off"), section 4 (key export, 3 an hour), section 15 (identity tokens:
+  per minute and per hour); the vault's error mapping (read in Hana's source: the API's `Retry-After` stays in the
+  vault, and the page gets "Too many requests, try again later").
+- **What a partner hits**: one code covers a per-minute limit, an app's hourly identity-token quota, the app's daily
+  login quota and the key export's hourly limit, with no retry time and no window. A page can't tell "try again in a
+  minute" from "try again tomorrow". The sample says "busy, a few minutes" for most, and names the limit for key
+  exports and identity tokens (`limitText`), reading `data.retryAfterMs` / `retryAfterS` if a later SDK sends one.
+- **Suggested fix**: pass the API's retry time through as `data.retryAfterMs` (and the window, `data.limit:
+  'minute' | 'hour' | 'day'`) on `rate_limited`.
+
+### 38. minor: the export window's limit message understates the wait
+
+- **Where**: key export (section 4: "at most 3 times an hour per app"; section 13: "key export's errors are shown in
+  the export window, not returned"); the export window's text (read in Hana's source).
+- **What a partner hits**: `exportKey()` resolves once Hana's export window has its context, so the page never sees
+  the limit; the window shows "Too many attempts. Wait a minute and try again." for a limit that can take up to an hour
+  to lift. A user who waits a minute and tries again is refused again. The sample states the limit on its Wallet page
+  instead.
+- **Suggested fix**: in the export window, say "Key exports are limited to 3 an hour" and when the next one is
+  possible (the API's `Retry-After`).
 
 ## What worked well
 

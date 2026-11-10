@@ -1,8 +1,11 @@
 import { CheckCircle, Info, Warning, WarningCircle, WarningOctagon } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 import { useHana } from '@hana-id/react';
-import { BUSY_ADVICE, BUSY_TITLE, describeError, supportLine, type ErrorInfo } from '../hana/errors';
+import { BUSY_ADVICE, BUSY_TITLE, describeError, supportLine, type ErrorInfo, type LimitedAction } from '../hana/errors';
 import { CopyButton } from './CopyButton';
+
+/** The bold start of a long-limit notice when the caller gives no title. */
+export const LIMIT_TITLE = 'Limit reached.';
 
 const ICONS = { info: Info, warn: Warning, error: WarningCircle, good: CheckCircle, danger: WarningOctagon } as const;
 
@@ -39,14 +42,29 @@ export function BusyNotice({ detail, children }: { detail?: ReactNode; children?
 
 /**
  * Any Hana (or Hana-adapter) failure, in plain words, with the details Hana's support asks for: the error code, its
- * reason, the API request ID when there is one and the user's Support ID. A limit or an outage reads as "busy".
+ * reason, the API request ID when there is one and the user's Support ID. A limit or an outage reads as "busy"; a limit
+ * with a long wait (a key export's, identity tokens': name the call with `action`) says what it is and when to retry.
  */
-export function ErrorNotice({ error, title }: { error: unknown; title?: string }) {
-  const info = describeError(error);
+export function ErrorNotice({ error, title, action }: { error: unknown; title?: string; action?: LimitedAction }) {
+  const { supportId } = useHana();
+  return <ErrorNoticeView info={describeError(error, action)} title={title} supportId={supportId} />;
+}
+
+/** ErrorNotice without the Hana context: what it shows for a described error and a Support ID. */
+export function ErrorNoticeView({ info, title, supportId }: { info: ErrorInfo; title?: string; supportId: string | null }) {
+  if (info.limit)
+    return (
+      <Notice tone="warn">
+        <p>
+          <strong>{title ?? LIMIT_TITLE}</strong> {info.limit}
+        </p>
+        <ErrorDetailsView info={info} supportId={supportId} />
+      </Notice>
+    );
   if (info.demoBusy)
     return (
       <BusyNotice>
-        <ErrorDetails info={info} />
+        <ErrorDetailsView info={info} supportId={supportId} />
       </BusyNotice>
     );
   return (
@@ -54,7 +72,7 @@ export function ErrorNotice({ error, title }: { error: unknown; title?: string }
       <p>
         <strong>{title ?? 'That didn’t work.'}</strong> {info.hint}
       </p>
-      <ErrorDetails info={info} />
+      <ErrorDetailsView info={info} supportId={supportId} />
     </Notice>
   );
 }
@@ -62,6 +80,10 @@ export function ErrorNotice({ error, title }: { error: unknown; title?: string }
 /** The code, reason, Hana's values (a cap refusal), request ID and a "Copy details for support" button. */
 export function ErrorDetails({ info }: { info: ErrorInfo }) {
   const { supportId } = useHana();
+  return <ErrorDetailsView info={info} supportId={supportId} />;
+}
+
+export function ErrorDetailsView({ info, supportId }: { info: ErrorInfo; supportId: string | null }) {
   return (
     <div className="details">
       <span>

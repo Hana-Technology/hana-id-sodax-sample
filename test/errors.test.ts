@@ -2,9 +2,21 @@ import { HanaError, ProviderRpcError } from '@hana-id/web';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { BUSY_MESSAGE, describeError, isBusy, isMainnetRefusal, MAINNET_REFUSAL_REASONS, supportLine, usdNumber, usdText } from '../src/hana/errors';
+import {
+  BUSY_MESSAGE,
+  describeError,
+  isBusy,
+  isMainnetRefusal,
+  limitText,
+  MAINNET_REFUSAL_REASONS,
+  retryAfterMs,
+  supportLine,
+  usdNumber,
+  usdText,
+  waitText,
+} from '../src/hana/errors';
 import { SODAX_UNAVAILABLE_CODE } from '../src/sodax/cooldown';
-import { BusyNotice } from '../src/ui/Notice';
+import { BusyNotice, ErrorNoticeView } from '../src/ui/Notice';
 
 describe('describeError', () => {
   it('reads a HanaError with its API request ID (D405)', () => {
@@ -192,5 +204,83 @@ describe('the "busy" state: limits, quotas and outages', () => {
     expect(html).toContain('data-tone="warn"');
     expect(html).toContain('<strong>The demo is busy right now.</strong> Please try again in a few minutes.');
     expect(html).toContain('<div class="details"><span>Horizon answered 429</span></div>');
+  });
+});
+
+describe('limits with a long wait: key export and identity tokens', () => {
+  const exportLimited = new HanaError('rate_limited', 'Too many requests, try again later', { requestId: 'r-9' });
+
+  it('a key export’s limit has its own message, not "busy"', () => {
+    const info = describeError(exportLimited, 'key_export');
+    expect(info.limit).toBe('Key exports are limited to 3 an hour for each wallet. Please try again later: it can take up to an hour.');
+    expect(info.hint).toBe(info.limit);
+    expect(info.demoBusy).toBe(false);
+    expect(info).toMatchObject({ code: 'rate_limited', requestId: 'r-9' });
+  });
+
+  it('says when, if the error carries a retry time', () => {
+    const now = 1_000_000;
+    expect(limitText(new HanaError('rate_limited', 'x', { retryAfterS: 1500 }), 'key_export', now)).toBe(
+      'Key exports are limited to 3 an hour for each wallet. Please try again in about 25 minutes.',
+    );
+    expect(limitText(new HanaError('rate_limited', 'x', { retryAfterMs: 30_000 }), 'key_export', now)).toMatch(/in about a minute\.$/);
+    expect(limitText(new HanaError('rate_limited', 'x', { retryAtMs: now + 40 * 60_000 }), 'key_export', now)).toMatch(/in about 40 minutes\.$/);
+    expect(limitText(new ProviderRpcError(-32005, 'x', { code: 'rate_limited', retryAfter: '600' }), 'key_export', now)).toMatch(/in about 10 minutes\.$/);
+  });
+
+  it('knows a key export’s limit by Hana’s own words, without being told the call', () => {
+    const info = describeError(new HanaError('rate_limited', 'Too many key exports for this account, try again later'));
+    expect(info.limit).toMatch(/^Key exports are limited to 3 an hour/);
+    expect(info.demoBusy).toBe(false);
+  });
+
+  it('identity tokens: per minute and per hour, so it says both', () => {
+    expect(describeError(new HanaError('rate_limited', 'x'), 'identity_token').limit).toBe(
+      'Identity tokens are limited each minute for every session, and each hour for the whole app. Please try again in a minute. If this keeps showing, the hourly limit is used up: it can take up to an hour.',
+    );
+    expect(limitText(new HanaError('rate_limited', 'x', { retryAfterS: 7200 }), 'identity_token')).toMatch(/Please try again in about 2 hours\.$/);
+  });
+
+  it('only for rate_limited: other failures of the same calls keep their messages', () => {
+    expect(describeError(new HanaError('busy', 'An export is already running'), 'key_export')).toMatchObject({ limit: null, demoBusy: false });
+    expect(describeError(new HanaError('api_unavailable', 'x'), 'key_export')).toMatchObject({ limit: null, demoBusy: true });
+    expect(describeError(new HanaError('identity_unavailable', 'x'), 'identity_token')).toMatchObject({ limit: null, demoBusy: true });
+    expect(describeError(new HanaError('session_ended', 'x'), 'identity_token').limit).toBeNull();
+    expect(describeError(new HanaError('rate_limited', 'x')).demoBusy).toBe(true); // any other call: "busy"
+    expect(describeError(Object.assign(new Error('nope'), { status: 429 }), 'key_export').limit).toBeNull();
+  });
+
+  it('reads retry times and puts them in words', () => {
+    expect(retryAfterMs(new HanaError('rate_limited', 'x'))).toBeNull();
+    expect(retryAfterMs(Object.assign(new Error('x'), { retryAfterS: 90 }))).toBe(90_000);
+    expect(retryAfterMs({ data: { retryAfterS: -5 } })).toBeNull();
+    expect(retryAfterMs({ data: { retryAfter: 'soon' } })).toBeNull();
+    expect(retryAfterMs({ data: { retryAtMs: 50 } }, 100)).toBe(0);
+    expect(waitText(0)).toBe('about a minute');
+    expect(waitText(61_000)).toBe('about 2 minutes');
+    expect(waitText(90 * 60_000)).toBe('about 90 minutes');
+    expect(waitText(91 * 60_000)).toBe('about 2 hours');
+  });
+
+  it('shows a limit as a warning with its own words and the support details', () => {
+    const html = renderToStaticMarkup(createElement(ErrorNoticeView, { info: describeError(exportLimited, 'key_export'), title: 'The key wasn’t exported.', supportId: null }));
+    expect(html).toContain('data-tone="warn"');
+    expect(html).toContain('<strong>The key wasn’t exported.</strong> Key exports are limited to 3 an hour for each wallet.');
+    expect(html).not.toContain('The demo is busy');
+    expect(html).toContain('Request ID <code>r-9</code>');
+    expect(html).toContain('Copy details for support');
+  });
+
+  it('without a title, a limit starts with "Limit reached."', () => {
+    const html = renderToStaticMarkup(createElement(ErrorNoticeView, { info: describeError(new HanaError('rate_limited', 'x'), 'identity_token'), supportId: null }));
+    expect(html).toContain('<strong>Limit reached.</strong> Identity tokens are limited');
+  });
+
+  it('a busy error still shows the busy notice, and others their hint', () => {
+    const busy = renderToStaticMarkup(createElement(ErrorNoticeView, { info: describeError(new HanaError('rate_limited', 'x')), supportId: 'HANA-ABCD-EFGH' }));
+    expect(busy).toContain('<strong>The demo is busy right now.</strong> Please try again in a few minutes.');
+    const other = renderToStaticMarkup(createElement(ErrorNoticeView, { info: describeError(new HanaError('popup_blocked', 'x')), title: 'Not signed.', supportId: null }));
+    expect(other).toContain('data-tone="error"');
+    expect(other).toContain('<strong>Not signed.</strong> The browser blocked the Hana window.');
   });
 });

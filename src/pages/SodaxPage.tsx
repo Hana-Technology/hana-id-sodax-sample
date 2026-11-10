@@ -51,6 +51,7 @@ import {
   usdValue,
   withinBridgeLimit,
 } from '../swap/limits';
+import { HandOffText } from '../swap/HandOff';
 import { bridgeStage } from '../swap/tracker';
 import { useSwapTracker, type Tracking } from '../swap/useSwapTracker';
 import { CHAIN_NAMES, gasToken, isBridgePair, otherChain, tokenById, tokensOn, type DemoChain, type DemoToken } from '../tokens';
@@ -1058,17 +1059,7 @@ function TrackingSteps({ first, flow, tracking: t, to, onKeepWatching }: { first
   return (
     <>
       <Step n={first} state={handed} title="Hand it to Sodax">
-        {!t ? (
-          'Sodax’s relay takes the sent transaction to its hub.'
-        ) : t.submit.status === 'running' ? (
-          'Submitting to Sodax…'
-        ) : t.submit.status === 'error' ? (
-          `Couldn’t reach Sodax: ${t.submit.message}. The status below keeps checking.`
-        ) : t.submit.result.ok ? (
-          t.submit.result.via === 'backend' ? (isBridge ? 'Sodax’s backend took it and relays it to the hub.' : 'Sodax’s backend took it (it relays and asks the solver).') : 'Relayed from this page (Sodax’s backend didn’t take it).'
-        ) : (
-          `Sodax didn’t take it: ${t.submit.result.message} (code ${t.submit.result.code}).`
-        )}
+        <HandOffText tracking={t} isBridge={isBridge} />
       </Step>
       <Step n={first + 1} state={solverState} title={isBridge ? 'Settling on Sodax’s hub' : 'Sodax hub and solver'}>
         {!t ? (

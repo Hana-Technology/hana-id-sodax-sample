@@ -239,7 +239,7 @@ export function VerifyPanel({
           <p>{backendMessage(verify.state.value)}</p>
         </Notice>
       ) : null}
-      {verify.state.status === 'error' ? <ErrorNotice error={verify.state.error} /> : null}
+      {verify.state.status === 'error' ? <ErrorNotice error={verify.state.error} action="identity_token" /> : null}
     </Panel>
   );
 }
@@ -335,11 +335,11 @@ export function IdentityPage() {
               </button>
               <CopyButton value={identityToken} label="Copy token" />
             </div>
-            {refreshAction.state.status === 'error' ? <ErrorNotice error={refreshAction.state.error} /> : null}
+            {refreshAction.state.status === 'error' ? <ErrorNotice error={refreshAction.state.error} action="identity_token" /> : null}
           </>
         ) : error ? (
           <>
-            <ErrorNotice error={error} title="No identity token." />
+            <ErrorNotice error={error} action="identity_token" title="No identity token." />
             <div className="actions" style={{ marginTop: 14 }}>
               <button type="button" className="btn btn-secondary" onClick={() => refreshAction.run(refresh())}>
                 Try again

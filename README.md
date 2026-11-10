@@ -29,29 +29,67 @@ app: `src/hana/` (Hana), `src/identity/` and `server/` (identity token), `src/so
 
 - Node 22 or later and npm.
 - Chrome, Edge, Firefox or Safari (recent versions), with pop-ups allowed for `http://localhost:5173`.
-- A Hana test app on `sandbox-dev` whose allowed origins include `http://localhost:5173` (below).
+- A Hana test app on `sandbox-dev` (Hana creates it for you, below) whose allowed origins include
+  `http://localhost:5173`.
+- A Google account Hana has added as a test user of its shared Google login (below), or email login turned on for the
+  app.
 
 ## Get a publishable key
 
-Hana's partner guide is `docs/integration.md` (Hana sends it with the SDK); sections 1 and 5 cover this.
+Hana's partner guide is `docs/integration.md` (Hana sends it with the SDK): section 1 covers this, section 5 the
+origins and section 6 the Google client. During the pilot **Hana creates your organisation, registers your scope on
+chain and creates your test app**; you don't create them in the portal yourself.
 
-1. Sign in to the Hana partner portal for sandbox-dev:
-   <https://hana-id-console-sandbox-dev.tingtc.workers.dev>. (During the pilot Hana may create the app for you
-   instead; then ask Hana for the values below.)
-2. Create a **test** app (or open yours) and note:
+> **Google sign-in on sandbox-dev works only for Hana's test users.** Hana's shared Google login runs on a Google
+> consent screen in testing mode, so Google lets through only the Google accounts Hana has added as test users.
+> Anyone else gets Google's "Access blocked: … has not completed the Google verification process" and never reaches
+> Hana. Send Hana the Google address of everyone who will sign in: your developers and testers (and the people who
+> will use the partner portal). This applies to the hosted demo too. Email login isn't affected.
+
+1. **Send Hana:**
+   - the Google address of each person who will manage the app as an **owner** (up to 5). Each becomes an on-chain
+     owner of your scope and stays one, even after leaving your organisation, until another on-chain owner removes them
+     (a proposal and the contract's timelock), so name only people who should hold that;
+   - at least one **security contact**: an address that gets the announcement of every change to your apps' origins
+     and signing settings;
+   - the **app name** your users will see ("Signing in to {name} at {origin}") and the origins to start with:
+     `http://localhost:5173` for this sample;
+   - the Google addresses to add as **test users** (above).
+
+   Nothing about Google clients: your scope starts on Hana's shared Google client (step 5).
+2. **Accept the invite first.** Hana invites your first owner by email ("You're invited to {org} on Hana ID"). Open it
+   and click **Sign in with Google to accept**, with the Google account it was sent to (the link works once, for that
+   address only, and expires after 7 days). This comes first: Hana can register your scope only once your owners have
+   accepted, because their Google accounts become its **on-chain owners**. Later, sign in at the portal for sandbox-dev,
+   <https://hana-id-console-sandbox-dev.tingtc.workers.dev>, with **Sign in with Google**.
+3. **Hana registers your scope and creates the test app**, then sends you:
    - its **publishable key**, `pk_test_…`: public by design, it ships in your page;
    - its **app id**, `app_…`: your backend checks identity tokens against it;
-   - the identity token key **thumbprints** Hana confirms with you, if you pin them (recommended for anything of
-     value).
-3. Add `http://localhost:5173` to the app's **allowed origins**, exactly (scheme, host and port, no path). Origin
-   changes are guarded: the portal asks you to confirm, and a new origin takes effect after a delay (about 60 seconds
-   on sandbox-dev, 24 hours in production) once it is announced. Removing an origin takes effect at once and signs out
-   the users who signed in there.
-4. Use Hana's shared Google client (the default, nothing to set up in Google Cloud). Email sign-in is turned on per app
-   by Hana; until it is, "Continue with email" answers `login_method_unavailable`.
-5. For step 4's "Share my email", turn on the app's **email sharing** setting: partner portal, the app's **Login &
-   sessions** page, "When the app asks" (`on_request`). Until it is on, the button answers `email_sharing_unavailable`
-   (`off`).
+   - the SDK tarballs with their checksums ([below](#the-hana-sdk-in-vendor)) and the partner guide.
+
+   Both values are also in the header of the app's page in the portal, each with a Copy button. The identity token
+   issuer and its key thumbprints, if you pin them (recommended for anything of value), are in the guide's section 15.
+4. **Allowed origins.** If `http://localhost:5173` wasn't in your first list, add it on the app's **Origins** tab,
+   exactly (scheme, host and port, no path). Adding an origin needs the signed-in person to be an **on-chain owner** of
+   the app's scope. Your first owner is one once Hana registers the scope. An owner invited after that isn't, and sees
+   one line naming the on-chain owners instead of the form, until an on-chain owner adds them: the scope's page ("Google
+   clients and on-chain owners"), **Propose: set the on-chain owners to your organisation's owners**, then, after the
+   contract's timelock, **Execute** (any owner). An addition is confirmed with Google, then announced by email to your
+   security contacts and to Hana (within about 5 minutes). A loopback origin (`http://localhost:<port>`) on a test app
+   in the sandbox takes effect as soon as it is announced; any other origin 60 seconds after the announcement on
+   sandbox-dev, 24 hours in production. (While nobody has signed in to your scope yet, any origin takes effect when
+   announced.) Removing an origin takes effect at once and signs out the users who signed in there.
+5. **Google sign-in** uses Hana's shared Google client: nothing to set up in Google Cloud, only the test users above.
+   To use your own client instead, an on-chain owner adds it in the portal from the scope's page (**Add your own Google
+   client**), with a sign-in on that client that proves it is yours; the addition waits the contract's timelock. Hana
+   doesn't register a client ID you send. Your users' addresses are the same either way (guide section 6).
+6. **Email sign-in** is off until an owner turns it on from the app's **Email login** page, in two steps, each
+   confirmed with Google: first for the app, then an on-chain owner adds the scope's email client, which waits the
+   scope's timelock and is then applied (any owner, from the same page). Until then, "Continue with email" answers
+   `login_method_unavailable`.
+7. For "Share my email" on the Identity token page (the sample's step 4), an owner turns on the app's **email
+   sharing** setting: partner portal, the app's **Login & sessions** page, "When the app asks" (`on_request`). Until it
+   is on, the button answers `email_sharing_unavailable` (`off`).
 
 The page only works on an allowed origin. On any other origin Hana's vault stays silent, and after about 3 seconds
 the Connect page shows `vault_unavailable` with reason `no_answer` (its `data.origin` names the page's origin).
@@ -71,14 +109,15 @@ Other commands:
 
 ```sh
 npm run typecheck               # page, server and tests
-npm test                        # unit tests (no network): config, errors, which failures read as "busy", Support ID,
+npm test                        # unit tests (no network): config, errors, which failures read as "busy" and
+                                # which limits have their own message, Support ID,
                                 # token decoding, the backend, the page with and without a backend (VITE_HAS_BACKEND),
                                 # amount formatting, the cap, "Max" (Hana's prices) and over-cap helpers, the token list,
                                 # Horizon parsing,
                                 # the check that a built swap or bridge belongs to the signed-in wallets, the mainnet
                                 # demo state and the plain-language mainnet refusals, the bridge (pairs, default and
                                 # switch, limits and decimals, submit and status with a mocked Sodax), the tracker's
-                                # stages
+                                # stages and its "Hand it to Sodax" lines
 npm run build                   # production build into dist/
 ```
 
@@ -124,7 +163,7 @@ for Hana's errors. The page never retries by itself: trying again is the user's 
 
 | Source | Counts as busy |
 |---|---|
-| Hana | `rate_limited`; `api_unavailable` with no `data.reason`, or `email_match_unavailable` / `path_unconfirmed`; `identity_unavailable` with no reason |
+| Hana | `rate_limited` (apart from the longer limits below); `api_unavailable` with no `data.reason`, or `email_match_unavailable` / `path_unconfirmed`; `identity_unavailable` with no reason |
 | Any HTTP answer | 429 and 503: a `status` on the error, its `data`, its `response` or a `cause`, or in the message ("Horizon answered 429", viem's "Status: 503") |
 | Sodax | The page's own pause after Sodax failed (`SODAX_UNAVAILABLE`, `src/sodax/cooldown.ts`), a failure with code `429` or `503`, "too many requests" |
 | Any message | "rate limit", "quota", "service unavailable", "temporarily blocked" |
@@ -132,6 +171,19 @@ for Hana's errors. The page never retries by itself: trying again is the user's 
 Everything else keeps its own message: `api_unavailable` with `mainnet_demo_unconfirmed` ("try again in a few
 seconds"), `path_disputed` or `consent_not_recorded`, `identity_unavailable` with `no_share`, Hana's own `busy` (a
 sign-in or key export is in progress), the mainnet refusals, and Sodax's solver refusals.
+
+**Limits with a longer wait** get their own message instead, since "a few minutes" would understate them
+(`src/hana/errors.ts` `limitText`, for the call the page names):
+
+| Call | Limit (guide) | What the page says |
+|---|---|---|
+| `exportKey()` (Wallet) | 3 exports an hour for each wallet (section 4) | "Key exports are limited to 3 an hour for each wallet. Please try again later: it can take up to an hour." |
+| The identity token (Identity token) | a few a minute per session and user, and the app's quota per minute and per hour (section 15) | "Identity tokens are limited each minute for every session, and each hour for the whole app. Please try again in a minute. If this keeps showing, the hourly limit is used up: it can take up to an hour." |
+
+If the error carries a retry time (`retryAfterMs`, `retryAfterS` or `retryAtMs` in `data`), the message says "Please
+try again in about N minutes" instead. SDK 0.3.0's `rate_limited` carries none. A key export's limit is normally
+shown in Hana's export window, not returned to the page (`exportKey()` has already resolved by then), so the Wallet
+page also states it up front.
 
 ## The Hana SDK in `vendor/`
 
@@ -145,9 +197,12 @@ vendor/hana-id-sodax-0.3.0.tgz    the Sodax wallet providers
 vendor/SHA256SUMS                 check with: (cd vendor && shasum -a 256 -c SHA256SUMS)
 ```
 
+Check them against Hana's checksums before you commit them (the guide's section 2: `shasum -a 256 *.tgz`).
 `package.json` depends on them by path (`"@hana-id/web": "file:vendor/hana-id-web-0.3.0.tgz"`), so every install gets
-the same bytes. Install all four together: `@hana-id/web` and `@hana-id/sodax` depend on `@hana-id/core`, and npm would
-otherwise look for it on the registry.
+the same bytes, and plain `npm install` installs all four (the guide's `npm install ./hana-id-core-0.3.0.tgz …` lines
+are how you add them to your own app). Install all four together: `@hana-id/web` and `@hana-id/sodax` depend on
+`@hana-id/core`, and npm would otherwise look for it on the registry. `@hana-id/sodax` also needs the `@sodax/types`
+your `@sodax/sdk` pins (2.2.0 here).
 
 These are SDK **0.3.0**, packed from Hana's `develop` branch @ `85a42d3` (2026-11-09). It adds email sharing
 (`useEmailSharing()`, `hana.requestEmailSharing()`), Hana's live mainnet demo prices (`hana.mainnetDemo.prices`) and
@@ -158,7 +213,7 @@ These are SDK **0.3.0**, packed from Hana's `develop` branch @ `85a42d3` (2026-1
 
 | Page | `docs/integration.md` |
 |---|---|
-| Connect | 1 "Get an app", 3 "Create the client", 4 "Log in, log out" (email login, sessions), 10 "React" |
+| Connect | 1 "Your app and the partner portal", 3 "Create the client", 4 "Log in, log out" (email login, sessions), 10 "React" |
 | Wallet | 3 (`hana.addresses`), 4 "Support ID" and `exportKey`, 12 "Test and live keys" |
 | Sign | 8 "Signing" (EVM, Stellar), 5 (popups and clicks) |
 | Identity token | 15 "Identity token (your backend)", "Email sharing" and "Support ID from the `sub`"; `server/verify.ts` is its "Verify it (Node, jose)" code |
@@ -235,8 +290,8 @@ the cap check by Sodax's oracle, and after a refusal the amount scaled by Hana's
 
 ### Demo script
 
-1. Sign in on Connect (step 1). Open Balances (step 5): both wallets show zero, and Stellar says "Not on Stellar
-   mainnet yet".
+1. Sign in on Connect (step 1), with a Google account Hana has added as a test user (or by email, if it is on for the
+   app). Open Balances (step 5): both wallets show zero, and Stellar says "Not on Stellar mainnet yet".
 2. Fund the wallet, **less than $10 in total**:
    - about $5 of **ETH on Base** to the EVM address (copy it from the Base card), from any wallet or exchange that
      withdraws to Base;
@@ -252,7 +307,9 @@ the cap check by Sodax's oracle, and after a refusal the amount scaled by Hana's
 6. **Swap with Hana**: Hana's window opens with its value of the swap; approve. If Hana still values it over $9.99 (the
    fee or the prices moved), nothing opens: the page shows Hana's value and a "Use … instead" button; press it, build
    again and swap. The page links the Base transaction (Basescan), hands it to Sodax,
-   and shows Sodax's status (relay, the intent on Sonic, the solver) while it polls your USDC balance on Stellar.
+   and shows Sodax's status (relay, the intent on Sonic, the solver) while it polls your USDC balance on Stellar. If
+   Sodax can't be reached or doesn't take the hand-off, the step says the transaction is already sent and the status
+   keeps checking, with Sodax's own words in small print under it.
 7. When the USDC arrives (usually a minute or two) the Stellar card highlights it with `+…`. If it takes longer, the page
    says "Still settling" and keeps checking; after 15 minutes it stops and offers "Keep watching".
 8. **New swap**, switch to **Stellar → Base**, pay USDC (or XLM), receive ETH, and swap back the same way

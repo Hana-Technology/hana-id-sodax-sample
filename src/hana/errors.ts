@@ -8,7 +8,9 @@
 // Codes and advice follow docs/integration.md section 13 ("Errors") and section 12 ("Test and live keys").
 //
 // The demo runs on free tiers, so a limit or an outage (Hana's API, Sodax, a public RPC) is expected now and then. Those
-// all get one message (BUSY_MESSAGE, `isBusy`), with the code kept in the small print.
+// all get one message (BUSY_MESSAGE, `isBusy`), with the code kept in the small print. A few limits last much longer
+// than "a few minutes" (a key export's, 3 an hour; identity tokens, also counted per hour): those get their own message
+// (`limitText`), with the wait when the error says how long.
 import { SODAX_UNAVAILABLE_CODE } from '../sodax/cooldown';
 
 export interface ErrorInfo {
@@ -27,7 +29,15 @@ export interface ErrorInfo {
   hint: string;
   /** A limit or an outage (`isBusy`): the notices show BUSY_MESSAGE instead of `hint`, and keep the details. */
   demoBusy: boolean;
+  /**
+   * A limit with a long wait (`limitText`): what it is and when to try again. Set, it is also the `hint`, and
+   * `demoBusy` is false (the busy message would say "a few minutes").
+   */
+  limit: string | null;
 }
+
+/** The call that failed, where its limit depends on it: `exportKey()` or the identity token (`getIdentityToken()`). */
+export type LimitedAction = 'key_export' | 'identity_token';
 
 /** The one message for every limit, quota or outage. The title is bold in the notice. */
 export const BUSY_TITLE = 'The demo is busy right now.';
@@ -77,6 +87,68 @@ export function isBusy(e: unknown, depth = 0): boolean {
   if (busyStatus(err.status) || busyStatus(data.status) || busyStatus(response.status) || busyStatus(err.code)) return true;
   if (typeof err.message === 'string' && BUSY_TEXT.test(err.message)) return true;
   return isBusy(err.cause, depth + 1);
+}
+
+/**
+ * How long until a limit lifts, when the error says so: `retryAfterMs`, `retryAfterS` or `retryAfter` (seconds), or
+ * `retryAtMs` (a time), on the error or its `data`. Hana's SDK 0.3.0 sends none of them with `rate_limited` (the vault
+ * keeps the API's Retry-After to itself), so this is null today and the messages say what the limit is instead.
+ */
+export function retryAfterMs(e: unknown, now = Date.now()): number | null {
+  if (!e || typeof e !== 'object') return null;
+  const err = e as Record<string, unknown>;
+  const data = (err.data && typeof err.data === 'object' ? err.data : {}) as Record<string, unknown>;
+  for (const src of [data, err]) {
+    const ms = num(src.retryAfterMs);
+    if (ms !== null) return ms;
+    const s = num(src.retryAfterS) ?? num(src.retryAfter);
+    if (s !== null) return s * 1000;
+    const at = num(src.retryAtMs);
+    if (at !== null) return Math.max(0, at - now);
+  }
+  return null;
+}
+
+function num(v: unknown): number | null {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && /^\d+(?:\.\d+)?$/.test(v.trim()) ? Number(v) : NaN;
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+/** A wait in plain words, rounded up: "about a minute", "about 25 minutes", "about 2 hours". */
+export function waitText(ms: number): string {
+  const minutes = Math.max(1, Math.ceil(ms / 60_000));
+  if (minutes === 1) return 'about a minute';
+  if (minutes <= 90) return `about ${minutes} minutes`;
+  return `about ${Math.ceil(minutes / 60)} hours`;
+}
+
+/** docs/integration.md section 4 ("Key export") and section 13: 3 exports an hour for one account in one app. */
+export const KEY_EXPORT_LIMIT = 'Key exports are limited to 3 an hour for each wallet.';
+/** Section 15 ("Errors"): a few tokens a minute for one session or user, and the app's own quota per minute and per hour. */
+export const IDENTITY_TOKEN_LIMIT = 'Identity tokens are limited each minute for every session, and each hour for the whole app.';
+
+/**
+ * The message for a limit whose wait is longer than "a few minutes", or null: a key export's `rate_limited` (named by
+ * `action`, or by Hana's own words for it), and an identity token's. With a retry time, it says when; without one,
+ * how long it can take.
+ */
+export function limitText(e: unknown, action?: LimitedAction, now = Date.now()): string | null {
+  if (!e || typeof e !== 'object') return null;
+  const err = e as { code?: unknown; message?: unknown; data?: unknown };
+  const data = (err.data && typeof err.data === 'object' ? err.data : {}) as Record<string, unknown>;
+  const hanaCode = str(data.code) ?? (typeof err.code === 'string' ? err.code : null);
+  if (hanaCode !== 'rate_limited') return null;
+  const exportWords = typeof err.message === 'string' && /key exports?/i.test(err.message);
+  const which: LimitedAction | null = exportWords ? 'key_export' : action ?? null;
+  if (which === null) return null;
+  const wait = retryAfterMs(e, now);
+  if (which === 'key_export')
+    return `${KEY_EXPORT_LIMIT} ${wait !== null ? `Please try again in ${waitText(wait)}.` : 'Please try again later: it can take up to an hour.'}`;
+  return `${IDENTITY_TOKEN_LIMIT} ${
+    wait !== null
+      ? `Please try again in ${waitText(wait)}.`
+      : 'Please try again in a minute. If this keeps showing, the hourly limit is used up: it can take up to an hour.'
+  }`;
 }
 
 const HINTS: Record<string, string> = {
@@ -135,7 +207,7 @@ const REASON_HINTS: Record<string, string> = {
   'email_sharing_unavailable:no_address': 'Hana has no email address for this session. Sign in again, then try once more.',
   'email_sharing_unavailable:unavailable': 'Hana’s email sharing isn’t available right now. Try again in a moment.',
   no_answer:
-    'The Hana vault did not answer. Usually this page’s origin is not (yet) an allowed origin for the key, or the key is unknown. A new origin takes effect about a minute after it is announced on sandbox-dev.',
+    'The Hana vault did not answer. Usually this page’s origin is not (yet) an allowed origin for the key, or the key is unknown. On sandbox-dev a new origin takes effect 60 seconds after Hana announces it by email (within about 5 minutes of the request), and a localhost origin on a test app as soon as it is announced.',
   csp_frame_src: 'This page’s Content-Security-Policy blocks the Hana vault frame. Allow it in frame-src.',
   frame_timeout: 'The Hana vault frame did not load in time. Check the network and reload.',
   ready_timeout: 'Hana answered but did not finish starting. Reload in a moment.',
@@ -159,7 +231,8 @@ export function usdNumber(text: string | null): number | null {
   return text ? Number(text.slice(1)) : null;
 }
 
-export function describeError(e: unknown): ErrorInfo {
+/** `action` names the call that failed, for the limits that depend on it (`limitText`). */
+export function describeError(e: unknown, action?: LimitedAction): ErrorInfo {
   const err = (e ?? {}) as { code?: unknown; message?: unknown; data?: unknown; requestId?: unknown };
   const data = (err.data && typeof err.data === 'object' ? err.data : {}) as Record<string, unknown>;
   const rpcCode = typeof err.code === 'number' ? err.code : null;
@@ -175,13 +248,15 @@ export function describeError(e: unknown): ErrorInfo {
     reason === 'mainnet_demo_over_cap' && usd && capUsd
       ? `Hana values this request at ${usd}, over its mainnet demo limit of ${capUsd} per transaction (fee included). Nothing was signed: try a smaller amount.`
       : null;
+  const limit = limitText(e, action);
   const hint =
+    limit ??
     overCap ??
     (reason && (REASON_HINTS[`${code}:${reason}`] ?? REASON_HINTS[reason])) ??
     HINTS[code] ??
     (rpcCode !== null ? HINTS[String(rpcCode)] : undefined) ??
     'Something went wrong. If it keeps happening, send Hana the details below.';
-  return { code, rpcCode: rpcCode !== null && String(rpcCode) !== code ? rpcCode : null, reason, requestId, usd, capUsd, message, hint, demoBusy: isBusy(e) };
+  return { code, rpcCode: rpcCode !== null && String(rpcCode) !== code ? rpcCode : null, reason, requestId, usd, capUsd, message, hint, demoBusy: limit === null && isBusy(e), limit };
 }
 
 /** True for any of Hana's mainnet refusals of a test app (MAINNET_REFUSAL_REASONS). */

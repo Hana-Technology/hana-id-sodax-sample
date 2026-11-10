@@ -11,7 +11,7 @@ import { useBalances } from '../balances/useBalances';
 import { useProgress } from '../progress';
 import { href } from '../route';
 import { CopyButton } from '../ui/CopyButton';
-import { ErrorNotice, Notice } from '../ui/Notice';
+import { ErrorNoticeView, Notice } from '../ui/Notice';
 import { describeError } from '../hana/errors';
 import { PageHead, Panel } from '../ui/Panel';
 import { SignInFirst } from '../ui/SignInFirst';
@@ -48,7 +48,7 @@ await exportKey('evm'); // or 'stellar'
 // its own window, after a fresh sign-in and a typed confirmation.`;
 
 function ExportPanel() {
-  const { exportKey } = useHana();
+  const { exportKey, supportId } = useHana();
   const [error, setError] = useState<unknown>(null);
   const start = (chain: 'evm' | 'stellar') => {
     setError(null);
@@ -57,11 +57,17 @@ function ExportPanel() {
       if (describeError(e).rpcCode !== 4001) setError(e); // 4001: the user closed the window
     });
   };
+  return <ExportPanelView start={start} error={error} supportId={supportId} />;
+}
+
+/** The export panel without the Hana context: `start` runs in the click. */
+export function ExportPanelView({ start, error, supportId }: { start(chain: 'evm' | 'stellar'): void; error: unknown; supportId: string | null }) {
   return (
     <Panel id="export" title="Export private key" code={EXPORT_CODE} codeTitle="Export a key">
       <p style={{ marginTop: 0 }}>
         Take this wallet’s key elsewhere, for example if Hana’s key service ever can’t derive it. The key appears only
         in Hana’s own window, after a fresh sign-in, and never reaches this page. Each key hides itself after 60 seconds.
+        Each wallet can export at most 3 times an hour.
       </p>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
         <button type="button" className="btn" onClick={() => start('evm')}>
@@ -71,7 +77,8 @@ function ExportPanel() {
           Export Stellar key
         </button>
       </div>
-      {error ? <ErrorNotice error={error} title="The key wasn’t exported." /> : null}
+      {/* A limit is usually shown in Hana's export window; if it reaches the page, it says the wait (3 an hour). */}
+      {error ? <ErrorNoticeView info={describeError(error, 'key_export')} title="The key wasn’t exported." supportId={supportId} /> : null}
     </Panel>
   );
 }

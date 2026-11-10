@@ -696,7 +696,8 @@ main {
 .notice[data-tone='good'] > svg {
   color: var(--positive);
 }
-.notice .details {
+.notice .details,
+.step-body .details {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 14px;
@@ -1154,6 +1155,10 @@ main {
 }
 .step-body .actions {
   margin-top: 8px;
+}
+.step-body .details {
+  margin-top: 4px;
+  font-size: 12.5px;
 }
 
 .blockers {
