@@ -54,6 +54,17 @@ export function Header({ status }: { status: HanaStatus | null }) {
   );
 }
 
+/** Always shown, never dismissible: the mainnet pages move real funds with keys from a test network. */
+export function DemoWarning() {
+  return (
+    <aside className="demo-warning" role="note" aria-label="Demo warning">
+      <strong>Demo only.</strong> The Sodax pages use <strong>real mainnet funds</strong>, with keys made on a test network that can be
+      reset without notice. Keep under $10, don't store funds here, and export your key from the Wallet page if you want to keep
+      access.
+    </aside>
+  );
+}
+
 export function App() {
   const { status, supportId } = useHana();
   const route = useRoute();
@@ -66,6 +77,7 @@ export function App() {
         Skip to content
       </a>
       <Header status={status} />
+      <DemoWarning />
       <div className="layout">
         <nav className="rail" aria-label="Integration steps">
           <ol>

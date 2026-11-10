@@ -1312,3 +1312,14 @@ section[data-locked] .panel-body > *:not(h2, .locked-note) {
 section[data-locked] .panel-body :disabled {
   cursor: not-allowed;
 }
+
+/* The demo warning: a full-width strip under the top bar, on every page. */
+.demo-warning {
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+  padding: 10px 16px;
+  font-size: 14px;
+  line-height: 1.45;
+  text-align: center;
+  text-wrap: pretty;
+}
