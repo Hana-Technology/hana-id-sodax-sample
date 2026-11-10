@@ -2,7 +2,7 @@ import { supportIdFromSub } from '@hana-id/core/support-id';
 import { useEmailSharing, useHana, useIdentityToken } from '@hana-id/react';
 import { ArrowClockwise, CheckCircle, EnvelopeSimple, ShieldCheck } from '@phosphor-icons/react';
 import { useEffect, useMemo } from 'react';
-import { sendToBackend, type BackendResult } from '../identity/backend';
+import { HAS_BACKEND, NO_BACKEND_NOTE, sendToBackend, type BackendResult } from '../identity/backend';
 import { decodeForDisplay } from '../identity/jwt';
 import { useProgress } from '../progress';
 import { href } from '../route';
@@ -154,12 +154,101 @@ function EmailSharingPanel({ email, refresh }: { email: string | null; refresh: 
   );
 }
 
+/**
+ * "Verify it on your backend". With the sample backend (`npm run dev` + `npm run server`) the page sends it the token.
+ * A build hosted as static files has nothing behind /api, so the step becomes a note and the server code stays.
+ */
+export function VerifyPanel({
+  hasBackend,
+  identityToken,
+  refresh,
+}: {
+  hasBackend: boolean;
+  identityToken: string | null;
+  refresh: (options?: { maxAgeMs?: number }) => Promise<string | null>;
+}) {
+  const verify = useAction<BackendResult>();
+
+  if (!hasBackend)
+    return (
+      <Panel id="verify" title="Verify it on your backend" code={SERVER_CODE} codeTitle="On your server">
+        <p>
+          Your server checks the token’s signature, issuer, audience and type before it trusts who the user is. The code
+          on this panel is what the sample’s backend (<code>server/</code>) runs.
+        </p>
+        <Notice tone="info">
+          <p>{NO_BACKEND_NOTE}</p>
+        </Notice>
+      </Panel>
+    );
+
+  // On 'expired', get a fresh token and retry once (docs/integration.md section 15, rule 5).
+  const verifyOnBackend = async (token: string): Promise<BackendResult> => {
+    const first = await sendToBackend(token);
+    if (first.ok || first.error !== 'expired') return first;
+    const fresh = await refresh({ maxAgeMs: 30_000 });
+    return fresh ? sendToBackend(fresh) : first;
+  };
+
+  return (
+    <Panel id="verify" title="Verify it on your backend" code={SERVER_CODE} codeTitle="On your server">
+      <p>
+        The sample’s backend (<code>server/</code>, run with <code>npm run server</code>) checks the signature, issuer,
+        audience and type, then answers with the user it found.
+      </p>
+      <div className="actions">
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={!identityToken || verify.running}
+          onClick={() => identityToken && verify.run(verifyOnBackend(identityToken))}
+        >
+          <ShieldCheck size={18} aria-hidden />
+          {verify.running ? 'Verifying' : 'Send to backend'}
+        </button>
+      </div>
+      {verify.state.status === 'done' && verify.state.value.ok ? (
+        <div className="result" data-tone="good">
+          <div className="result-title">
+            <CheckCircle size={18} weight="fill" aria-hidden /> Verified by the backend
+          </div>
+          <dl className="kv">
+            <dt>User ID</dt>
+            <dd className="mono">{verify.state.value.identity.userId}</dd>
+            <dt>Support ID</dt>
+            <dd className="mono">{verify.state.value.identity.supportId ?? 'n/a'}</dd>
+            <dt>Session</dt>
+            <dd className="mono">{verify.state.value.identity.sessionId}</dd>
+            <dt>Email</dt>
+            <dd className={verify.state.value.identity.email ? 'mono' : undefined}>{verify.state.value.identity.email ?? 'Not shared'}</dd>
+            <dt>Wallets</dt>
+            <dd>
+              {verify.state.value.identity.wallets.map((w) => (
+                <div key={w.chain} className="mono">
+                  {w.chain}: {w.address}
+                </div>
+              ))}
+            </dd>
+            <dt>Keys pinned</dt>
+            <dd>{verify.state.value.identity.pinned ? 'Yes' : 'No (the JWKS URL alone is trusted)'}</dd>
+          </dl>
+        </div>
+      ) : null}
+      {verify.state.status === 'done' && !verify.state.value.ok ? (
+        <Notice tone={verify.state.value.error === 'backend_unreachable' ? 'warn' : 'error'}>
+          <p>{backendMessage(verify.state.value)}</p>
+        </Notice>
+      ) : null}
+      {verify.state.status === 'error' ? <ErrorNotice error={verify.state.error} /> : null}
+    </Panel>
+  );
+}
+
 export function IdentityPage() {
   const { status, supportId } = useHana();
   const { identityToken, refresh, error } = useIdentityToken();
   const { markDone } = useProgress();
   const refreshAction = useAction<string | null>();
-  const verify = useAction<BackendResult>();
 
   const decoded = useMemo(() => {
     if (!identityToken) return null;
@@ -191,14 +280,6 @@ export function IdentityPage() {
       </>
     );
   }
-
-  // On 'expired', get a fresh token and retry once (docs/integration.md section 15, rule 5).
-  const verifyOnBackend = async (token: string): Promise<BackendResult> => {
-    const first = await sendToBackend(token);
-    if (first.ok || first.error !== 'expired') return first;
-    const fresh = await refresh({ maxAgeMs: 30_000 });
-    return fresh ? sendToBackend(fresh) : first;
-  };
 
   return (
     <>
@@ -276,56 +357,7 @@ export function IdentityPage() {
 
       <EmailSharingPanel email={email} refresh={refresh} />
 
-      <Panel id="verify" title="Verify it on your backend" code={SERVER_CODE} codeTitle="On your server">
-        <p>
-          The sample’s backend (<code>server/</code>, run with <code>npm run server</code>) checks the signature, issuer,
-          audience and type, then answers with the user it found.
-        </p>
-        <div className="actions">
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={!identityToken || verify.running}
-            onClick={() => identityToken && verify.run(verifyOnBackend(identityToken))}
-          >
-            <ShieldCheck size={18} aria-hidden />
-            {verify.running ? 'Verifying' : 'Send to backend'}
-          </button>
-        </div>
-        {verify.state.status === 'done' && verify.state.value.ok ? (
-          <div className="result" data-tone="good">
-            <div className="result-title">
-              <CheckCircle size={18} weight="fill" aria-hidden /> Verified by the backend
-            </div>
-            <dl className="kv">
-              <dt>User ID</dt>
-              <dd className="mono">{verify.state.value.identity.userId}</dd>
-              <dt>Support ID</dt>
-              <dd className="mono">{verify.state.value.identity.supportId ?? 'n/a'}</dd>
-              <dt>Session</dt>
-              <dd className="mono">{verify.state.value.identity.sessionId}</dd>
-              <dt>Email</dt>
-              <dd className={verify.state.value.identity.email ? 'mono' : undefined}>{verify.state.value.identity.email ?? 'Not shared'}</dd>
-              <dt>Wallets</dt>
-              <dd>
-                {verify.state.value.identity.wallets.map((w) => (
-                  <div key={w.chain} className="mono">
-                    {w.chain}: {w.address}
-                  </div>
-                ))}
-              </dd>
-              <dt>Keys pinned</dt>
-              <dd>{verify.state.value.identity.pinned ? 'Yes' : 'No (the JWKS URL alone is trusted)'}</dd>
-            </dl>
-          </div>
-        ) : null}
-        {verify.state.status === 'done' && !verify.state.value.ok ? (
-          <Notice tone={verify.state.value.error === 'backend_unreachable' ? 'warn' : 'error'}>
-            <p>{backendMessage(verify.state.value)}</p>
-          </Notice>
-        ) : null}
-        {verify.state.status === 'error' ? <ErrorNotice error={verify.state.error} /> : null}
-      </Panel>
+      <VerifyPanel hasBackend={HAS_BACKEND} identityToken={identityToken} refresh={refresh} />
 
       <div className="next">
         <a className="btn btn-primary" href={href('sodax')}>

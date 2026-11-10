@@ -1,6 +1,24 @@
 // The page's half of "your backend learns who the user is": send the identity token as a bearer token. The sample's
 // backend (server/index.ts, `npm run server`) verifies it and answers with what it learned. Vite proxies /api to it.
 
+/**
+ * Whether this build has the sample backend behind /api. `VITE_HAS_BACKEND` decides (`true`/`1`/`on`/`yes` or
+ * `false`/`0`/`off`/`no`); unset, it is on under `npm run dev` and off in a production build, which is usually hosted
+ * as static files with nothing behind /api.
+ */
+export function hasBackend(env: { DEV?: boolean; VITE_HAS_BACKEND?: string }): boolean {
+  const v = (env.VITE_HAS_BACKEND ?? '').trim().toLowerCase();
+  if (['true', '1', 'on', 'yes'].includes(v)) return true;
+  if (['false', '0', 'off', 'no'].includes(v)) return false;
+  return env.DEV === true;
+}
+
+export const HAS_BACKEND = hasBackend(import.meta.env);
+
+/** What the Identity token page says instead of "Send to backend" on a build without one. */
+export const NO_BACKEND_NOTE =
+  'This hosted demo has no backend, so there is nothing here to send the token to. The README shows how to verify it on a server: run the sample locally with “npm run server”, or use the code on this page in your own backend.';
+
 export interface VerifiedIdentity {
   userId: string;
   supportId: string | null;

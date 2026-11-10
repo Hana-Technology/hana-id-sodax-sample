@@ -3,7 +3,6 @@ import { useHana, useMainnetDemo } from '@hana-id/react';
 import type { BridgeLimit } from '@sodax/sdk';
 import { ArrowRight, ArrowSquareOut, ArrowsClockwise, CheckCircle, Hammer, Lock, PaperPlaneTilt, Signature, WarningCircle } from '@phosphor-icons/react';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { SODAX_UNAVAILABLE_CODE } from '../sodax/cooldown';
 import { useDemoAddresses, type AddressMode } from '../balances/addresses';
 import { BalancesPanel } from '../balances/BalancesPanel';
 import { formatAmount, formatUsd, parseAmount, shortHex, toInputText } from '../balances/format';
@@ -11,7 +10,7 @@ import { EXPLORER_NAMES, txUrl } from '../balances/links';
 import { PreviewForm } from '../balances/PreviewForm';
 import { amountOf, useBalances, valueOf, type Balances, type WalletAddresses } from '../balances/useBalances';
 import { BASE_SEPOLIA } from '../hana/config';
-import { describeError, usdNumber } from '../hana/errors';
+import { BUSY_MESSAGE, describeError, isBusy, usdNumber } from '../hana/errors';
 import { demoAllows, demoRules } from '../hana/mainnetDemo';
 import { useProgress } from '../progress';
 import { bridgeLimit, buildBridge, checkBridgeApproval, checkBridgeBuiltFor, type BridgeBuildResult, type BridgeLimitResult, isBridgeStale } from '../sodax/bridge';
@@ -56,7 +55,7 @@ import { bridgeStage } from '../swap/tracker';
 import { useSwapTracker, type Tracking } from '../swap/useSwapTracker';
 import { CHAIN_NAMES, gasToken, isBridgePair, otherChain, tokenById, tokensOn, type DemoChain, type DemoToken } from '../tokens';
 import { MainnetDemoStatus, RealFundsWarning, SigningError } from '../ui/MainnetNotices';
-import { ErrorNotice, Notice } from '../ui/Notice';
+import { BusyNotice, ErrorNotice, Notice } from '../ui/Notice';
 import { PageHead, Panel } from '../ui/Panel';
 import { useAction } from '../ui/useAction';
 import { href } from '../route';
@@ -181,7 +180,7 @@ function spendableOf(b: Balances, t: DemoToken): bigint | undefined {
   return amountOf({ base: valueOf(b.base), stellar: valueOf(b.stellar) }, t.id);
 }
 
-type QuoteState = { key: string; status: 'loading' } | { key: string; status: 'done'; result: QuoteResult; at: Date } | { key: string; status: 'error' };
+type QuoteState = { key: string; status: 'loading' } | { key: string; status: 'done'; result: QuoteResult; at: Date } | { key: string; status: 'error'; error: unknown };
 type LimitState = { key: string; status: 'loading' } | { key: string; status: 'done'; result: BridgeLimitResult } | { key: string; status: 'error' };
 
 type Prepared = { flow: 'swap'; approval: ApprovalResult; build: BuildResult } | { flow: 'bridge'; approval: ApprovalResult; build: BridgeBuildResult };
@@ -237,7 +236,7 @@ export function SodaxPage() {
       setQ({ key: quoteKey, status: 'loading' });
       quote(pair, validAmount).then(
         (result) => live && setQ({ key: quoteKey, status: 'done', result, at: new Date() }),
-        () => live && setQ({ key: quoteKey, status: 'error' }),
+        (error: unknown) => live && setQ({ key: quoteKey, status: 'error', error }),
       );
     }, 600);
     return () => {
@@ -879,6 +878,7 @@ function QuoteBox(props: { q: QuoteState | null; pair: SwapPair; amount: bigint 
         <span className="skeleton" style={{ width: '35%' }} />
       </div>
     );
+  if (q.status === 'error' && isBusy(q.error)) return <SodaxBusy detail={q.error instanceof Error ? q.error.message : String(q.error)} onRetry={props.onRefresh} />;
   if (q.status === 'error')
     return (
       <Notice tone="error">
@@ -891,17 +891,8 @@ function QuoteBox(props: { q: QuoteState | null; pair: SwapPair; amount: bigint 
         </p>
       </Notice>
     );
-  if (!q.result.ok && q.result.code === SODAX_UNAVAILABLE_CODE)
-    return (
-      <Notice tone="warn">
-        <p>
-          {q.result.message}{' '}
-          <button type="button" className="linkish" onClick={props.onRefresh}>
-            Try again
-          </button>
-        </p>
-      </Notice>
-    );
+  // The page's own pause after Sodax failed (src/sodax/cooldown.ts), or Sodax saying it is limited.
+  if (!q.result.ok && isBusy(q.result)) return <SodaxBusy detail={q.result.message} code={q.result.code} onRetry={props.onRefresh} />;
   if (!q.result.ok) {
     const tooLow = q.result.code === SODAX_TOO_LOW_CODE;
     return (
@@ -946,7 +937,8 @@ function BridgeBox(props: { pair: SwapPair; amount: bigint | null; delivered: bi
     </button>
   );
   const available = limit ? limitInToken(limit, pair.from.decimals) : null;
-  const failure = read?.status === 'error' ? 'Couldn’t read Sodax’s bridge limit.' : read?.status === 'done' && !read.result.ok ? read.result.message : null;
+  const refused = read?.status === 'done' && !read.result.ok ? read.result : null;
+  const failure = read?.status === 'error' ? 'Couldn’t read Sodax’s bridge limit.' : refused ? (isBusy(refused) ? `${BUSY_MESSAGE} (${refused.message}, code ${refused.code})` : refused.message) : null;
   return (
     <div className="quote-box" aria-live="polite">
       {props.amount !== null && props.delivered !== null ? (
@@ -1003,7 +995,35 @@ function TxLink({ chain, hash, label }: { chain: DemoChain | 'sonic'; hash: stri
   );
 }
 
+/** Sodax limited or unreachable: the shared "busy" line, Sodax's own words and code in small print, a manual retry. */
+function SodaxBusy({ detail, code, onRetry }: { detail: string; code?: string; onRetry?(): void }) {
+  return (
+    <BusyNotice
+      detail={
+        <>
+          {detail}
+          {code ? (
+            <>
+              {' '}
+              (code <code>{code}</code>)
+            </>
+          ) : null}
+        </>
+      }
+    >
+      {onRetry ? (
+        <div className="actions">
+          <button type="button" className="linkish" onClick={onRetry}>
+            Try again
+          </button>
+        </div>
+      ) : null}
+    </BusyNotice>
+  );
+}
+
 function SodaxProblem({ what, r }: { what: string; r: { ok: false; code: string; message: string } }) {
+  if (isBusy(r)) return <SodaxBusy detail={`Sodax couldn’t ${what}: ${r.message}`} code={r.code} />;
   return (
     <Notice tone="error">
       <p>

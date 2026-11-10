@@ -13,6 +13,8 @@ interface ImportMetaEnv {
   readonly VITE_STELLAR_HORIZON?: string;
   /** Optional: your own Stellar mainnet Soroban RPC. Defaults to https://rpc.ankr.com/stellar_soroban (Sodax's default). */
   readonly VITE_STELLAR_SOROBAN_RPC?: string;
+  /** Whether the sample backend answers at /api (`true` or `false`). Defaults to on in dev, off in a production build. */
+  readonly VITE_HAS_BACKEND?: string;
 }
 
 interface ImportMeta {

@@ -1,7 +1,7 @@
 import { CheckCircle, Info, Warning, WarningCircle, WarningOctagon } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 import { useHana } from '@hana-id/react';
-import { describeError, supportLine, type ErrorInfo } from '../hana/errors';
+import { BUSY_ADVICE, BUSY_TITLE, describeError, supportLine, type ErrorInfo } from '../hana/errors';
 import { CopyButton } from './CopyButton';
 
 const ICONS = { info: Info, warn: Warning, error: WarningCircle, good: CheckCircle, danger: WarningOctagon } as const;
@@ -17,11 +17,38 @@ export function Notice({ tone, children }: { tone: keyof typeof ICONS; children:
 }
 
 /**
+ * A limit, a quota or an outage (`isBusy` in src/hana/errors.ts): the same friendly line everywhere. `detail` is the
+ * technical side in small print (a code, the service's own message); `children` go between the two (a "Try again").
+ * The page never retries by itself: trying again is the user's click.
+ */
+export function BusyNotice({ detail, children }: { detail?: ReactNode; children?: ReactNode }) {
+  return (
+    <Notice tone="warn">
+      <p>
+        <strong>{BUSY_TITLE}</strong> {BUSY_ADVICE}
+      </p>
+      {children}
+      {detail ? (
+        <div className="details">
+          <span>{detail}</span>
+        </div>
+      ) : null}
+    </Notice>
+  );
+}
+
+/**
  * Any Hana (or Hana-adapter) failure, in plain words, with the details Hana's support asks for: the error code, its
- * reason, the API request ID when there is one and the user's Support ID.
+ * reason, the API request ID when there is one and the user's Support ID. A limit or an outage reads as "busy".
  */
 export function ErrorNotice({ error, title }: { error: unknown; title?: string }) {
   const info = describeError(error);
+  if (info.demoBusy)
+    return (
+      <BusyNotice>
+        <ErrorDetails info={info} />
+      </BusyNotice>
+    );
   return (
     <Notice tone="error">
       <p>

@@ -6,6 +6,10 @@
 // - Either way `data.reason` refines the code, and an error that came from Hana's API carries `data.requestId`.
 // - A mainnet demo refusal over the cap carries Hana's value of the request and the cap (`data.usd`, `data.capUsd`).
 // Codes and advice follow docs/integration.md section 13 ("Errors") and section 12 ("Test and live keys").
+//
+// The demo runs on free tiers, so a limit or an outage (Hana's API, Sodax, a public RPC) is expected now and then. Those
+// all get one message (BUSY_MESSAGE, `isBusy`), with the code kept in the small print.
+import { SODAX_UNAVAILABLE_CODE } from '../sodax/cooldown';
 
 export interface ErrorInfo {
   /** The Hana code: the string code when there is one ('mainnet_not_allowed' style reasons are in `reason`). */
@@ -21,6 +25,58 @@ export interface ErrorInfo {
   message: string;
   /** What the user (or you) can do about it, in plain words. */
   hint: string;
+  /** A limit or an outage (`isBusy`): the notices show BUSY_MESSAGE instead of `hint`, and keep the details. */
+  demoBusy: boolean;
+}
+
+/** The one message for every limit, quota or outage. The title is bold in the notice. */
+export const BUSY_TITLE = 'The demo is busy right now.';
+export const BUSY_ADVICE = 'Please try again in a few minutes.';
+export const BUSY_MESSAGE = `${BUSY_TITLE} ${BUSY_ADVICE}`;
+
+/** HTTP answers that mean "limited" or "not available": Too Many Requests and Service Unavailable. */
+const BUSY_STATUSES: ReadonlySet<number> = new Set([429, 503]);
+
+/**
+ * Hana codes for a limit or an outage of Hana's API, each with the `data.reason`s that still mean that (`null`: no
+ * reason). Any other reason has a cause of its own and keeps its own message: `mainnet_demo_unconfirmed` ("a few
+ * seconds"), `path_disputed` (report it), `consent_not_recorded`, `no_share` (this browser's storage).
+ */
+const BUSY_HANA: Record<string, ReadonlySet<string | null> | 'any'> = {
+  rate_limited: 'any',
+  api_unavailable: new Set([null, 'email_match_unavailable', 'path_unconfirmed']),
+  identity_unavailable: new Set([null]),
+};
+
+/** How limits read in the messages of the chain readers (viem's "Status: 429", "Horizon answered 503") and of Sodax. */
+const BUSY_TEXT =
+  /too many requests|rate.?limit|quota|service unavailable|temporarily[ _](?:blocked|unavailable)|(?:status|answered|http|code)[^0-9a-z]{0,3}(?:429|503)\b/i;
+
+function busyStatus(v: unknown): boolean {
+  return (typeof v === 'number' && BUSY_STATUSES.has(v)) || (typeof v === 'string' && /^\d+$/.test(v) && BUSY_STATUSES.has(Number(v)));
+}
+
+/**
+ * True when a failure is a limit, a quota or an outage rather than something about the request: HTTP 429 or 503 (on
+ * the error, its `data`, its `response` or a `cause`), Hana's `rate_limited`, `api_unavailable` and
+ * `identity_unavailable` (BUSY_HANA), the page's own Sodax pause, or a message that says so. Takes anything thrown, a
+ * Sodax failure (`{ code, message }`) or a plain message.
+ */
+export function isBusy(e: unknown, depth = 0): boolean {
+  if (typeof e === 'string') return BUSY_TEXT.test(e);
+  if (!e || typeof e !== 'object' || depth > 4) return false;
+  const err = e as { code?: unknown; status?: unknown; message?: unknown; data?: unknown; response?: unknown; cause?: unknown };
+  const data = (err.data && typeof err.data === 'object' ? err.data : {}) as Record<string, unknown>;
+  const hanaCode = str(data.code) ?? (typeof err.code === 'string' ? err.code : null);
+  if (hanaCode !== null && hanaCode in BUSY_HANA) {
+    const reasons = BUSY_HANA[hanaCode];
+    return reasons === 'any' || !!reasons?.has(str(data.reason));
+  }
+  if (hanaCode === SODAX_UNAVAILABLE_CODE) return true;
+  const response = (err.response && typeof err.response === 'object' ? err.response : {}) as { status?: unknown };
+  if (busyStatus(err.status) || busyStatus(data.status) || busyStatus(response.status) || busyStatus(err.code)) return true;
+  if (typeof err.message === 'string' && BUSY_TEXT.test(err.message)) return true;
+  return isBusy(err.cause, depth + 1);
 }
 
 const HINTS: Record<string, string> = {
@@ -125,7 +181,7 @@ export function describeError(e: unknown): ErrorInfo {
     HINTS[code] ??
     (rpcCode !== null ? HINTS[String(rpcCode)] : undefined) ??
     'Something went wrong. If it keeps happening, send Hana the details below.';
-  return { code, rpcCode: rpcCode !== null && String(rpcCode) !== code ? rpcCode : null, reason, requestId, usd, capUsd, message, hint };
+  return { code, rpcCode: rpcCode !== null && String(rpcCode) !== code ? rpcCode : null, reason, requestId, usd, capUsd, message, hint, demoBusy: isBusy(e) };
 }
 
 /** True for any of Hana's mainnet refusals of a test app (MAINNET_REFUSAL_REASONS). */

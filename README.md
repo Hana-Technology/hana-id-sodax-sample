@@ -12,7 +12,7 @@ the tarballs Hana hands over, and only what Hana's partner documentation describ
 | 1 | Connect | `HanaProvider`, sign in with Google or email, sign-in progress and cancel, session restore on reload, log out |
 | 2 | Wallet | The user's EVM and Stellar addresses, testnet balances, the same wallets' mainnet balances, the Support ID |
 | 3 | Sign | `personal_sign`, a Base Sepolia transaction (`eth_signTransaction`, optional broadcast), a Stellar message, each through Hana's approval window |
-| 4 | Identity token | `useIdentityToken()`, its claims (decoded for display), "Share my email" (`useEmailSharing()`, the `email` claim), and a backend (`server/`) that verifies it |
+| 4 | Identity token | `useIdentityToken()`, its claims (decoded for display), "Share my email" (`useEmailSharing()`, the `email` claim), and a backend (`server/`) that verifies it (a build with no backend shows a note instead) |
 | 5 | Balances | ETH, USDC, EURC on Base and XLM, USDC, EURC on Stellar (mainnet), USD values, Stellar trustlines and "Add USDC trustline" |
 | 6 | Sodax swap | Base → Stellar or Stellar → Base: live quote, "Max" from Hana's own prices, ERC-20 approval, the built intent, Hana's signature, Sodax's status, and the balances updating when the output lands. For USDC ⇄ USDC, a Bridge/Swap switch (Bridge by default): "you receive exactly X (1:1)" and Sodax's available limit |
 
@@ -71,7 +71,8 @@ Other commands:
 
 ```sh
 npm run typecheck               # page, server and tests
-npm test                        # unit tests (no network): config, errors, Support ID, token decoding, the backend,
+npm test                        # unit tests (no network): config, errors, which failures read as "busy", Support ID,
+                                # token decoding, the backend, the page with and without a backend (VITE_HAS_BACKEND),
                                 # amount formatting, the cap, "Max" (Hana's prices) and over-cap helpers, the token list,
                                 # Horizon parsing,
                                 # the check that a built swap or bridge belongs to the signed-in wallets, the mainnet
@@ -91,6 +92,7 @@ npm run build                   # production build into dist/
 | `VITE_BASE_RPC` | page | Optional: your own Base mainnet RPC (default `https://mainnet.base.org`) |
 | `VITE_STELLAR_HORIZON` | page | Optional: your own Stellar mainnet Horizon (default `https://horizon.stellar.org`) |
 | `VITE_STELLAR_SOROBAN_RPC` | page | Optional: your own Stellar mainnet Soroban RPC (default `https://rpc.ankr.com/stellar_soroban`, the one Sodax's config uses) |
+| `VITE_HAS_BACKEND` | page | Optional: `true` or `false`, whether the backend (`npm run server`) answers at `/api`. Default: on under `npm run dev`, off in a production build (below) |
 | `HANA_APP_ID` | server | Your `app_…` id. It is the token's `aud`, not the publishable key |
 | `HANA_IDENTITY_ISSUER` | server | `https://hana-id-api-sandbox-dev.tingtc.workers.dev/v1/identity` on sandbox-dev |
 | `HANA_IDENTITY_PINS` | server | Optional, comma-separated key thumbprints |
@@ -98,6 +100,38 @@ npm run build                   # production build into dist/
 The public mainnet endpoints are rate-limited and fine for a demo. For anything busier, use your own RPC provider: the
 same three variables. The balances, Sodax's transaction building (`new Sodax({ chains: … })`) and Hana's Sodax
 providers all read the same nodes.
+
+### A build with no backend
+
+`npm run build` makes static files, and a static host has nothing behind `/api`. So in a production build the Identity
+token page (step 4) replaces "Send to backend" with a note: "This hosted demo has no backend, so there is nothing here
+to send the token to. The README shows how to verify it on a server…". Getting and decoding the token, email sharing
+and the server code beside the step stay. To verify a token on a server, run the sample locally (`npm run dev` and
+`npm run server`), or lift `server/verify.ts` into your own backend (`docs/integration.md` section 15).
+
+`VITE_HAS_BACKEND` overrides the default either way (`src/identity/backend.ts` `hasBackend`): build with
+`VITE_HAS_BACKEND=true` if your host does route `/api` to the backend (or to try the build with `npm run preview`, which
+uses the dev proxy), and set `VITE_HAS_BACKEND=false` to see the hosted page under `npm run dev`. It is read at build
+time: restart or rebuild after changing it.
+
+### When a service is busy
+
+The demo runs on free tiers and public endpoints, so now and then Hana's API, Sodax or a public RPC limits it. Every
+such failure shows the same notice, "**The demo is busy right now.** Please try again in a few minutes.", with the
+code, reason and request ID (or the service's own message) in small print under it, and "Copy details for support"
+for Hana's errors. The page never retries by itself: trying again is the user's click. What counts
+(`src/hana/errors.ts` `isBusy`, shown by `BusyNotice` in `src/ui/Notice.tsx`):
+
+| Source | Counts as busy |
+|---|---|
+| Hana | `rate_limited`; `api_unavailable` with no `data.reason`, or `email_match_unavailable` / `path_unconfirmed`; `identity_unavailable` with no reason |
+| Any HTTP answer | 429 and 503: a `status` on the error, its `data`, its `response` or a `cause`, or in the message ("Horizon answered 429", viem's "Status: 503") |
+| Sodax | The page's own pause after Sodax failed (`SODAX_UNAVAILABLE`, `src/sodax/cooldown.ts`), a failure with code `429` or `503`, "too many requests" |
+| Any message | "rate limit", "quota", "service unavailable", "temporarily blocked" |
+
+Everything else keeps its own message: `api_unavailable` with `mainnet_demo_unconfirmed` ("try again in a few
+seconds"), `path_disputed` or `consent_not_recorded`, `identity_unavailable` with `no_share`, Hana's own `busy` (a
+sign-in or key export is in progress), the mainnet refusals, and Sodax's solver refusals.
 
 ## The Hana SDK in `vendor/`
 

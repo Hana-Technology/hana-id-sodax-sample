@@ -2,12 +2,13 @@ import { useHana } from '@hana-id/react';
 import type { StellarRawTransaction } from '@sodax/sdk';
 import { ArrowClockwise, ArrowSquareOut, CheckCircle, LinkSimple } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { BUSY_MESSAGE, isBusy } from '../hana/errors';
 import { stellarMainnetProvider } from '../sodax/providers';
 import { CHAIN_NAMES, tokensOn, type DemoChain, type DemoToken } from '../tokens';
 import { WALLET_WARN_USD } from '../swap/limits';
 import { CopyButton } from '../ui/CopyButton';
 import { SigningError } from '../ui/MainnetNotices';
-import { Notice } from '../ui/Notice';
+import { BusyNotice, Notice } from '../ui/Notice';
 import { useAction } from '../ui/useAction';
 import type { AddressMode } from './addresses';
 import { formatAmount, formatUsd, shortAccount, shortHex, toNumber } from './format';
@@ -105,7 +106,9 @@ function ChainCard({ chain, address, balances: b, mode, watching }: { chain: Dem
         </div>
       </header>
 
-      {load.status === 'error' ? (
+      {load.status === 'error' && isBusy(load.message) ? (
+        <BusyNotice detail={`Couldn’t read ${CHAIN_NAMES[chain]} balances${known ? ' (showing the last ones)' : ''}: ${load.message}`} />
+      ) : load.status === 'error' ? (
         <Notice tone="error">
           <p>
             Couldn’t read {CHAIN_NAMES[chain]} balances{known ? ' (showing the last ones)' : ''}: {load.message}
@@ -268,7 +271,7 @@ function TrustlineAction({ token, stellar, address, mode, onChanged }: { token: 
           {send.running ? 'Waiting for Hana' : tx ? `Add ${token.symbol} trustline` : 'Preparing…'}
         </button>
       ) : null}
-      {buildError ? <span className="muted small">Couldn’t prepare it: {buildError}</span> : null}
+      {buildError ? <span className="muted small">{isBusy(buildError) ? `${BUSY_MESSAGE} (${buildError})` : `Couldn’t prepare it: ${buildError}`}</span> : null}
       {sent ? (
         <a href={txUrl('stellar', sent.hash)} target="_blank" rel="noreferrer" className="small mono">
           {sent.ok ? 'Added' : 'Failed'} {shortHex(sent.hash, 6)} <ArrowSquareOut size={12} aria-hidden />
