@@ -11,6 +11,7 @@
 // all get one message (BUSY_MESSAGE, `isBusy`), with the code kept in the small print. A few limits last much longer
 // than "a few minutes" (a key export's, 3 an hour; identity tokens, also counted per hour): those get their own message
 // (`limitText`), with the wait when the error says how long.
+import type { HanaDisconnect } from '@hana-id/web';
 import { SODAX_UNAVAILABLE_CODE } from '../sodax/cooldown';
 
 export interface ErrorInfo {
@@ -91,7 +92,7 @@ export function isBusy(e: unknown, depth = 0): boolean {
 
 /**
  * How long until a limit lifts, when the error says so: `retryAfterMs`, `retryAfterS` or `retryAfter` (seconds), or
- * `retryAtMs` (a time), on the error or its `data`. Hana's SDK 0.3.0 sends none of them with `rate_limited` (the vault
+ * `retryAtMs` (a time), on the error or its `data`. Hana's SDK 0.3.1 sends none of them with `rate_limited` (the vault
  * keeps the API's Retry-After to itself), so this is null today and the messages say what the limit is instead.
  */
 export function retryAfterMs(e: unknown, now = Date.now()): number | null {
@@ -151,6 +152,22 @@ export function limitText(e: unknown, action?: LimitedAction, now = Date.now()):
   }`;
 }
 
+/**
+ * Hana signed this device out of the app (section 3, "disconnect"; section 4, "Signed out from Hana"): the user did it
+ * from Hana's own page, another tab of this app signed in again, or the user signed out other devices from another
+ * one. The vault is fine, so this asks for a new sign-in, not a reload. Both a request refused for it (4900 with
+ * `data.reason: 'signed_out'`) and the `disconnect` event (`reason: 'signed_out'`, SDK 0.3.1) read this way.
+ */
+export const SIGNED_OUT_HINT = 'You were signed out on this device (from Hana Home, another tab or another device). Sign in again.';
+
+/**
+ * What to tell the user about a `disconnect` event, or null when Hana didn't say why (a plain 4900: the page shows
+ * its signed-out state and, if the vault itself is gone, the status says so).
+ */
+export function disconnectHint(event: HanaDisconnect): string | null {
+  return event.reason === 'signed_out' ? SIGNED_OUT_HINT : null;
+}
+
 const HINTS: Record<string, string> = {
   '4001': 'The request was declined or the Hana window was closed. Try again when you are ready.',
   '4100': 'Hana did not allow this request. Check that you are signed in and on a test network.',
@@ -194,6 +211,7 @@ export const MAINNET_REFUSAL_REASONS: ReadonlySet<string> = new Set([
 ]);
 
 const REASON_HINTS: Record<string, string> = {
+  '4900:signed_out': SIGNED_OUT_HINT,
   mainnet_not_allowed:
     'This is a test app (pk_test_ key): Hana signs for test networks only (and, under Hana’s mainnet demo, Base and Stellar) and refused before signing.',
   mainnet_demo_over_cap: 'Over Hana’s mainnet demo limit per transaction (fee included). Nothing was signed: try a smaller amount.',

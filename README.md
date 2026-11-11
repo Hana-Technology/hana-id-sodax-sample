@@ -117,7 +117,7 @@ npm test                        # unit tests (no network): config, errors, which
                                 # the check that a built swap or bridge belongs to the signed-in wallets, the mainnet
                                 # demo state and the plain-language mainnet refusals, the bridge (pairs, default and
                                 # switch, limits and decimals, submit and status with a mocked Sodax), the tracker's
-                                # stages and its "Hand it to Sodax" lines
+                                # stages and its "Hand it to Sodax" lines, the signed-out notice
 npm run build                   # production build into dist/
 ```
 
@@ -126,7 +126,7 @@ npm run build                   # production build into dist/
 | Variable | Used by | What |
 |---|---|---|
 | `VITE_HANA_PUBLISHABLE_KEY` | page | Your `pk_test_…` key |
-| `VITE_HANA_ENVIRONMENT` | page | `sandbox-dev` (NEAR testnet), the environment this sample uses (`HANA_ENVIRONMENTS` lists what SDK 0.3.0 ships) |
+| `VITE_HANA_ENVIRONMENT` | page | `sandbox-dev` (NEAR testnet), the environment this sample uses (`HANA_ENVIRONMENTS` lists what SDK 0.3.1 ships) |
 | `VITE_BASE_SEPOLIA_RPC` | page | Optional: your own Base Sepolia RPC (default `https://sepolia.base.org`) |
 | `VITE_BASE_RPC` | page | Optional: your own Base mainnet RPC (default `https://mainnet.base.org`) |
 | `VITE_STELLAR_HORIZON` | page | Optional: your own Stellar mainnet Horizon (default `https://horizon.stellar.org`) |
@@ -181,30 +181,44 @@ sign-in or key export is in progress), the mainnet refusals, and Sodax's solver 
 | The identity token (Identity token) | a few a minute per session and user, and the app's quota per minute and per hour (section 15) | "Identity tokens are limited each minute for every session, and each hour for the whole app. Please try again in a minute. If this keeps showing, the hourly limit is used up: it can take up to an hour." |
 
 If the error carries a retry time (`retryAfterMs`, `retryAfterS` or `retryAtMs` in `data`), the message says "Please
-try again in about N minutes" instead. SDK 0.3.0's `rate_limited` carries none. A key export's limit is normally
+try again in about N minutes" instead. SDK 0.3.1's `rate_limited` carries none. A key export's limit is normally
 shown in Hana's export window, not returned to the page (`exportKey()` has already resolved by then), so the Wallet
 page also states it up front.
+
+### Signed out by Hana
+
+A user can sign this device out of the app from Hana's own page (Hana Home), from another device ("log out other
+devices"), or by signing in to the app again in another tab. An open tab then ends its session within about a minute,
+and Hana tells the page why: the `disconnect` event has `reason: 'signed_out'` (SDK 0.3.1), and a request refused for
+it rejects with 4900 and `data.reason: 'signed_out'` (the guide's sections 3 and 4). The vault is fine, so the sample
+asks for a new sign-in, not a reload: "**Signed out.** You were signed out on this device (from Hana Home, another tab
+or another device). Sign in again." with a link to Connect, on every page, until the user signs in again
+(`src/ui/SignedOutNotice.tsx`, listening with `useHanaEvent('disconnect', …)`). A refused request's error box says the
+same (`src/hana/errors.ts`, `4900:signed_out`). A `disconnect` without a reason shows no notice, and a plain 4900 keeps
+"The connection to Hana was lost. Reload the page and sign in again."
 
 ## The Hana SDK in `vendor/`
 
 The `@hana-id/*` packages aren't on a registry yet, so Hana sends tarballs of one release and you commit them:
 
 ```
-vendor/hana-id-core-0.3.0.tgz     always (the others depend on it)
-vendor/hana-id-web-0.3.0.tgz      createHana, the EIP-1193 provider, the Stellar signer
-vendor/hana-id-react-0.3.0.tgz    HanaProvider, useHana, useWallet, useIdentityToken, useEmailSharing, useMainnetDemo
-vendor/hana-id-sodax-0.3.0.tgz    the Sodax wallet providers
+vendor/hana-id-core-0.3.1.tgz     always (the others depend on it)
+vendor/hana-id-web-0.3.1.tgz      createHana, the EIP-1193 provider, the Stellar signer
+vendor/hana-id-react-0.3.1.tgz    HanaProvider, useHana, useWallet, useIdentityToken, useEmailSharing, useMainnetDemo
+vendor/hana-id-sodax-0.3.1.tgz    the Sodax wallet providers
 vendor/SHA256SUMS                 check with: (cd vendor && shasum -a 256 -c SHA256SUMS)
 ```
 
 Check them against Hana's checksums before you commit them (the guide's section 2: `shasum -a 256 *.tgz`).
-`package.json` depends on them by path (`"@hana-id/web": "file:vendor/hana-id-web-0.3.0.tgz"`), so every install gets
-the same bytes, and plain `npm install` installs all four (the guide's `npm install ./hana-id-core-0.3.0.tgz …` lines
+`package.json` depends on them by path (`"@hana-id/web": "file:vendor/hana-id-web-0.3.1.tgz"`), so every install gets
+the same bytes, and plain `npm install` installs all four (the guide's `npm install ./hana-id-core-0.3.1.tgz …` lines
 are how you add them to your own app). Install all four together: `@hana-id/web` and `@hana-id/sodax` depend on
 `@hana-id/core`, and npm would otherwise look for it on the registry. `@hana-id/sodax` also needs the `@sodax/types`
 your `@sodax/sdk` pins (2.2.0 here).
 
-These are SDK **0.3.0**, packed from Hana's `develop` branch @ `85a42d3` (2026-11-09). It adds email sharing
+These are SDK **0.3.1**, packed from Hana's `release/sdk-0.3.1` branch @ `aa64dacc` (2026-11-11). Over 0.3.0
+it adds `disconnect`'s `reason: 'signed_out'` (Hana signed this device out: the sample's "Signed out" notice, below)
+and `launcher`'s `clickable`; nothing in an app written for 0.3.0 has to change. 0.3.0 added email sharing
 (`useEmailSharing()`, `hana.requestEmailSharing()`), Hana's live mainnet demo prices (`hana.mainnetDemo.prices`) and
 `useMainnetDemo()`. After replacing the tarballs, run `npm install` and restart `npm run dev` with `--force` (or delete
 `node_modules/.vite`): Vite's pre-bundled copy of the old SDK otherwise keeps being served.

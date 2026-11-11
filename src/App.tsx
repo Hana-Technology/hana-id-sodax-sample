@@ -10,6 +10,7 @@ import { useProgress } from './progress';
 import { href, STEPS, useRoute, type StepId } from './route';
 import { CopyButton } from './ui/CopyButton';
 import { PageBoundary } from './ui/PageBoundary';
+import { SignedOutNotice } from './ui/SignedOutNotice';
 import { ThemeToggle } from './ui/ThemeToggle';
 
 // The Sodax SDK is large (it covers every Sodax chain), so the pages that use it load on first visit, not with the app.
@@ -112,6 +113,7 @@ export function App() {
           </div>
         </nav>
         <main id="main">
+          <SignedOutNotice />
           <Suspense
             fallback={
               <div aria-label="Loading">

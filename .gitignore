@@ -4,5 +4,6 @@ dist/
 # Local configuration: your publishable key, app id and pins live here (see .env.example)
 .env
 .env.local
+.env.local*
 .env.*.local
 .DS_Store
