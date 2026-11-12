@@ -4,6 +4,7 @@ import { Check } from '@phosphor-icons/react';
 import { lazy, Suspense, type ComponentType } from 'react';
 import { ConnectPage } from './pages/ConnectPage';
 import { IdentityPage } from './pages/IdentityPage';
+import { NearPage } from './pages/NearPage';
 import { SignPage } from './pages/SignPage';
 import { WalletPage } from './pages/WalletPage';
 import { useProgress } from './progress';
@@ -22,6 +23,7 @@ const PAGES: Record<StepId, ComponentType> = {
   wallet: WalletPage,
   sign: SignPage,
   identity: IdentityPage,
+  near: NearPage,
   balances: BalancesPage,
   sodax: SodaxPage,
 };

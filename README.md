@@ -2,7 +2,9 @@
 
 A small web app that shows, step by step, how a partner adds **Hana ID** (embedded wallets from a Google or email
 sign-in) to their own app and uses those wallets with the **Sodax SDK**: a cross-chain swap between Base and Stellar,
-either way, from one of the user's Hana wallets to the other, and, for USDC, Sodax's 1:1 stablecoin bridge.
+either way, from one of the user's Hana wallets to the other, and, for USDC, Sodax's 1:1 stablecoin bridge. Since SDK
+0.4.0 it also shows the user's **NEAR** account on testnet: a guestbook write that needs no NEAR (Hana's relayer pays
+the fee) and a NEP-413 signature.
 
 It is written the way a partner would write it: Vite, React 18 and TypeScript, plain npm, the Hana SDK installed from
 the tarballs Hana hands over, and only what Hana's partner documentation describes.
@@ -13,15 +15,16 @@ the tarballs Hana hands over, and only what Hana's partner documentation describ
 | 2 | Wallet | The user's EVM and Stellar addresses, testnet balances, the same wallets' mainnet balances, the Support ID |
 | 3 | Sign | `personal_sign`, a Base Sepolia transaction (`eth_signTransaction`, optional broadcast), a Stellar message, each through Hana's approval window |
 | 4 | Identity token | `useIdentityToken()`, its claims (decoded for display), "Share my email" (`useEmailSharing()`, the `email` claim), and a backend (`server/`) that verifies it (a build with no backend shows a note instead) |
-| 5 | Balances | ETH, USDC, EURC on Base and XLM, USDC, EURC on Stellar (mainnet), USD values, Stellar trustlines and "Add USDC trustline" |
-| 6 | Sodax swap | Base → Stellar or Stellar → Base: live quote, "Max" from Hana's own prices, ERC-20 approval, the built intent, Hana's signature, Sodax's status, and the balances updating when the output lands. For USDC ⇄ USDC, a Bridge/Swap switch (Bridge by default): "you receive exactly X (1:1)" and Sodax's available limit |
+| 5 | NEAR | The user's NEAR testnet account (`hana.near`, SDK 0.4.0); "Write with no NEAR" to a guestbook (`hana.near.activate`, a NEP-366 delegate action, `signDelegateAction`, `relay`) and its latest messages; a NEP-413 message (`signMessage`), checked locally. Testnet only ([below](#near-step-5)) |
+| 6 | Balances | ETH, USDC, EURC on Base and XLM, USDC, EURC on Stellar (mainnet), USD values, Stellar trustlines and "Add USDC trustline" |
+| 7 | Sodax swap | Base → Stellar or Stellar → Base: live quote, "Max" from Hana's own prices, ERC-20 approval, the built intent, Hana's signature, Sodax's status, and the balances updating when the output lands. For USDC ⇄ USDC, a Bridge/Swap switch (Bridge by default): "you receive exactly X (1:1)" and Sodax's available limit |
 
 Every action sits next to the code that runs it, and the SDK calls live in small modules you can lift into your own
-app: `src/hana/` (Hana), `src/identity/` and `server/` (identity token), `src/sodax/` (Sodax), `src/balances/`
-(balances and prices).
+app: `src/hana/` (Hana, NEAR in `src/hana/near.ts`), `src/identity/` and `server/` (identity token), `src/sodax/`
+(Sodax), `src/balances/` (balances and prices).
 
 > **Test networks, plus one capped mainnet demo.** Hana's test keys (`pk_test_…`) come from the NEAR testnet MPC and
-> are disposable until Hana's address freeze. Sodax has no testnet, so steps 5 and 6 use **Base and Stellar mainnet**
+> are disposable until Hana's address freeze. Sodax has no testnet, so steps 6 and 7 use **Base and Stellar mainnet**
 > under Hana's sandbox "mainnet demo" exception (below, on for this sample's app): real funds on test custody.
 > Keep less than $10 in the wallet.
 
@@ -117,7 +120,10 @@ npm test                        # unit tests (no network): config, errors, which
                                 # the check that a built swap or bridge belongs to the signed-in wallets, the mainnet
                                 # demo state and the plain-language mainnet refusals, the bridge (pairs, default and
                                 # switch, limits and decimals, submit and status with a mocked Sodax), the tracker's
-                                # stages and its "Hand it to Sodax" lines, the signed-out notice
+                                # stages and its "Hand it to Sodax" lines, the signed-out notice, and NEAR: its
+                                # config, the guestbook text rule, untrusted messages (made safe, rendered as text),
+                                # key and guestbook reads against a fake RPC, the delegate action's bytes and nonce,
+                                # activation, the near_account_unrecorded retry, NEP-413 checking, the relayer's errors
 npm run build                   # production build into dist/
 ```
 
@@ -126,11 +132,13 @@ npm run build                   # production build into dist/
 | Variable | Used by | What |
 |---|---|---|
 | `VITE_HANA_PUBLISHABLE_KEY` | page | Your `pk_test_…` key |
-| `VITE_HANA_ENVIRONMENT` | page | `sandbox-dev` (NEAR testnet), the environment this sample uses (`HANA_ENVIRONMENTS` lists what SDK 0.3.1 ships) |
+| `VITE_HANA_ENVIRONMENT` | page | `sandbox-dev` (NEAR testnet), the environment this sample uses (`HANA_ENVIRONMENTS` lists what SDK 0.4.0 ships) |
 | `VITE_BASE_SEPOLIA_RPC` | page | Optional: your own Base Sepolia RPC (default `https://sepolia.base.org`) |
 | `VITE_BASE_RPC` | page | Optional: your own Base mainnet RPC (default `https://mainnet.base.org`) |
 | `VITE_STELLAR_HORIZON` | page | Optional: your own Stellar mainnet Horizon (default `https://horizon.stellar.org`) |
 | `VITE_STELLAR_SOROBAN_RPC` | page | Optional: your own Stellar mainnet Soroban RPC (default `https://rpc.ankr.com/stellar_soroban`, the one Sodax's config uses) |
+| `VITE_NEAR_RPC` | page | Optional: your own NEAR testnet RPC (default `https://test.rpc.fastnear.com`; `https://rpc.testnet.near.org` stays as fallback). The NEAR step reads the user's key and the guestbook there |
+| `VITE_NEAR_GUESTBOOK` | page | Optional: the guestbook the NEAR step writes to (default `hana-id-guestbook-dev1.testnet`, Hana's on sandbox-dev). Must be a `.testnet` account, else the step writes nothing; Hana's relayer pays only for the contracts Hana allows |
 | `VITE_HAS_BACKEND` | page | Optional: `true` or `false`, whether the backend (`npm run server`) answers at `/api`. Default: on under `npm run dev`, off in a production build (below) |
 | `HANA_APP_ID` | server | Your `app_…` id. It is the token's `aud`, not the publishable key |
 | `HANA_IDENTITY_ISSUER` | server | `https://hana-id-api-sandbox-dev.tingtc.workers.dev/v1/identity` on sandbox-dev |
@@ -163,7 +171,7 @@ for Hana's errors. The page never retries by itself: trying again is the user's 
 
 | Source | Counts as busy |
 |---|---|
-| Hana | `rate_limited` (apart from the longer limits below); `api_unavailable` with no `data.reason`, or `email_match_unavailable` / `path_unconfirmed`; `identity_unavailable` with no reason |
+| Hana | `rate_limited` (apart from the longer limits below); `api_unavailable` with no `data.reason`, or `email_match_unavailable` / `path_unconfirmed`, or (NEAR's relayer) `relayer_busy` / `relayer_unavailable` / `near_unavailable` / `near_rpc_unavailable` / `rate_limiter_unavailable` / `directory_unavailable`; `identity_unavailable` with no reason |
 | Any HTTP answer | 429 and 503: a `status` on the error, its `data`, its `response` or a `cause`, or in the message ("Horizon answered 429", viem's "Status: 503") |
 | Sodax | The page's own pause after Sodax failed (`SODAX_UNAVAILABLE`, `src/sodax/cooldown.ts`), a failure with code `429` or `503`, "too many requests" |
 | Any message | "rate limit", "quota", "service unavailable", "temporarily blocked" |
@@ -179,9 +187,11 @@ sign-in or key export is in progress), the mainnet refusals, and Sodax's solver 
 |---|---|---|
 | `exportKey()` (Wallet) | 3 exports an hour for each wallet (section 4) | "Key exports are limited to 3 an hour for each wallet. Please try again later: it can take up to an hour." |
 | The identity token (Identity token) | a few a minute per session and user, and the app's quota per minute and per hour (section 15) | "Identity tokens are limited each minute for every session, and each hour for the whole app. Please try again in a minute. If this keeps showing, the hourly limit is used up: it can take up to an hour." |
+| A gasless NEAR write (NEAR) | Hana's relayer: per minute and per day, per account and per app | "Free NEAR writes are limited each minute and each day, for every account and for the whole app. Please try again in a minute. If this keeps showing, today's limit is used up." |
+| The same, `data.reason: 'app_budget_exhausted'` | the app's daily NEAR budget at the relayer | "This app has used up today's free NEAR writes. Please try again tomorrow (UTC)." |
 
 If the error carries a retry time (`retryAfterMs`, `retryAfterS` or `retryAtMs` in `data`), the message says "Please
-try again in about N minutes" instead. SDK 0.3.1's `rate_limited` carries none. A key export's limit is normally
+try again in about N minutes" instead. SDK 0.4.0's `rate_limited` carries none. A key export's limit is normally
 shown in Hana's export window, not returned to the page (`exportKey()` has already resolved by then), so the Wallet
 page also states it up front.
 
@@ -202,22 +212,27 @@ same (`src/hana/errors.ts`, `4900:signed_out`). A `disconnect` without a reason 
 The `@hana-id/*` packages aren't on a registry yet, so Hana sends tarballs of one release and you commit them:
 
 ```
-vendor/hana-id-core-0.3.1.tgz     always (the others depend on it)
-vendor/hana-id-web-0.3.1.tgz      createHana, the EIP-1193 provider, the Stellar signer
-vendor/hana-id-react-0.3.1.tgz    HanaProvider, useHana, useWallet, useIdentityToken, useEmailSharing, useMainnetDemo
-vendor/hana-id-sodax-0.3.1.tgz    the Sodax wallet providers
+vendor/hana-id-core-0.4.0.tgz     always (the others depend on it); @hana-id/core/near: the NEAR borsh codec, nearDelegateNonce
+vendor/hana-id-web-0.4.0.tgz      createHana, the EIP-1193 provider, the Stellar signer, the NEAR signer (hana.near)
+vendor/hana-id-react-0.4.0.tgz    HanaProvider, useHana, useWallet, useIdentityToken, useEmailSharing, useMainnetDemo
+vendor/hana-id-sodax-0.4.0.tgz    the Sodax wallet providers
 vendor/SHA256SUMS                 check with: (cd vendor && shasum -a 256 -c SHA256SUMS)
 ```
 
 Check them against Hana's checksums before you commit them (the guide's section 2: `shasum -a 256 *.tgz`).
-`package.json` depends on them by path (`"@hana-id/web": "file:vendor/hana-id-web-0.3.1.tgz"`), so every install gets
-the same bytes, and plain `npm install` installs all four (the guide's `npm install ./hana-id-core-0.3.1.tgz …` lines
+`package.json` depends on them by path (`"@hana-id/web": "file:vendor/hana-id-web-0.4.0.tgz"`), so every install gets
+the same bytes, and plain `npm install` installs all four (the guide's `npm install ./hana-id-core-0.4.0.tgz …` lines
 are how you add them to your own app). Install all four together: `@hana-id/web` and `@hana-id/sodax` depend on
 `@hana-id/core`, and npm would otherwise look for it on the registry. `@hana-id/sodax` also needs the `@sodax/types`
 your `@sodax/sdk` pins (2.2.0 here).
 
-These are SDK **0.3.1**, packed from Hana's `release/sdk-0.3.1` branch @ `aa64dacc` (2026-11-11). Over 0.3.0
-it adds `disconnect`'s `reason: 'signed_out'` (Hana signed this device out: the sample's "Signed out" notice, below)
+These are SDK **0.4.0**, packed from Hana's `develop` @ `6ab570b1` (2026-11-12, the NEAR merge, the code sandbox-dev
+runs) with `pnpm run pack:check` passing; 0.4.0 is not yet tagged on Hana's `main`, so a release build may differ in
+bytes (re-check `SHA256SUMS` when Hana sends the tagged tarballs). Over 0.3.1 it adds a **NEAR wallet**: `hana.near`
+(`accountId`, `publicKey`, `signTransaction`, `signDelegateAction`, `signMessage`, `relay`, `activate`),
+`hana.addresses.near` and `hana.exportKey('near')` (the React hook's `exportKey` is typed for Stellar and EVM only; call
+`client.exportKey('near')`). Nothing in an app written for 0.3.x has to change, and `@hana-id/react` has no NEAR hook:
+use `useHana().client.near` and `useHana().addresses.near`, as the NEAR step does. 0.3.1 added `disconnect`'s `reason: 'signed_out'` (Hana signed this device out: the sample's "Signed out" notice, below)
 and `launcher`'s `clickable`; nothing in an app written for 0.3.0 has to change. 0.3.0 added email sharing
 (`useEmailSharing()`, `hana.requestEmailSharing()`), Hana's live mainnet demo prices (`hana.mainnetDemo.prices`) and
 `useMainnetDemo()`. After replacing the tarballs, run `npm install` and restart `npm run dev` with `--force` (or delete
@@ -231,6 +246,7 @@ and `launcher`'s `clickable`; nothing in an app written for 0.3.0 has to change.
 | Wallet | 3 (`hana.addresses`), 4 "Support ID" and `exportKey`, 12 "Test and live keys" |
 | Sign | 8 "Signing" (EVM, Stellar), 5 (popups and clicks) |
 | Identity token | 15 "Identity token (your backend)", "Email sharing" and "Support ID from the `sub`"; `server/verify.ts` is its "Verify it (Node, jose)" code |
+| NEAR | 8 "Signing", "NEAR" (the account, gasless with `relay` and `activate`, NEP-413), 5 (popups and clicks), 12 (a test app signs NEAR testnet only) |
 | Balances | 3 (`hana.addresses`); balances are chain reads, not Hana calls; the trustline is 8 "Signing" (Stellar) through 11 |
 | Sodax swap | 11 "Sodax adapter", 12 (why a test key stops at mainnet) |
 | Every error box | 13 "Errors" and "Getting help": the error code, `data.reason`, the API request ID (`error.requestId`) and the Support ID, with a "Copy details for support" button |
@@ -239,13 +255,72 @@ Three things the guide asks of every page, which this sample follows:
 
 - **Call `login()` and every signing method directly in the click handler**, before any `await`, so the browser lets
   Hana open its window. Anything slow (nonce and fees, a Sodax quote, the allowance check, building the swap, building
-  a trustline) happens before the click.
+  a trustline, NEAR's key nonce and block height, activating a new NEAR account) happens before the click.
 - **Keep Hana's 320×72 px button (bottom right) uncovered**: it appears when a browser blocks the window.
 - **Allow the vault in your CSP** if you set one: `frame-src https://hana-id-vault-sandbox-dev.tingtc.workers.dev`,
-  plus in `connect-src` your RPCs (Base Sepolia, Base, Stellar Horizon and Soroban RPC), `https://api.sodax.com` and
-  Sonic's RPC (Sodax's hub). The dev server sets no CSP.
+  plus in `connect-src` your RPCs (Base Sepolia, Base, Stellar Horizon and Soroban RPC), `https://api.sodax.com`,
+  Sonic's RPC (Sodax's hub), and for NEAR your NEAR testnet RPCs (`https://test.rpc.fastnear.com`,
+  `https://rpc.testnet.near.org`) and Hana's API, `https://hana-id-api-sandbox-dev.tingtc.workers.dev`
+  (`hana.near.relay` and `activate` call it from your page). The dev server and this sample's `public/_headers` set no
+  CSP, so nothing here blocks them.
 
-## The mainnet demo (steps 5 and 6)
+## NEAR (step 5)
+
+Since SDK 0.4.0 each user also has a **NEAR account**: an implicit account (64 hex characters, its Ed25519 key) in your
+app's scope, on **NEAR testnet**. It exists on chain only once something is sent to it. The step lives in
+`src/pages/NearPage.tsx`, its logic (no React) in `src/hana/near.ts`, its config in `src/hana/config.ts`
+(`NEAR_TESTNET`).
+
+- **Your NEAR account**: `addresses.near` (also on the Wallet page), with a NearBlocks testnet link and whether it is on
+  testnet yet (`view_access_key` on the NEAR RPC).
+- **Write with no NEAR**: a message to the guestbook (`hana-id-guestbook-dev1.testnet` on sandbox-dev), which the user
+  pays nothing for:
+  1. *Before the click.* The page reads the user's key (its nonce and the final block height) when the step opens, and
+     again when the user focuses or types in the message box. A brand-new account isn't on testnet, and Hana won't sign
+     a test app's delegate action for it (`near_key_unknown`), so on that first sign of interest the page calls
+     `hana.near.activate()`: Hana's relayer creates the account (a zero-value transfer, no window).
+  2. *In the click.* With a read under a minute old, the click builds the borsh NEP-366 `DelegateAction`
+     (`add_message({ text })`, 10 Tgas, no deposit, `nearDelegateNonce` from `@hana-id/core/near`, expiring 600 blocks
+     after the read) and calls `hana.near.signDelegateAction` before any `await`, so Hana's window opens. Without a
+     fresh read, the click calls `client.prepareApproval()` first (the window opens now), reads and activates, then
+     signs into that window.
+  3. `hana.near.relay({ network: 'testnet', signedDelegateAction })`: Hana's relayer wraps it in its own transaction and
+     pays the gas. The page shows the transaction on NearBlocks and reads the guestbook until the message shows.
+
+  Right after a sign-in, Hana's API answers `activate` and `relay` with **409 `near_account_unrecorded`** for a few
+  seconds (Hana records the user's NEAR account for your app in the background just after login). The page retries
+  for about 20 s with a growing pause (`retryWhileUnrecorded`), and twice on `relayer_busy`; a refused call sent
+  nothing. After a nonce or expiry refusal it reads the key again, so the next click doesn't reuse a stale read.
+  Every other refusal reads in plain words (`src/hana/errors.ts`, the NEAR rows), with the code, reason and request ID
+  under it.
+- **Latest messages**: the guestbook's `get_messages`. Anyone can write anything there, so the list is **untrusted**:
+  `parseMessages` keeps only well-formed entries (a valid account id, bounded text and numbers), `displayText` turns
+  control, bidi and zero-width characters into U+FFFD (an emoji sequence keeps its joiner) and cuts at 200 characters,
+  and React renders the text as text (no HTML, no links).
+- **Sign a message (NEP-413)**: `hana.near.signMessage({ message, recipient: location.host, nonce })` with 32 random
+  bytes. The page checks the signature the way a backend would (`checkNep413`: Ed25519 over sha256 of the NEP-413
+  payload, with the key the implicit account id is, through WebCrypto; a browser without Ed25519 says it can't
+  check). A real backend issues the nonce and accepts it once.
+
+**Testnet only, and gated.** Every NEAR call names `network: 'testnet'`, the guestbook must be a `.testnet` account
+(`nearTestnetConfig`), and the step shows nothing to sign unless the client's key is a test key (`client.testApp`).
+A test app's Hana refuses NEAR mainnet (4100 `mainnet_not_allowed`): Hana's mainnet demo covers Base and Stellar only,
+never NEAR. The Sodax and Balances pages are untouched. There is no separate mainnet build of this sample: the hosted
+demo is the same build with the same test key, so the NEAR step there is on NEAR testnet like everywhere else. Never
+fund a test app's NEAR account on mainnet.
+
+**What your app needs for the relayer** (Hana's API, `POST /v1/near/relay` and `/v1/near/activate`): your publishable
+key and a page origin in force for the app (the same origins the vault needs: if Hana loads on the page, these pass);
+an app that isn't suspended; the user signed in through SDK 0.4.0, so Hana's vault records their NEAR account for your
+app's scope (that is what `near_account_unrecorded` waits for); and, on sandbox-dev, a call Hana's relayer pays for:
+zero-deposit function calls of at most 10 Tgas to the contracts Hana allows (today, the guestbook above;
+`receiver_not_allowed` otherwise). Limits: per account and per app each day, and a small daily NEAR budget per app
+(`app_budget_exhausted`, "try again tomorrow (UTC)").
+
+**Not shown here:** `hana.near.signTransaction` (an ordinary NEAR transaction your own NEAR pays for; the guide's
+section 8 has it with `@near-js/transactions`) and `client.exportKey('near')`.
+
+## The mainnet demo (steps 6 and 7)
 
 Sodax runs on **mainnet only**: its hub is Sonic mainnet and every spoke (Base, Stellar, …) is a mainnet deployment.
 There is no Sodax testnet. A test app's Hana keys, on the other hand, sign for test networks only. To show a real
@@ -305,7 +380,7 @@ the cap check by Sodax's oracle, and after a refusal the amount scaled by Hana's
 ### Demo script
 
 1. Sign in on Connect (step 1), with a Google account Hana has added as a test user (or by email, if it is on for the
-   app). Open Balances (step 5): both wallets show zero, and Stellar says "Not on Stellar mainnet yet".
+   app). Open Balances (step 6): both wallets show zero, and Stellar says "Not on Stellar mainnet yet".
 2. Fund the wallet, **less than $10 in total**:
    - about $5 of **ETH on Base** to the EVM address (copy it from the Base card), from any wallet or exchange that
      withdraws to Base;
@@ -313,7 +388,7 @@ the cap check by Sodax's oracle, and after a refusal the amount scaled by Hana's
      pays fees.
 3. Press **Refresh**: ETH and XLM appear with their USD values. USDC on Stellar shows "No trustline": press **Add USDC
    trustline** and approve in Hana's window (a Stellar mainnet signature, under the demo).
-4. Open Sodax swap (step 6). **Base → Stellar**, pay **ETH**, receive **USDC** (or XLM). Press **Max** (the most
+4. Open Sodax swap (step 7). **Base → Stellar**, pay **ETH**, receive **USDC** (or XLM). Press **Max** (the most
    Hana's $9.99 limit lets through at Hana's own prices), or type an amount; the quote updates as you type. Check "you
    receive about" and the USD estimate.
 5. **Build swap**: the page checks what the swap needs (trustline, balance, Hana's $9.99 cap by Hana's own prices) and
@@ -502,8 +577,9 @@ terms if you want them shown). Type is Schibsted Grotesk and JetBrains Mono, ico
 src/
   main.tsx              HanaProvider at the root
   tokens.ts             the demo tokens (addresses, issuers, sources) and the check against Sodax's config
-  hana/                 config (key, environment, chains, mainnet endpoints), errors, the mainnet demo
-                        state, EVM and Stellar helpers
+  hana/                 config (key, environment, chains, mainnet endpoints, NEAR testnet), errors, the mainnet
+                        demo state, EVM, Stellar and NEAR helpers (near.ts: reads, the guestbook, the delegate
+                        action, the relayer retry, NEP-413 checking)
   identity/             token decoding for display, the call to the backend
   balances/             Base (viem) and Stellar (Horizon) balance readers, formatting, the balances hook and panel,
                         the read-only preview addresses, explorer links

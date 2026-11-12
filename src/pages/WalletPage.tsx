@@ -3,7 +3,7 @@ import type { HanaEthereumProvider } from '@hana-id/web';
 import { ArrowSquareOut } from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
 import { formatEther } from 'viem';
-import { BASE_SEPOLIA, STELLAR_TESTNET } from '../hana/config';
+import { BASE_SEPOLIA, NEAR_TESTNET, STELLAR_TESTNET } from '../hana/config';
 import { balanceWei } from '../hana/evm';
 import { stellarTestnetBalance } from '../hana/stellar';
 import { BalancesPanel } from '../balances/BalancesPanel';
@@ -18,7 +18,7 @@ import { SignInFirst } from '../ui/SignInFirst';
 
 const ADDRESSES_CODE = `
 const { addresses, supportId } = useHana();
-addresses;  // { stellar: 'G…', evm: '0x…' } or null
+addresses;  // { stellar: 'G…', evm: '0x…', near: '6e5e…' }
 supportId;  // 'HANA-XXXX-XXXX' while signed in
 
 // Or per chain, with the signer / EIP-1193 provider:
@@ -139,8 +139,8 @@ export function WalletPage() {
   return (
     <>
       <PageHead title="Your wallet">
-        One sign-in, two wallets. The addresses are the same on every device for this user in this app, and different in
-        any other app.
+        One sign-in, three wallets: EVM, Stellar and NEAR. The addresses are the same on every device for this user in
+        this app, and different in any other app.
       </PageHead>
 
       <Panel id="addresses" title="Addresses" code={ADDRESSES_CODE} codeTitle="Read the wallet">
@@ -176,17 +176,34 @@ export function WalletPage() {
             </span>
           </div>
         </div>
+        {addresses.near ? (
+          <div className="wallet">
+            <div className="wallet-head">
+              <span className="wallet-chain">NEAR</span>
+              <span className="wallet-net">NEAR testnet</span>
+            </div>
+            <div className="wallet-address">{addresses.near}</div>
+            <div className="wallet-tools">
+              <CopyButton value={addresses.near} label="Copy account" />
+              <a href={`${NEAR_TESTNET.explorer}/address/${addresses.near}`} target="_blank" rel="noreferrer">
+                NearBlocks <ArrowSquareOut size={13} aria-hidden />
+              </a>
+              <a href={href('near')}>Use it on the NEAR step</a>
+            </div>
+          </div>
+        ) : null}
         <Notice tone="info">
           <p>
             Balances above are on test networks. A test app’s keys come from the NEAR testnet MPC and may change before
-            Hana’s address freeze. There is no NEAR wallet: NEAR is where Hana derives the keys.
+            Hana’s address freeze. The NEAR account (SDK 0.4.0) is an implicit account on NEAR testnet: it exists on
+            chain once something is sent to it (step 5 has Hana create it for free).
           </p>
         </Notice>
       </Panel>
 
       <Panel id="mainnet" title="The same wallets on mainnet">
         <p>
-          The same addresses exist on Base and Stellar mainnet, where the Sodax demo swaps (step 6). Real funds on test
+          The same addresses exist on Base and Stellar mainnet, where the Sodax demo swaps (step 7). Real funds on test
           custody: keep less than $10 here. <a href={href('balances')}>More on the Balances step</a>.
         </p>
         <BalancesPanel balances={mainnet} addresses={{ evm: addresses.evm, stellar: addresses.stellar }} mode="hana" />

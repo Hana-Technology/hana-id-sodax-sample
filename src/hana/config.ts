@@ -39,7 +39,38 @@ export const STELLAR_TESTNET = {
   explorer: 'https://stellar.expert/explorer/testnet',
 } as const;
 
-export type ConfigProblem = { kind: 'missing_key' } | { kind: 'bad_key' } | { kind: 'unknown_env'; env: string };
+/** What the NEAR step needs: testnet's RPCs (the page reads the user's key and the guestbook) and the guestbook. */
+export interface NearTestnetConfig {
+  /** NEAR testnet JSON-RPC endpoints, tried in order. */
+  rpcUrls: string[];
+  /**
+   * The guestbook contract Hana's relayer pays for on sandbox-dev (the relayer only pays for calls to the contracts
+   * Hana allowlists), or null when the configured value isn't a `.testnet` account: the step then writes nothing.
+   */
+  guestbook: string | null;
+  explorer: string;
+}
+
+const NEAR_ACCOUNT = /^(?=.{2,64}$)(?:[a-z\d]+[-_])*[a-z\d]+(?:\.(?:[a-z\d]+[-_])*[a-z\d]+)*$/;
+
+/**
+ * NEAR testnet, from the Vite env. Only testnet: a test app's Hana signs NEAR testnet only (4100
+ * `mainnet_not_allowed`), and the guestbook must be a `.testnet` account. Pure, so it is unit-tested.
+ */
+export function nearTestnetConfig(env: Pick<ImportMetaEnv, 'VITE_NEAR_RPC' | 'VITE_NEAR_GUESTBOOK'>): NearTestnetConfig {
+  const rpc = env.VITE_NEAR_RPC?.trim() || 'https://test.rpc.fastnear.com';
+  const fallback = 'https://rpc.testnet.near.org';
+  const guestbook = env.VITE_NEAR_GUESTBOOK?.trim() || 'hana-id-guestbook-dev1.testnet';
+  return {
+    rpcUrls: rpc === fallback ? [rpc] : [rpc, fallback],
+    guestbook: NEAR_ACCOUNT.test(guestbook) && guestbook.endsWith('.testnet') ? guestbook : null,
+    explorer: 'https://testnet.nearblocks.io',
+  };
+}
+
+export const NEAR_TESTNET = nearTestnetConfig(import.meta.env);
+
+export type ConfigProblem ={ kind: 'missing_key' } | { kind: 'bad_key' } | { kind: 'unknown_env'; env: string };
 
 export interface AppConfig {
   hana: HanaConfig;

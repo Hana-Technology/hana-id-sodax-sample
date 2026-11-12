@@ -360,8 +360,8 @@ export function IdentityPage() {
       <VerifyPanel hasBackend={HAS_BACKEND} identityToken={identityToken} refresh={refresh} />
 
       <div className="next">
-        <a className="btn btn-primary" href={href('sodax')}>
-          Next: Sodax swap
+        <a className="btn btn-primary" href={href('near')}>
+          Next: NEAR
         </a>
       </div>
     </>

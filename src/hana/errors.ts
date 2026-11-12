@@ -11,6 +11,10 @@
 // all get one message (BUSY_MESSAGE, `isBusy`), with the code kept in the small print. A few limits last much longer
 // than "a few minutes" (a key export's, 3 an hour; identity tokens, also counted per hour): those get their own message
 // (`limitText`), with the wait when the error says how long.
+//
+// NEAR (SDK 0.4.0): the vault's refusals are 4100 with a `near_…` reason; Hana's relayer's (`hana.near.relay`,
+// `activate`) carry the API's code in `data.reason` and its HTTP status in `data.status` (4xx: 4100, 429:
+// `rate_limited`, 5xx: `api_unavailable`). Section 8, "NEAR".
 import type { HanaDisconnect } from '@hana-id/web';
 import { SODAX_UNAVAILABLE_CODE } from '../sodax/cooldown';
 
@@ -37,8 +41,11 @@ export interface ErrorInfo {
   limit: string | null;
 }
 
-/** The call that failed, where its limit depends on it: `exportKey()` or the identity token (`getIdentityToken()`). */
-export type LimitedAction = 'key_export' | 'identity_token';
+/**
+ * The call that failed, where its limit depends on it: `exportKey()`, the identity token (`getIdentityToken()`), or a
+ * gasless NEAR write (`hana.near.relay` / `activate`).
+ */
+export type LimitedAction = 'key_export' | 'identity_token' | 'near_relay';
 
 /** The one message for every limit, quota or outage. The title is bold in the notice. */
 export const BUSY_TITLE = 'The demo is busy right now.';
@@ -55,7 +62,18 @@ const BUSY_STATUSES: ReadonlySet<number> = new Set([429, 503]);
  */
 const BUSY_HANA: Record<string, ReadonlySet<string | null> | 'any'> = {
   rate_limited: 'any',
-  api_unavailable: new Set([null, 'email_match_unavailable', 'path_unconfirmed']),
+  api_unavailable: new Set([
+    null,
+    'email_match_unavailable',
+    'path_unconfirmed',
+    // Hana's NEAR relayer, or NEAR testnet behind it, is busy or down for a moment.
+    'relayer_busy',
+    'relayer_unavailable',
+    'near_unavailable',
+    'near_rpc_unavailable',
+    'rate_limiter_unavailable',
+    'directory_unavailable',
+  ]),
   identity_unavailable: new Set([null]),
 };
 
@@ -92,7 +110,7 @@ export function isBusy(e: unknown, depth = 0): boolean {
 
 /**
  * How long until a limit lifts, when the error says so: `retryAfterMs`, `retryAfterS` or `retryAfter` (seconds), or
- * `retryAtMs` (a time), on the error or its `data`. Hana's SDK 0.3.1 sends none of them with `rate_limited` (the vault
+ * `retryAtMs` (a time), on the error or its `data`. Hana's SDK 0.4.0 sends none of them with `rate_limited` (the vault
  * keeps the API's Retry-After to itself), so this is null today and the messages say what the limit is instead.
  */
 export function retryAfterMs(e: unknown, now = Date.now()): number | null {
@@ -127,6 +145,10 @@ export function waitText(ms: number): string {
 export const KEY_EXPORT_LIMIT = 'Key exports are limited to 3 an hour for each wallet.';
 /** Section 15 ("Errors"): a few tokens a minute for one session or user, and the app's own quota per minute and per hour. */
 export const IDENTITY_TOKEN_LIMIT = 'Identity tokens are limited each minute for every session, and each hour for the whole app.';
+/** Hana's NEAR relayer: per minute and per day, for each account and for the app (and a daily NEAR budget per app). */
+export const NEAR_RELAY_LIMIT = 'Free NEAR writes are limited each minute and each day, for every account and for the whole app.';
+/** `rate_limited` with `data.reason: 'app_budget_exhausted'`: the app's daily NEAR budget at Hana's relayer. */
+export const NEAR_APP_BUDGET_LIMIT = 'This app has used up today’s free NEAR writes. Please try again tomorrow (UTC).';
 
 /**
  * The message for a limit whose wait is longer than "a few minutes", or null: a key export's `rate_limited` (named by
@@ -139,10 +161,13 @@ export function limitText(e: unknown, action?: LimitedAction, now = Date.now()):
   const data = (err.data && typeof err.data === 'object' ? err.data : {}) as Record<string, unknown>;
   const hanaCode = str(data.code) ?? (typeof err.code === 'string' ? err.code : null);
   if (hanaCode !== 'rate_limited') return null;
+  if (str(data.reason) === 'app_budget_exhausted') return NEAR_APP_BUDGET_LIMIT;
   const exportWords = typeof err.message === 'string' && /key exports?/i.test(err.message);
   const which: LimitedAction | null = exportWords ? 'key_export' : action ?? null;
   if (which === null) return null;
   const wait = retryAfterMs(e, now);
+  if (which === 'near_relay')
+    return `${NEAR_RELAY_LIMIT} ${wait !== null ? `Please try again in ${waitText(wait)}.` : 'Please try again in a minute. If this keeps showing, today’s limit is used up.'}`;
   if (which === 'key_export')
     return `${KEY_EXPORT_LIMIT} ${wait !== null ? `Please try again in ${waitText(wait)}.` : 'Please try again later: it can take up to an hour.'}`;
   return `${IDENTITY_TOKEN_LIMIT} ${
@@ -193,6 +218,51 @@ const HINTS: Record<string, string> = {
   email_sharing_unavailable: 'Hana can’t ask for the email right now. Try again in a moment.',
   busy: 'Hana is busy with a sign-in or a key export. Try again when it finishes.',
   derive_failed: 'Hana could not prepare the wallet. Sign in again.',
+  // The NEAR step's own reads and steps (src/hana/near.ts).
+  near_rpc_failed: 'This page couldn’t read NEAR testnet (its RPC didn’t answer). Check your connection and try again.',
+  near_account_pending: 'Hana’s relayer is still creating your NEAR account. Wait a few seconds and try again.',
+  near_nonce_wait: 'NEAR testnet needs a new block before this request. Wait a few seconds and try again.',
+};
+
+const FRESH_READ = 'Try again: the page reads a fresh one.';
+
+/**
+ * NEAR's `data.reason`s: the vault's refusals before its window (4100) and Hana's relayer's answers. A refused write
+ * sent nothing. (docs/integration.md section 8, "NEAR"; the relayer's codes are those of Hana's API.)
+ */
+const NEAR_REASON_HINTS: Record<string, string> = {
+  // The vault, before any window.
+  near_key_unknown: 'Your NEAR account isn’t on testnet yet, so Hana can’t check this request. Try again: the page creates it first.',
+  near_block_unknown: 'Hana couldn’t find this request’s block on NEAR testnet. Try again.',
+  near_network_mismatch: 'Refused: this request names a block of another NEAR network than the one it says.',
+  near_delegate_nonce_used: `That request’s number (nonce) was already used, perhaps by another tab. ${FRESH_READ}`,
+  near_delegate_nonce_stale: `That request was prepared too long ago. ${FRESH_READ}`,
+  near_delegate_nonce_too_large: 'Hana refused the request’s number for NEAR testnet’s current block. Wait a few seconds and try again.',
+  near_delegate_expiry: `The request expired before it was approved. ${FRESH_READ}`,
+  near_delegate_test_app_action: 'Refused: a test app’s gasless NEAR request may only call a contract or send NEAR.',
+  near_delegate_test_app_receiver: 'Refused: a test app’s gasless NEAR request may only go to a .testnet account other than your own.',
+  near_relayed_delegate: 'Refused: Hana doesn’t sign a transaction that relays someone else’s request.',
+  near_rpc_single_provider: 'This Hana environment can’t check a test app’s NEAR request right now. Tell Hana.',
+  // Hana's relayer.
+  near_account_unrecorded: 'Hana is still setting up your NEAR account for this app (it takes a few seconds after you sign in). Try again in a moment.',
+  receiver_not_allowed: 'Hana’s relayer pays only for calls to the contracts Hana allows (on sandbox-dev, the demo guestbook).',
+  action_not_allowed: 'Hana’s relayer pays only for contract calls, and refused this request.',
+  deposit_not_allowed: 'Hana’s relayer refused a request that attaches NEAR: it pays only for calls with no deposit.',
+  gas_too_high: 'Hana’s relayer refused the request’s gas: it pays for at most 10 Tgas.',
+  sender_not_implicit: 'Hana’s relayer acts only for Hana’s own NEAR accounts.',
+  account_not_activated: 'Your NEAR account isn’t on testnet yet. Try again: the page creates it first.',
+  access_key_missing: 'Your NEAR account no longer has its Hana key on testnet, so the relayer can’t act for it.',
+  delegate_nonce_used: `That request’s number (nonce) was already used, perhaps by another tab. ${FRESH_READ}`,
+  delegate_nonce_too_large: 'Hana’s relayer refused the request’s number for NEAR testnet’s current block. Wait a few seconds and try again.',
+  delegate_expired: `The signed request expired before the relayer sent it. ${FRESH_READ}`,
+  block_height_too_far: `The signed request expires too far ahead for Hana’s relayer. ${FRESH_READ}`,
+  already_relayed: 'Hana’s relayer sent this exact request a moment ago. Refresh the guestbook to see it.',
+  contract_rejected: 'The guestbook contract refused the message (1 to 200 characters). Nothing was stored.',
+  delegate_rejected: `NEAR testnet refused the signed request. ${FRESH_READ}`,
+  timeout: 'NEAR testnet hasn’t confirmed it yet: it may still land. Refresh the guestbook in a moment.',
+  relay_budget_exhausted: 'Hana’s free NEAR writes are used up for today, for every app. Please try again tomorrow (UTC).',
+  not_enough_balance: 'Hana’s relayer is low on testnet NEAR right now. Tell Hana.',
+  relayer_unconfigured: 'Hana’s relayer isn’t set up on this environment. Tell Hana.',
 };
 
 /**
@@ -224,6 +294,7 @@ const REASON_HINTS: Record<string, string> = {
     'Email sharing is off for this app. Turn it on in Hana’s partner portal, on the app’s Login & sessions page (“When the app asks”).',
   'email_sharing_unavailable:no_address': 'Hana has no email address for this session. Sign in again, then try once more.',
   'email_sharing_unavailable:unavailable': 'Hana’s email sharing isn’t available right now. Try again in a moment.',
+  ...NEAR_REASON_HINTS,
   no_answer:
     'The Hana vault did not answer. Usually this page’s origin is not (yet) an allowed origin for the key, or the key is unknown. On sandbox-dev a new origin takes effect 60 seconds after Hana announces it by email (within about 5 minutes of the request), and a localhost origin on a test app as soon as it is announced.',
   csp_frame_src: 'This page’s Content-Security-Policy blocks the Hana vault frame. Allow it in frame-src.',
