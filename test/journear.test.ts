@@ -5,9 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { STATUS } from '../src/App';
 import { describeError } from '../src/hana/errors';
-import { BRAND, MARK_MIN_SIZE } from '../src/journear/brand';
-import { JournearMark } from '../src/journear/Mark';
-import { SignInChooser, SignInProgress } from '../src/journear/SignIn';
+import { BRAND } from '../src/journear/brand';
 import { StatusChip } from '../src/journear/StatusChip';
 import { signInSteps } from '../src/pages/ConnectPage';
 import { ErrorNoticeView } from '../src/ui/Notice';
@@ -15,80 +13,13 @@ import { ErrorNoticeView } from '../src/ui/Notice';
 // Journear Passport's own elements on the partner page (src/journear/): what they render, that their styles stay
 // scoped, and that their colours pass WCAG AA in both schemes.
 
-const noop = () => {};
-const count = (html: string, s: string) => html.split(s).length - 1;
-
-function chooser(over: Partial<Parameters<typeof SignInChooser>[0]> = {}) {
-  return renderToStaticMarkup(
-    createElement(SignInChooser, {
-      notice: createElement('p', { className: 'sub' }, 'Pick a sign-in method.'),
-      emailHint: '',
-      onEmailHintChange: noop,
-      onGoogle: noop,
-      onEmail: noop,
-      disabled: false,
-      ...over,
-    }),
-  );
-}
-
 describe('the names', () => {
   it('are the product’s new names', () => {
-    expect(BRAND).toEqual({ company: 'Journear', product: 'Journear Passport', home: 'Passport Home', badge: 'Secured by Journear Passport' });
+    expect(BRAND).toEqual({ company: 'Journear', product: 'Journear Passport', home: 'Passport Home', });
   });
 });
 
-describe('the sign-in entry', () => {
-  it('sits in its own Journear scope with the footer badge and the mark', () => {
-    const html = chooser();
-    expect(html.startsWith('<div class="jp-scope">')).toBe(true);
-    expect(html).toContain('aria-label="Sign in with Journear Passport"');
-    expect(html).toContain('<footer class="jp-secured">');
-    expect(html).toContain('<span>Secured by Journear Passport</span>');
-    expect(html).toContain('class="jp-mark"');
-  });
-
-  it('has one primary: Google, then "or", then the email option', () => {
-    const html = chooser();
-    expect(count(html, 'jp-provider primary')).toBe(1);
-    expect(count(html, 'jp-btn-primary')).toBe(0);
-    const google = html.indexOf('Continue with Google');
-    const or = html.indexOf('class="jp-or"');
-    const email = html.indexOf('Continue with email');
-    expect(google).toBeGreaterThan(0);
-    expect(or).toBeGreaterThan(google);
-    expect(email).toBeGreaterThan(or);
-    expect(html).toMatch(/class="jp-btn jp-btn-secondary jp-btn-lg jp-btn-block"[^>]*>Continue with email/);
-  });
-
-  it('labels the email field above, marks it optional, and puts the hint below', () => {
-    const html = chooser({ emailHint: 'ada@example.com' });
-    const label = html.indexOf('<label class="jp-label" for="email-hint">');
-    const input = html.indexOf('id="email-hint"');
-    const hint = html.indexOf('id="email-hint-help"');
-    expect(label).toBeGreaterThan(0);
-    expect(input).toBeGreaterThan(label);
-    expect(hint).toBeGreaterThan(input);
-    expect(html).toContain('<span class="opt">(optional)</span>');
-    expect(html).toContain('aria-describedby="email-hint-help"');
-    expect(html).toContain('value="ada@example.com"');
-    expect(html).toContain('Journear fills it in for you in its window.');
-  });
-
-  it('disables both ways in when Journear can’t start, and shows the notice and the error it is given', () => {
-    const html = chooser({
-      disabled: true,
-      notice: createElement('p', null, 'NOTICE'),
-      error: createElement('p', null, 'ERROR'),
-    });
-    expect(count(html, 'disabled=""')).toBe(2);
-    expect(html.indexOf('NOTICE')).toBeLessThan(html.indexOf('Continue with Google'));
-    expect(html.indexOf('ERROR')).toBeGreaterThan(html.indexOf('Continue with email'));
-    expect(html.indexOf('ERROR')).toBeLessThan(html.indexOf('Secured by'));
-  });
-});
-
-describe('sign-in progress', () => {
+describe('sign-in progress steps', () => {
   it('opens with the window, then lists the stages with the last in progress', () => {
     expect(signInSteps([])).toEqual([{ key: 'opening', label: 'Opening the Journear window', state: 'now' }]);
     expect(signInSteps(['popup_connected', 'google', 'odd_stage'])).toEqual([
@@ -98,15 +29,6 @@ describe('sign-in progress', () => {
     ]);
   });
 
-  it('shows the steps, a spinner for the current one, a secondary Cancel and the footer badge', () => {
-    const html = renderToStaticMarkup(createElement(SignInProgress, { steps: signInSteps(['popup_connected', 'token']), onCancel: noop }));
-    expect(html).toContain('aria-label="Signing in with Journear Passport"');
-    expect(html).toContain('<li data-state="done">');
-    expect(count(html, 'class="jp-spinner"')).toBe(1);
-    expect(html).toContain('(in progress)');
-    expect(html).toMatch(/class="jp-btn jp-btn-secondary jp-btn-block"[^>]*>Cancel sign-in/);
-    expect(html).toContain('Secured by Journear Passport');
-  });
 });
 
 describe('the session chip', () => {
@@ -129,7 +51,7 @@ describe('the session chip', () => {
 describe('notices: Journear’s look only where asked', () => {
   const info = describeError(new HanaError('popup_blocked', 'x'));
 
-  it('draws a Journear alert with a Journear copy button inside the sign-in card', () => {
+  it('draws a Journear alert with a Journear copy button when asked', () => {
     const html = renderToStaticMarkup(createElement(ErrorNoticeView, { info, title: 'Sign-in didn’t finish.', supportId: null, look: 'journear' }));
     expect(html).toMatch(/^<div class="jp-alert jp-alert-danger" role="alert">/);
     expect(html).toContain('<strong>Sign-in didn’t finish.</strong> The browser blocked the Journear window.');
@@ -142,21 +64,6 @@ describe('notices: Journear’s look only where asked', () => {
     expect(html).toMatch(/^<div class="notice" data-tone="error" role="alert">/);
     expect(html).toContain('class="copy"');
     expect(html).not.toContain('jp-');
-  });
-});
-
-describe('the mark', () => {
-  it('is never drawn under 20 px, takes the brand colours from tokens, and is decorative unless labelled', () => {
-    const small = renderToStaticMarkup(createElement(JournearMark, { size: 12 }));
-    expect(small).toContain(`height="${MARK_MIN_SIZE}"`);
-    expect(small).toContain('width="21"');
-    expect(small).toContain('aria-hidden="true"');
-    expect(small).toContain('stroke="var(--jp-primary)"');
-    expect(small).toContain('stroke="var(--jp-accent)"');
-    expect(small).not.toMatch(/#[0-9a-f]{3,6}/i);
-    const labelled = renderToStaticMarkup(createElement(JournearMark, { size: 32, label: 'Journear Passport' }));
-    expect(labelled).toContain('role="img"');
-    expect(labelled).toContain('aria-label="Journear Passport"');
   });
 });
 
@@ -191,7 +98,7 @@ function selectors(text: string): string[] {
 describe('journear.css stays inside .jp-scope', () => {
   it('scopes every rule to .jp-scope', () => {
     const sels = selectors(css);
-    expect(sels.length).toBeGreaterThan(40);
+    expect(sels.length).toBeGreaterThan(20);
     for (const s of sels) expect(s, s).toMatch(/^(\.jp-scope\b|:root(:not\(\[data-theme='light'\]\)|\[data-theme='dark'\]) \.jp-scope$)/);
   });
 
@@ -237,10 +144,7 @@ const contrast = (a: string, b: string) => {
 
 // [text, background, minimum]: every pair the Journear elements draw (text at 4.5:1; the mark and borders aren't text).
 const PAIRS: [string, string, number][] = [
-  ['--jp-fg', '--jp-surface', 4.5], // card text, labels, secondary buttons
-  ['--jp-fg-muted', '--jp-surface', 4.5], // the sub line, hints, "or", "(optional)", the footer badge
-  ['--jp-on-primary', '--jp-primary', 4.5], // the Google provider
-  ['--jp-on-primary', '--jp-primary-hover', 4.5],
+  ['--jp-fg', '--jp-surface', 4.5], // secondary buttons
   ['--jp-fg', '--jp-bg-subtle', 4.5], // hovered secondary button
   ['--jp-fg-muted', '--jp-bg-subtle', 4.5], // the "Signed out" chip
   ['--jp-info', '--jp-info-bg', 4.5], // chip and alert icons and titles

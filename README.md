@@ -589,24 +589,21 @@ installed from npm (no CDN).
 The page is the partner's, so it keeps the Sodax style above. Only the parts that are Journear Passport itself are drawn
 in the Journear Passport design system (v0.5), the way Journear's own pages are:
 
-- the sign-in entry on Connect (`src/journear/SignIn.tsx`): one primary provider (Continue with Google), "or", the
-  optional email address with its label above and hint below, Continue with email, and the footer badge "Secured by
-  Journear Passport" with the Journear mark (the brand's one appearance in a partner's app); while signing in, the same
-  card shows the stages and Cancel sign-in;
-- Journear's notices: the "Signed out" alert on every page (`src/ui/SignedOutNotice.tsx`), and the error boxes inside the
-  sign-in card (`Notice`/`ErrorNotice` with `look="journear"`; every other error box keeps the page's style);
+- Journear's notices: the "Signed out" alert on every page (`src/ui/SignedOutNotice.tsx`, and `Notice`/`ErrorNotice`
+  with `look="journear"`; every other box keeps the page's style);
 - the session chip in the top bar (`src/journear/StatusChip.tsx`: Starting Journear, Signed out, Signing in, Signed in,
   Journear unavailable).
+
+The sign-in entry on Connect (Continue with Google, Continue with email, the optional email address, the sign-in
+progress) is the partner's own UI, so it keeps the Sodax style like the rest of the page.
 
 Their styles are in `src/journear/journear.css`, scoped so nothing leaks into the page: the `--jp-*` tokens are declared
 on a `.jp-scope` wrapper (not on `:root`), every rule starts with `.jp-scope`, and they read only `--jp-*` variables
 (`test/journear.test.ts` checks this, and WCAG AA for each text colour in both schemes). The tokens and rules are a
 subset of Journear's `tokens.css` and `components.css`, copied in because a partner installs only the SDK; they follow
-the page's light or dark theme. The one change from the system: small grey text (the footer badge, "or", "(optional)")
-uses the muted grey rather than the faint one, for AA. Their font is IBM Plex Sans 400 and 600, self-hosted from
-`@fontsource/ibm-plex-sans` (latin); Archivo isn't needed, since no element here shows the wordmark. The mark is drawn
-inline (`src/journear/Mark.tsx`), never under 20 px. Journear's own windows (sign-in, approvals, key export) and the
-320×72 px pop-up button come from Journear's vault, not from this page.
+the page's light or dark theme. Their font is IBM Plex Sans 400 and 600, self-hosted from `@fontsource/ibm-plex-sans`
+(latin); Archivo isn't needed, since no element here shows the wordmark. Journear's own windows (sign-in, approvals, key
+export) and the 320×72 px pop-up button come from Journear's vault, not from this page.
 
 ## Layout
 
@@ -625,8 +622,7 @@ src/
   swap/                 the cap, "Max" (Journear's prices), minimum and bridge-limit helpers, swap-or-bridge, the owner
                         check, the post-send tracker
   pages/                one file per step
-  journear/             Journear Passport's own elements (sign-in card, "Secured by" badge, session chip, alerts, mark,
-                        icons) and their scoped styles, journear.css
+  journear/             Journear Passport's own elements (session chip, alerts, icons) and their scoped styles, journear.css
   ui/                   presentational pieces (panels, code blocks, notices, copy buttons, theme switch)
 server/                 the identity token backend (Node, jose): verify.ts, app.ts, index.ts
 test/                   unit tests (vitest)

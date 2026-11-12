@@ -1,6 +1,6 @@
 /*
-  Journear Passport's own elements on this partner page, in the Journear Passport design system (v0.5): the sign-in
-  entry and its "Secured by Journear Passport" footer, the session chip in the top bar, and Journear's notices.
+  Journear Passport's own elements on this partner page, in the Journear Passport design system (v0.5): the session
+  chip in the top bar and Journear's notices. The sign-in entry on Connect is the partner's and keeps the Sodax style.
   Everything else on the page is the partner's and keeps the Sodax style (styles.css).
 
   Scoped: the --jp-* tokens are declared on .jp-scope, not on :root, and every rule here starts with .jp-scope, so
@@ -161,10 +161,6 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.jp-scope .jp-mark {
-  flex: none;
-  display: block;
-}
 
 /* ---------- Buttons ---------- */
 
@@ -218,225 +214,15 @@
 .jp-scope .jp-btn-block {
   width: 100%;
 }
-.jp-scope .jp-btn:disabled,
-.jp-scope .jp-provider:disabled {
+.jp-scope .jp-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
   box-shadow: none;
   transform: none;
 }
-.jp-scope :is(.jp-btn, .jp-provider, .jp-input):focus-visible {
+.jp-scope .jp-btn:focus-visible {
   outline: 2px solid var(--jp-focus);
   outline-offset: 2px;
-}
-
-/* ---------- Providers ---------- */
-
-.jp-scope .jp-provider {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  height: var(--jp-control-lg);
-  padding: 0 14px;
-  border-radius: 10px;
-  border: 1px solid var(--jp-border-strong);
-  background: var(--jp-surface);
-  font: inherit;
-  font-weight: 600;
-  font-size: var(--jp-text-sm);
-  color: var(--jp-fg);
-  cursor: pointer;
-  width: 100%;
-  text-align: left;
-  transition: all var(--jp-dur-fast) var(--jp-ease);
-  box-shadow: 0 1px 2px rgba(11, 31, 30, 0.04);
-}
-.jp-scope .jp-provider:hover:not(:disabled) {
-  background: var(--jp-bg-subtle);
-  border-color: var(--jp-fg-faint);
-}
-.jp-scope .jp-provider.primary {
-  background: var(--jp-primary);
-  color: var(--jp-on-primary);
-  border-color: transparent;
-  box-shadow: none;
-}
-.jp-scope .jp-provider.primary:hover:not(:disabled) {
-  background: var(--jp-primary-hover);
-}
-.jp-scope .jp-provider.primary:active:not(:disabled) {
-  background: var(--jp-primary-active);
-}
-.jp-scope .jp-provider .chev {
-  display: inline-flex;
-  margin-left: auto;
-  color: var(--jp-fg-faint);
-}
-.jp-scope .jp-provider.primary .chev {
-  color: inherit;
-  opacity: 0.6;
-}
-.jp-scope .jp-or {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: var(--jp-text-xs);
-  color: var(--jp-fg-muted);
-  margin: 2px 0;
-}
-.jp-scope .jp-or::before,
-.jp-scope .jp-or::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: var(--jp-border);
-}
-
-/* ---------- Fields: label above (6 px), hint below ---------- */
-
-.jp-scope .jp-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-.jp-scope .jp-label {
-  font-size: var(--jp-text-sm);
-  font-weight: 600;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.jp-scope .jp-label .opt {
-  color: var(--jp-fg-muted);
-  font-weight: 400;
-}
-.jp-scope .jp-hint {
-  font-size: var(--jp-text-xs);
-  color: var(--jp-fg-muted);
-}
-.jp-scope .jp-input {
-  height: var(--jp-control-lg);
-  width: 100%;
-  padding: 0 12px;
-  border-radius: var(--jp-radius-md);
-  border: 1px solid var(--jp-border-strong);
-  background: var(--jp-surface);
-  color: var(--jp-fg);
-  font: inherit;
-  font-size: var(--jp-text-sm);
-  transition:
-    border-color var(--jp-dur-fast),
-    box-shadow var(--jp-dur-fast);
-  box-shadow: inset 0 1px 2px rgba(11, 31, 30, 0.04);
-}
-.jp-scope .jp-input::placeholder {
-  color: var(--jp-fg-faint);
-}
-.jp-scope .jp-input:hover {
-  border-color: var(--jp-fg-faint);
-}
-.jp-scope .jp-input:focus {
-  border-color: var(--jp-primary);
-  box-shadow:
-    0 0 0 3px var(--jp-primary-soft),
-    inset 0 1px 2px rgba(11, 31, 30, 0.04);
-  outline: none;
-}
-.jp-scope .jp-iconfield {
-  position: relative;
-}
-.jp-scope .jp-iconfield .ic {
-  position: absolute;
-  left: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-  display: inline-flex;
-  color: var(--jp-fg-faint);
-  pointer-events: none;
-}
-.jp-scope .jp-iconfield .jp-input {
-  padding-left: 38px;
-}
-
-/* ---------- The sign-in card (the system's login modal, inline) ---------- */
-
-.jp-scope .jp-signin {
-  background: var(--jp-surface);
-  color: var(--jp-fg);
-  border: 1px solid var(--jp-border);
-  border-radius: var(--jp-radius-xl);
-  box-shadow: var(--jp-shadow-md);
-  width: 100%;
-  max-width: 400px;
-  padding: 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  animation: jp-rise 320ms var(--jp-ease);
-}
-@keyframes jp-rise {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.98);
-  }
-}
-.jp-scope .jp-signin .sub {
-  margin: 0 0 4px;
-  font-size: var(--jp-text-sm);
-  color: var(--jp-fg-muted);
-}
-.jp-scope .jp-secured {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 8px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  color: var(--jp-fg-muted);
-  padding-top: 10px;
-  border-top: 1px solid var(--jp-border);
-  margin-top: 4px;
-}
-
-/* Sign-in progress */
-.jp-scope .jp-progress {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 8px;
-  font-size: var(--jp-text-sm);
-}
-.jp-scope .jp-progress li {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.jp-scope .jp-progress li[data-state='done'] {
-  color: var(--jp-fg-muted);
-}
-.jp-scope .jp-progress li[data-state='done'] .jp-ic {
-  color: var(--jp-success);
-}
-.jp-scope .jp-progress li[data-state='now'] {
-  font-weight: 600;
-}
-.jp-scope .jp-spinner {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  margin: 1px;
-  border: 2px solid var(--jp-primary);
-  border-right-color: transparent;
-  border-radius: 50%;
-  animation: jp-spin 0.7s linear infinite;
-}
-@keyframes jp-spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 
 /* ---------- Alerts: inline, never floating ---------- */
@@ -554,8 +340,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .jp-scope .jp-signin,
-  .jp-scope .jp-spinner,
   .jp-scope .jp-badge .dot {
     animation: none;
   }
