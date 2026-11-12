@@ -46,7 +46,7 @@ import { nearImplicitPublicKey, utf8 } from '@hana-id/core';
 import { encodeNearDelegateAction, nearDelegateNonce }
   from '@hana-id/core/near';
 
-// 1. Before the click (no window): Hana's relayer
+// 1. Before the click (no window): Journear's relayer
 //    creates a new account; retry its 409
 //    near_account_unrecorded for ~20 s after login.
 await hana.near.activate();
@@ -77,7 +77,7 @@ const { signedDelegateAction } =
     network: 'testnet', delegateAction,
   });
 
-// 3. Hana's relayer wraps it and pays the gas.
+// 3. Journear's relayer wraps it and pays the gas.
 const { transactionHash } = await hana.near.relay({
   network: 'testnet', signedDelegateAction,
 });`;
@@ -101,8 +101,8 @@ const PREP_GAP_MS = 5_000;
 
 const STAGES = {
   reading: 'Reading your NEAR account on testnet…',
-  approving: 'Waiting for your approval in the Hana window…',
-  relaying: 'Sending it through Hana’s relayer, which pays the fee…',
+  approving: 'Waiting for your approval in the Journear window…',
+  relaying: 'Sending it through Journear’s relayer, which pays the fee…',
 } as const;
 
 export function NearPage() {
@@ -112,8 +112,9 @@ export function NearPage() {
 
   const head = (
     <PageHead title="NEAR, with no NEAR">
-      Every user also has a NEAR account on testnet. Write to a guestbook without holding any NEAR (Hana’s relayer pays
-      the fee) and sign a NEP-413 message. Each request opens Hana’s window, which shows exactly what is being signed.
+      Every user also has a NEAR account on testnet. Write to a guestbook without holding any NEAR (Journear’s relayer
+      pays the fee) and sign a NEP-413 message. Each request opens Journear’s window, which shows exactly what is being
+      signed.
     </PageHead>
   );
 
@@ -142,7 +143,7 @@ export function NearPage() {
       <>
         {head}
         <Notice tone="info">
-          <p>Hana hasn’t reported a NEAR account for this session yet (its vault is older than SDK 0.4.0 for a moment during an update). Reload in a minute.</p>
+          <p>Journear hasn’t reported a NEAR account for this session yet (its vault is older than SDK 0.4.0 for a moment during an update). Reload in a minute.</p>
         </Notice>
       </>
     );
@@ -173,7 +174,7 @@ function NearSteps({ client, near, accountId, publicKey }: { client: HanaClient;
   const writeAction = useAction<NearRelayResult>();
   const lastNonce = useRef<bigint | undefined>(undefined);
 
-  const [message, setMessage] = useState('Sign in to the Hana ID × Sodax sample with NEAR');
+  const [message, setMessage] = useState('Sign in to the Journear Passport × Sodax sample with NEAR');
   const msg = useAction<{ signature: string; publicKey: string; valid: boolean | null }>();
 
   useEffect(() => {
@@ -266,7 +267,7 @@ function NearSteps({ client, near, accountId, publicKey }: { client: HanaClient;
           </div>
         </div>
         <Notice tone="info">
-          <p>Testnet only: this NEAR account comes from Hana’s testnet keys. Never send it mainnet NEAR.</p>
+          <p>Testnet only: this NEAR account comes from Journear’s testnet keys. Never send it mainnet NEAR.</p>
         </Notice>
       </Panel>
 
@@ -275,7 +276,7 @@ function NearSteps({ client, near, accountId, publicKey }: { client: HanaClient;
           <>
             <p>
               A message on <span className="mono">{guestbook}</span>, a NEAR testnet contract. You sign a NEP-366 delegate
-              action; Hana’s relayer sends it and pays the gas.
+              action; Journear’s relayer sends it and pays the gas.
             </p>
             <div className="field">
               <label htmlFor="near-text">Message</label>

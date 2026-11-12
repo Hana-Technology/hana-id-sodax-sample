@@ -48,7 +48,7 @@ const relayError = (code: ConstructorParameters<typeof HanaError>[0], status: nu
   new HanaError(code, 'refused', { status, reason, requestId: 'req_123' });
 
 describe('nearTestnetConfig', () => {
-  it('defaults to testnet RPCs and Hana’s sandbox-dev guestbook', () => {
+  it('defaults to testnet RPCs and Journear’s sandbox-dev guestbook', () => {
     expect(nearTestnetConfig({})).toEqual({
       rpcUrls: ['https://test.rpc.fastnear.com', 'https://rpc.testnet.near.org'],
       guestbook: GUESTBOOK,
@@ -157,7 +157,7 @@ describe('reads from NEAR testnet', () => {
 describe('guestbookDelegate', () => {
   const k = { nonce: 7n, blockHeight: 230_000_100n };
 
-  it('builds a zero-deposit add_message call that Hana accepts from a test app', () => {
+  it('builds a zero-deposit add_message call that Journear accepts from a test app', () => {
     const { delegateAction, nonce } = guestbookDelegate({ accountId: ACCOUNT, guestbook: GUESTBOOK, text: 'gm', key: k });
     const d = decodeNearDelegateAction(delegateAction);
     expect(d.senderId).toBe(ACCOUNT);
@@ -184,7 +184,7 @@ describe('guestbookDelegate', () => {
   });
 });
 
-describe('Hana’s relayer', () => {
+describe('Journear’s relayer', () => {
   const noSleep = vi.fn(async () => {});
 
   it('retries 409 near_account_unrecorded for about 20 seconds, then gives up', async () => {
@@ -231,11 +231,17 @@ describe('Hana’s relayer', () => {
 });
 
 describe('NEAR errors in plain words', () => {
+  it('name Journear, not Hana', () => {
+    const reasons = ['near_key_unknown', 'near_rpc_single_provider', 'near_account_unrecorded', 'receiver_not_allowed', 'access_key_missing', 'not_enough_balance', 'relayer_unconfigured'];
+    for (const reason of reasons) expect(describeError(new HanaError(4100, 'x', { reason })).hint).not.toMatch(/Hana/);
+    for (const code of ['near_rpc_failed', 'near_account_pending', 'near_nonce_wait']) expect(describeError(Object.assign(new Error('x'), { code })).hint).not.toMatch(/Hana/);
+  });
+
   it('names the relayer’s refusals and keeps the request ID', () => {
     const info = describeError(relayError(4100, 409, 'near_account_unrecorded'));
     expect(info.hint).toMatch(/still setting up your NEAR account/);
     expect(info.requestId).toBe('req_123');
-    expect(describeError(relayError(4100, 400, 'receiver_not_allowed')).hint).toMatch(/pays only for calls to the contracts Hana allows/);
+    expect(describeError(relayError(4100, 400, 'receiver_not_allowed')).hint).toMatch(/pays only for calls to the contracts Journear allows/);
     expect(describeError(new HanaError(4100, 'x', { reason: 'near_key_unknown' })).hint).toMatch(/isn’t on testnet yet/);
     expect(describeError(relayError('api_unavailable', 503, 'relay_budget_exhausted')).hint).toMatch(/tomorrow/);
   });

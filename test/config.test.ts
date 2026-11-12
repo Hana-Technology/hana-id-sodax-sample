@@ -11,7 +11,7 @@ describe('buildConfig', () => {
     expect(hana.stellar?.networkPassphrase).toBe('Test SDF Network ; September 2015');
   });
 
-  it('reports a missing or placeholder key instead of starting Hana', () => {
+  it('reports a missing or placeholder key instead of starting Journear', () => {
     expect(buildConfig({}).problem).toEqual({ kind: 'missing_key' });
     expect(buildConfig({ VITE_HANA_PUBLISHABLE_KEY: 'pk_test_replace_me' }).problem).toEqual({ kind: 'missing_key' });
     expect(buildConfig({ VITE_HANA_PUBLISHABLE_KEY: 'sk_live_nope' }).problem).toEqual({ kind: 'bad_key' });

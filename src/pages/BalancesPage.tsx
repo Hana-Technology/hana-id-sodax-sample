@@ -43,7 +43,7 @@ const tx = await sodax.spoke.stellar.requestTrustline({
   raw: true,
 });
 
-// In the click: Hana's approval window opens now.
+// In the click: Journear's approval window opens now.
 const wallet = createSodaxStellarProvider(client, {
   networkPassphrase: 'Public Global Stellar Network ; September 2015',
   horizonUrl, sorobanRpcUrl,
@@ -65,7 +65,7 @@ export function BalancesPage() {
   return (
     <>
       <PageHead title="Balances on Base and Stellar">
-        The same two Hana wallets on mainnet: ETH, USDC and EURC on Base, XLM, USDC and EURC on Stellar, with approximate
+        The same two Journear wallets on mainnet: ETH, USDC and EURC on Base, XLM, USDC and EURC on Stellar, with approximate
         USD values. These are the tokens the swap step trades, and the balances it watches after a swap.
       </PageHead>
 
@@ -80,14 +80,14 @@ export function BalancesPage() {
           <BalancesPanel balances={balances} addresses={addresses} mode={mode} />
         ) : (
           <p style={{ margin: 0, color: 'var(--ink-soft)' }}>
-            Sign in (step 1) to see your Hana wallets here, or preview any public address above.
+            Sign in (step 1) to see your Journear wallets here, or preview any public address above.
           </p>
         )}
       </Panel>
 
       <Panel id="reading" title="How the page reads them" code={READ_CODE} codeTitle="Balances and prices (read-only)">
         <p>
-          Balances need no wallet and no Hana call: they are public chain data, read from a public Base RPC and Stellar’s
+          Balances need no wallet and no Journear call: they are public chain data, read from a public Base RPC and Stellar’s
           Horizon (both configurable in <code>.env.local</code>). Prices come from Sodax’s oracle, so the USD values match
           what Sodax itself shows; they are approximate, and the swap’s real output is the solver’s quote.
         </p>
@@ -97,12 +97,12 @@ export function BalancesPage() {
         </p>
       </Panel>
 
-      <Panel id="trustline" title="USDC on Stellar needs a trustline" code={TRUSTLINE_CODE} codeTitle="Sodax builds it, Hana signs it">
+      <Panel id="trustline" title="USDC on Stellar needs a trustline" code={TRUSTLINE_CODE} codeTitle="Sodax builds it, Journear signs it">
         <p>
           A Stellar account can’t hold or receive USDC until it trusts Circle’s issuer: a <code>change_trust</code>{' '}
           operation signed by the account, which locks 0.5 XLM of reserve. A swap that delivers USDC to Stellar fails
           without it, so the swap page asks for it first. “Add USDC trustline” above builds it with Sodax and signs it with
-          the Hana Stellar wallet. It is a Stellar mainnet signature, so Hana signs it only while its mainnet demo is on
+          the Journear Stellar wallet. It is a Stellar mainnet signature, so Journear signs it only while its mainnet demo is on
           for the app (above), under the same per-transaction limit as a swap.
         </p>
       </Panel>

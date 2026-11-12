@@ -1,55 +1,60 @@
-# Hana ID × Sodax integration sample
+# Journear Passport × Sodax integration sample
 
-A small web app that shows, step by step, how a partner adds **Hana ID** (embedded wallets from a Google or email
+A small web app that shows, step by step, how a partner adds **Journear Passport** (embedded wallets from a Google or email
 sign-in) to their own app and uses those wallets with the **Sodax SDK**: a cross-chain swap between Base and Stellar,
-either way, from one of the user's Hana wallets to the other, and, for USDC, Sodax's 1:1 stablecoin bridge. Since SDK
-0.4.0 it also shows the user's **NEAR** account on testnet: a guestbook write that needs no NEAR (Hana's relayer pays
-the fee) and a NEP-413 signature.
+either way, from one of the user's Journear wallets to the other, and, for USDC, Sodax's 1:1 stablecoin bridge. Since SDK
+0.4.0 it also shows the user's **NEAR** account on testnet: a guestbook write that needs no NEAR (Journear's relayer
+pays the fee) and a NEP-413 signature.
 
-It is written the way a partner would write it: Vite, React 18 and TypeScript, plain npm, the Hana SDK installed from
-the tarballs Hana hands over, and only what Hana's partner documentation describes.
+It is written the way a partner would write it: Vite, React 18 and TypeScript, plain npm, the Journear SDK installed from
+the tarballs Journear hands over, and only what Journear's partner documentation describes.
 
 | Step | Page | What it shows |
 |---|---|---|
 | 1 | Connect | `HanaProvider`, sign in with Google or email, sign-in progress and cancel, session restore on reload, log out |
 | 2 | Wallet | The user's EVM and Stellar addresses, testnet balances, the same wallets' mainnet balances, the Support ID |
-| 3 | Sign | `personal_sign`, a Base Sepolia transaction (`eth_signTransaction`, optional broadcast), a Stellar message, each through Hana's approval window |
+| 3 | Sign | `personal_sign`, a Base Sepolia transaction (`eth_signTransaction`, optional broadcast), a Stellar message, each through Journear's approval window |
 | 4 | Identity token | `useIdentityToken()`, its claims (decoded for display), "Share my email" (`useEmailSharing()`, the `email` claim), and a backend (`server/`) that verifies it (a build with no backend shows a note instead) |
 | 5 | NEAR | The user's NEAR testnet account (`hana.near`, SDK 0.4.0); "Write with no NEAR" to a guestbook (`hana.near.activate`, a NEP-366 delegate action, `signDelegateAction`, `relay`) and its latest messages; a NEP-413 message (`signMessage`), checked locally. Testnet only ([below](#near-step-5)) |
 | 6 | Balances | ETH, USDC, EURC on Base and XLM, USDC, EURC on Stellar (mainnet), USD values, Stellar trustlines and "Add USDC trustline" |
-| 7 | Sodax swap | Base → Stellar or Stellar → Base: live quote, "Max" from Hana's own prices, ERC-20 approval, the built intent, Hana's signature, Sodax's status, and the balances updating when the output lands. For USDC ⇄ USDC, a Bridge/Swap switch (Bridge by default): "you receive exactly X (1:1)" and Sodax's available limit |
+| 7 | Sodax swap | Base → Stellar or Stellar → Base: live quote, "Max" from Journear's own prices, ERC-20 approval, the built intent, Journear's signature, Sodax's status, and the balances updating when the output lands. For USDC ⇄ USDC, a Bridge/Swap switch (Bridge by default): "you receive exactly X (1:1)" and Sodax's available limit |
 
 Every action sits next to the code that runs it, and the SDK calls live in small modules you can lift into your own
-app: `src/hana/` (Hana, NEAR in `src/hana/near.ts`), `src/identity/` and `server/` (identity token), `src/sodax/`
-(Sodax), `src/balances/` (balances and prices).
+app: `src/hana/` (Journear, NEAR in `src/hana/near.ts`), `src/identity/` and `server/` (identity token),
+`src/sodax/` (Sodax), `src/balances/` (balances and prices).
 
-> **Test networks, plus one capped mainnet demo.** Hana's test keys (`pk_test_…`) come from the NEAR testnet MPC and
-> are disposable until Hana's address freeze. Sodax has no testnet, so steps 6 and 7 use **Base and Stellar mainnet**
-> under Hana's sandbox "mainnet demo" exception (below, on for this sample's app): real funds on test custody.
+> **Journear Passport was called Hana ID.** The page, this README and the error texts use the new names ("Journear
+> Passport", "Journear" for the company, "Passport Home"). The SDK packages and their symbols keep their old names:
+> `@hana-id/*`, `createHana`, `HanaProvider`, `useHana`, `HanaError`, the `VITE_HANA_*` and `HANA_*` variables, and the
+> `hana-id-*` hosts.
+
+> **Test networks, plus one capped mainnet demo.** Journear's test keys (`pk_test_…`) come from the NEAR testnet MPC and
+> are disposable until Journear's address freeze. Sodax has no testnet, so steps 6 and 7 use **Base and Stellar mainnet**
+> under Journear's sandbox "mainnet demo" exception (below, on for this sample's app): real funds on test custody.
 > Keep less than $10 in the wallet.
 
 ## Prerequisites
 
 - Node 22 or later and npm.
 - Chrome, Edge, Firefox or Safari (recent versions), with pop-ups allowed for `http://localhost:5173`.
-- A Hana test app on `sandbox-dev` (Hana creates it for you, below) whose allowed origins include
+- A Journear test app on `sandbox-dev` (Journear creates it for you, below) whose allowed origins include
   `http://localhost:5173`.
-- A Google account Hana has added as a test user of its shared Google login (below), or email login turned on for the
+- A Google account Journear has added as a test user of its shared Google login (below), or email login turned on for the
   app.
 
 ## Get a publishable key
 
-Hana's partner guide is `docs/integration.md` (Hana sends it with the SDK): section 1 covers this, section 5 the
-origins and section 6 the Google client. During the pilot **Hana creates your organisation, registers your scope on
+Journear's partner guide is `docs/integration.md` (Journear sends it with the SDK): section 1 covers this, section 5 the
+origins and section 6 the Google client. During the pilot **Journear creates your organisation, registers your scope on
 chain and creates your test app**; you don't create them in the portal yourself.
 
-> **Google sign-in on sandbox-dev works only for Hana's test users.** Hana's shared Google login runs on a Google
-> consent screen in testing mode, so Google lets through only the Google accounts Hana has added as test users.
+> **Google sign-in on sandbox-dev works only for Journear's test users.** Journear's shared Google login runs on a Google
+> consent screen in testing mode, so Google lets through only the Google accounts Journear has added as test users.
 > Anyone else gets Google's "Access blocked: … has not completed the Google verification process" and never reaches
-> Hana. Send Hana the Google address of everyone who will sign in: your developers and testers (and the people who
+> Journear. Send Journear the Google address of everyone who will sign in: your developers and testers (and the people who
 > will use the partner portal). This applies to the hosted demo too. Email login isn't affected.
 
-1. **Send Hana:**
+1. **Send Journear:**
    - the Google address of each person who will manage the app as an **owner** (up to 5). Each becomes an on-chain
      owner of your scope and stays one, even after leaving your organisation, until another on-chain owner removes them
      (a proposal and the contract's timelock), so name only people who should hold that;
@@ -59,32 +64,32 @@ chain and creates your test app**; you don't create them in the portal yourself.
      `http://localhost:5173` for this sample;
    - the Google addresses to add as **test users** (above).
 
-   Nothing about Google clients: your scope starts on Hana's shared Google client (step 5).
-2. **Accept the invite first.** Hana invites your first owner by email ("You're invited to {org} on Hana ID"). Open it
+   Nothing about Google clients: your scope starts on Journear's shared Google client (step 5).
+2. **Accept the invite first.** Journear invites your first owner by email ("You're invited to {org} on Journear Passport"). Open it
    and click **Sign in with Google to accept**, with the Google account it was sent to (the link works once, for that
-   address only, and expires after 7 days). This comes first: Hana can register your scope only once your owners have
+   address only, and expires after 7 days). This comes first: Journear can register your scope only once your owners have
    accepted, because their Google accounts become its **on-chain owners**. Later, sign in at the portal for sandbox-dev,
    <https://hana-id-console-sandbox-dev.tingtc.workers.dev>, with **Sign in with Google**.
-3. **Hana registers your scope and creates the test app**, then sends you:
+3. **Journear registers your scope and creates the test app**, then sends you:
    - its **publishable key**, `pk_test_…`: public by design, it ships in your page;
    - its **app id**, `app_…`: your backend checks identity tokens against it;
-   - the SDK tarballs with their checksums ([below](#the-hana-sdk-in-vendor)) and the partner guide.
+   - the SDK tarballs with their checksums ([below](#the-journear-sdk-in-vendor)) and the partner guide.
 
    Both values are also in the header of the app's page in the portal, each with a Copy button. The identity token
    issuer and its key thumbprints, if you pin them (recommended for anything of value), are in the guide's section 15.
 4. **Allowed origins.** If `http://localhost:5173` wasn't in your first list, add it on the app's **Origins** tab,
    exactly (scheme, host and port, no path). Adding an origin needs the signed-in person to be an **on-chain owner** of
-   the app's scope. Your first owner is one once Hana registers the scope. An owner invited after that isn't, and sees
+   the app's scope. Your first owner is one once Journear registers the scope. An owner invited after that isn't, and sees
    one line naming the on-chain owners instead of the form, until an on-chain owner adds them: the scope's page ("Google
    clients and on-chain owners"), **Propose: set the on-chain owners to your organisation's owners**, then, after the
    contract's timelock, **Execute** (any owner). An addition is confirmed with Google, then announced by email to your
-   security contacts and to Hana (within about 5 minutes). A loopback origin (`http://localhost:<port>`) on a test app
+   security contacts and to Journear (within about 5 minutes). A loopback origin (`http://localhost:<port>`) on a test app
    in the sandbox takes effect as soon as it is announced; any other origin 60 seconds after the announcement on
    sandbox-dev, 24 hours in production. (While nobody has signed in to your scope yet, any origin takes effect when
    announced.) Removing an origin takes effect at once and signs out the users who signed in there.
-5. **Google sign-in** uses Hana's shared Google client: nothing to set up in Google Cloud, only the test users above.
+5. **Google sign-in** uses Journear's shared Google client: nothing to set up in Google Cloud, only the test users above.
    To use your own client instead, an on-chain owner adds it in the portal from the scope's page (**Add your own Google
-   client**), with a sign-in on that client that proves it is yours; the addition waits the contract's timelock. Hana
+   client**), with a sign-in on that client that proves it is yours; the addition waits the contract's timelock. Journear
    doesn't register a client ID you send. Your users' addresses are the same either way (guide section 6).
 6. **Email sign-in** is off until an owner turns it on from the app's **Email login** page, in two steps, each
    confirmed with Google: first for the app, then an on-chain owner adds the scope's email client, which waits the
@@ -94,7 +99,7 @@ chain and creates your test app**; you don't create them in the portal yourself.
    sharing** setting: partner portal, the app's **Login & sessions** page, "When the app asks" (`on_request`). Until it
    is on, the button answers `email_sharing_unavailable` (`off`).
 
-The page only works on an allowed origin. On any other origin Hana's vault stays silent, and after about 3 seconds
+The page only works on an allowed origin. On any other origin Journear's vault stays silent, and after about 3 seconds
 the Connect page shows `vault_unavailable` with reason `no_answer` (its `data.origin` names the page's origin).
 That is also why the dev server refuses to start on another port (`strictPort`): if something else holds 5173, free
 the port rather than letting Vite pick 5174.
@@ -103,7 +108,7 @@ the port rather than letting Vite pick 5174.
 
 ```sh
 cp .env.example .env.local      # then put your pk_test_ key (and app id) in it
-npm install                     # installs the Hana SDK from vendor/*.tgz
+npm install                     # installs the Journear SDK from vendor/*.tgz
 npm run dev                     # http://localhost:5173
 npm run server                  # second terminal: the identity token backend on 127.0.0.1:8787
 ```
@@ -115,15 +120,17 @@ npm run typecheck               # page, server and tests
 npm test                        # unit tests (no network): config, errors, which failures read as "busy" and
                                 # which limits have their own message, Support ID,
                                 # token decoding, the backend, the page with and without a backend (VITE_HAS_BACKEND),
-                                # amount formatting, the cap, "Max" (Hana's prices) and over-cap helpers, the token list,
+                                # amount formatting, the cap, "Max" (Journear's prices) and over-cap helpers, the token list,
                                 # Horizon parsing,
                                 # the check that a built swap or bridge belongs to the signed-in wallets, the mainnet
                                 # demo state and the plain-language mainnet refusals, the bridge (pairs, default and
                                 # switch, limits and decimals, submit and status with a mocked Sodax), the tracker's
-                                # stages and its "Hand it to Sodax" lines, the signed-out notice, and NEAR: its
-                                # config, the guestbook text rule, untrusted messages (made safe, rendered as text),
-                                # key and guestbook reads against a fake RPC, the delegate action's bytes and nonce,
-                                # activation, the near_account_unrecorded retry, NEP-413 checking, the relayer's errors
+                                # stages and its "Hand it to Sodax" lines, the signed-out notice, Journear Passport's
+                                # elements (sign-in card, chip, alerts, mark) and that journear.css stays scoped
+                                # and passes WCAG AA, and NEAR: its config, the guestbook text rule, untrusted
+                                # messages (made safe, rendered as text), key and guestbook reads against a fake RPC,
+                                # the delegate action's bytes and nonce, activation, the near_account_unrecorded
+                                # retry, NEP-413 checking, the relayer's errors
 npm run build                   # production build into dist/
 ```
 
@@ -138,14 +145,14 @@ npm run build                   # production build into dist/
 | `VITE_STELLAR_HORIZON` | page | Optional: your own Stellar mainnet Horizon (default `https://horizon.stellar.org`) |
 | `VITE_STELLAR_SOROBAN_RPC` | page | Optional: your own Stellar mainnet Soroban RPC (default `https://rpc.ankr.com/stellar_soroban`, the one Sodax's config uses) |
 | `VITE_NEAR_RPC` | page | Optional: your own NEAR testnet RPC (default `https://test.rpc.fastnear.com`; `https://rpc.testnet.near.org` stays as fallback). The NEAR step reads the user's key and the guestbook there |
-| `VITE_NEAR_GUESTBOOK` | page | Optional: the guestbook the NEAR step writes to (default `hana-id-guestbook-dev1.testnet`, Hana's on sandbox-dev). Must be a `.testnet` account, else the step writes nothing; Hana's relayer pays only for the contracts Hana allows |
+| `VITE_NEAR_GUESTBOOK` | page | Optional: the guestbook the NEAR step writes to (default `hana-id-guestbook-dev1.testnet`, Journear's on sandbox-dev). Must be a `.testnet` account, else the step writes nothing; Journear's relayer pays only for the contracts Journear allows |
 | `VITE_HAS_BACKEND` | page | Optional: `true` or `false`, whether the backend (`npm run server`) answers at `/api`. Default: on under `npm run dev`, off in a production build (below) |
 | `HANA_APP_ID` | server | Your `app_…` id. It is the token's `aud`, not the publishable key |
 | `HANA_IDENTITY_ISSUER` | server | `https://hana-id-api-sandbox-dev.tingtc.workers.dev/v1/identity` on sandbox-dev |
 | `HANA_IDENTITY_PINS` | server | Optional, comma-separated key thumbprints |
 
 The public mainnet endpoints are rate-limited and fine for a demo. For anything busier, use your own RPC provider: the
-same three variables. The balances, Sodax's transaction building (`new Sodax({ chains: … })`) and Hana's Sodax
+same three variables. The balances, Sodax's transaction building (`new Sodax({ chains: … })`) and Journear's Sodax
 providers all read the same nodes.
 
 ### A build with no backend
@@ -163,21 +170,21 @@ time: restart or rebuild after changing it.
 
 ### When a service is busy
 
-The demo runs on free tiers and public endpoints, so now and then Hana's API, Sodax or a public RPC limits it. Every
+The demo runs on free tiers and public endpoints, so now and then Journear's API, Sodax or a public RPC limits it. Every
 such failure shows the same notice, "**The demo is busy right now.** Please try again in a few minutes.", with the
 code, reason and request ID (or the service's own message) in small print under it, and "Copy details for support"
-for Hana's errors. The page never retries by itself: trying again is the user's click. What counts
+for Journear's errors. The page never retries by itself: trying again is the user's click. What counts
 (`src/hana/errors.ts` `isBusy`, shown by `BusyNotice` in `src/ui/Notice.tsx`):
 
 | Source | Counts as busy |
 |---|---|
-| Hana | `rate_limited` (apart from the longer limits below); `api_unavailable` with no `data.reason`, or `email_match_unavailable` / `path_unconfirmed`, or (NEAR's relayer) `relayer_busy` / `relayer_unavailable` / `near_unavailable` / `near_rpc_unavailable` / `rate_limiter_unavailable` / `directory_unavailable`; `identity_unavailable` with no reason |
+| Journear | `rate_limited` (apart from the longer limits below); `api_unavailable` with no `data.reason`, or `email_match_unavailable` / `path_unconfirmed`, or (NEAR's relayer) `relayer_busy` / `relayer_unavailable` / `near_unavailable` / `near_rpc_unavailable` / `rate_limiter_unavailable` / `directory_unavailable`; `identity_unavailable` with no reason |
 | Any HTTP answer | 429 and 503: a `status` on the error, its `data`, its `response` or a `cause`, or in the message ("Horizon answered 429", viem's "Status: 503") |
 | Sodax | The page's own pause after Sodax failed (`SODAX_UNAVAILABLE`, `src/sodax/cooldown.ts`), a failure with code `429` or `503`, "too many requests" |
 | Any message | "rate limit", "quota", "service unavailable", "temporarily blocked" |
 
 Everything else keeps its own message: `api_unavailable` with `mainnet_demo_unconfirmed` ("try again in a few
-seconds"), `path_disputed` or `consent_not_recorded`, `identity_unavailable` with `no_share`, Hana's own `busy` (a
+seconds"), `path_disputed` or `consent_not_recorded`, `identity_unavailable` with `no_share`, Journear's own `busy` (a
 sign-in or key export is in progress), the mainnet refusals, and Sodax's solver refusals.
 
 **Limits with a longer wait** get their own message instead, since "a few minutes" would understate them
@@ -187,29 +194,29 @@ sign-in or key export is in progress), the mainnet refusals, and Sodax's solver 
 |---|---|---|
 | `exportKey()` (Wallet) | 3 exports an hour for each wallet (section 4) | "Key exports are limited to 3 an hour for each wallet. Please try again later: it can take up to an hour." |
 | The identity token (Identity token) | a few a minute per session and user, and the app's quota per minute and per hour (section 15) | "Identity tokens are limited each minute for every session, and each hour for the whole app. Please try again in a minute. If this keeps showing, the hourly limit is used up: it can take up to an hour." |
-| A gasless NEAR write (NEAR) | Hana's relayer: per minute and per day, per account and per app | "Free NEAR writes are limited each minute and each day, for every account and for the whole app. Please try again in a minute. If this keeps showing, today's limit is used up." |
+| A gasless NEAR write (NEAR) | Journear's relayer: per minute and per day, per account and per app | "Free NEAR writes are limited each minute and each day, for every account and for the whole app. Please try again in a minute. If this keeps showing, today's limit is used up." |
 | The same, `data.reason: 'app_budget_exhausted'` | the app's daily NEAR budget at the relayer | "This app has used up today's free NEAR writes. Please try again tomorrow (UTC)." |
 
 If the error carries a retry time (`retryAfterMs`, `retryAfterS` or `retryAtMs` in `data`), the message says "Please
 try again in about N minutes" instead. SDK 0.4.0's `rate_limited` carries none. A key export's limit is normally
-shown in Hana's export window, not returned to the page (`exportKey()` has already resolved by then), so the Wallet
+shown in Journear's export window, not returned to the page (`exportKey()` has already resolved by then), so the Wallet
 page also states it up front.
 
-### Signed out by Hana
+### Signed out by Journear
 
-A user can sign this device out of the app from Hana's own page (Hana Home), from another device ("log out other
+A user can sign this device out of the app from Journear's own page (Passport Home), from another device ("log out other
 devices"), or by signing in to the app again in another tab. An open tab then ends its session within about a minute,
-and Hana tells the page why: the `disconnect` event has `reason: 'signed_out'` (SDK 0.3.1), and a request refused for
+and Journear tells the page why: the `disconnect` event has `reason: 'signed_out'` (SDK 0.3.1), and a request refused for
 it rejects with 4900 and `data.reason: 'signed_out'` (the guide's sections 3 and 4). The vault is fine, so the sample
-asks for a new sign-in, not a reload: "**Signed out.** You were signed out on this device (from Hana Home, another tab
+asks for a new sign-in, not a reload: "**Signed out.** You were signed out on this device (from Passport Home, another tab
 or another device). Sign in again." with a link to Connect, on every page, until the user signs in again
 (`src/ui/SignedOutNotice.tsx`, listening with `useHanaEvent('disconnect', …)`). A refused request's error box says the
 same (`src/hana/errors.ts`, `4900:signed_out`). A `disconnect` without a reason shows no notice, and a plain 4900 keeps
-"The connection to Hana was lost. Reload the page and sign in again."
+"The connection to Journear was lost. Reload the page and sign in again."
 
-## The Hana SDK in `vendor/`
+## The Journear SDK in `vendor/`
 
-The `@hana-id/*` packages aren't on a registry yet, so Hana sends tarballs of one release and you commit them:
+The `@hana-id/*` packages aren't on a registry yet, so Journear sends tarballs of one release and you commit them:
 
 ```
 vendor/hana-id-core-0.4.0.tgz     always (the others depend on it); @hana-id/core/near: the NEAR borsh codec, nearDelegateNonce
@@ -219,26 +226,32 @@ vendor/hana-id-sodax-0.4.0.tgz    the Sodax wallet providers
 vendor/SHA256SUMS                 check with: (cd vendor && shasum -a 256 -c SHA256SUMS)
 ```
 
-Check them against Hana's checksums before you commit them (the guide's section 2: `shasum -a 256 *.tgz`).
+Check them against Journear's checksums before you commit them (the guide's section 2: `shasum -a 256 *.tgz`).
 `package.json` depends on them by path (`"@hana-id/web": "file:vendor/hana-id-web-0.4.0.tgz"`), so every install gets
 the same bytes, and plain `npm install` installs all four (the guide's `npm install ./hana-id-core-0.4.0.tgz …` lines
 are how you add them to your own app). Install all four together: `@hana-id/web` and `@hana-id/sodax` depend on
 `@hana-id/core`, and npm would otherwise look for it on the registry. `@hana-id/sodax` also needs the `@sodax/types`
 your `@sodax/sdk` pins (2.2.0 here).
 
-These are SDK **0.4.0**, packed from Hana's `develop` @ `6ab570b1` (2026-11-12, the NEAR merge, the code sandbox-dev
-runs) with `pnpm run pack:check` passing; 0.4.0 is not yet tagged on Hana's `main`, so a release build may differ in
-bytes (re-check `SHA256SUMS` when Hana sends the tagged tarballs). Over 0.3.1 it adds a **NEAR wallet**: `hana.near`
-(`accountId`, `publicKey`, `signTransaction`, `signDelegateAction`, `signMessage`, `relay`, `activate`),
-`hana.addresses.near` and `hana.exportKey('near')` (the React hook's `exportKey` is typed for Stellar and EVM only; call
-`client.exportKey('near')`). Nothing in an app written for 0.3.x has to change, and `@hana-id/react` has no NEAR hook:
-use `useHana().client.near` and `useHana().addresses.near`, as the NEAR step does. 0.3.1 added `disconnect`'s `reason: 'signed_out'` (Hana signed this device out: the sample's "Signed out" notice, below)
+These are SDK **0.4.0**, packed from Journear's hana-id repository at `develop` @ `b37ebb51` (2026-11-12: the NEAR
+support and the Journear Passport copy, the code sandbox-dev runs) with the guide's steps (`pnpm run pack:check`
+passing, then `pnpm pack` for each package). They are **not from a release tag**: 0.4.0 is not yet tagged on
+Journear's `main`, so a release build may differ in bytes; check `SHA256SUMS` again when Journear sends the tagged
+tarballs. Over 0.3.1 it adds a **NEAR wallet**: `hana.near` (`accountId`, `publicKey`, `signTransaction`,
+`signDelegateAction`, `signMessage`, `relay`, `activate`), `hana.addresses.near` and `hana.exportKey('near')` (the
+React hook's `exportKey` is typed for Stellar and EVM only; call `client.exportKey('near')`). It also carries Journear
+Passport's names in the SDK's own texts: its error messages, the vault launcher's labels ("Review in Journear
+Passport", …) and the wallet name in pickers (EIP-6963, Stellar Wallets Kit); codes, symbols and package names are
+unchanged, so match on codes, never on messages (this sample does). Nothing in an app written for 0.3.x has to change,
+and `@hana-id/react` has no NEAR hook: use `useHana().client.near` and `useHana().addresses.near`, as the NEAR step
+does. 0.3.1 added `disconnect`'s `reason: 'signed_out'` (Journear signed this device out: the sample's "Signed out"
+notice, below)
 and `launcher`'s `clickable`; nothing in an app written for 0.3.0 has to change. 0.3.0 added email sharing
-(`useEmailSharing()`, `hana.requestEmailSharing()`), Hana's live mainnet demo prices (`hana.mainnetDemo.prices`) and
+(`useEmailSharing()`, `hana.requestEmailSharing()`), Journear's live mainnet demo prices (`hana.mainnetDemo.prices`) and
 `useMainnetDemo()`. After replacing the tarballs, run `npm install` and restart `npm run dev` with `--force` (or delete
 `node_modules/.vite`): Vite's pre-bundled copy of the old SDK otherwise keeps being served.
 
-## How the pages map to Hana's partner guide
+## How the pages map to Journear's partner guide
 
 | Page | `docs/integration.md` |
 |---|---|
@@ -247,20 +260,20 @@ and `launcher`'s `clickable`; nothing in an app written for 0.3.0 has to change.
 | Sign | 8 "Signing" (EVM, Stellar), 5 (popups and clicks) |
 | Identity token | 15 "Identity token (your backend)", "Email sharing" and "Support ID from the `sub`"; `server/verify.ts` is its "Verify it (Node, jose)" code |
 | NEAR | 8 "Signing", "NEAR" (the account, gasless with `relay` and `activate`, NEP-413), 5 (popups and clicks), 12 (a test app signs NEAR testnet only) |
-| Balances | 3 (`hana.addresses`); balances are chain reads, not Hana calls; the trustline is 8 "Signing" (Stellar) through 11 |
+| Balances | 3 (`hana.addresses`); balances are chain reads, not Journear calls; the trustline is 8 "Signing" (Stellar) through 11 |
 | Sodax swap | 11 "Sodax adapter", 12 (why a test key stops at mainnet) |
 | Every error box | 13 "Errors" and "Getting help": the error code, `data.reason`, the API request ID (`error.requestId`) and the Support ID, with a "Copy details for support" button |
 
 Three things the guide asks of every page, which this sample follows:
 
 - **Call `login()` and every signing method directly in the click handler**, before any `await`, so the browser lets
-  Hana open its window. Anything slow (nonce and fees, a Sodax quote, the allowance check, building the swap, building
+  Journear open its window. Anything slow (nonce and fees, a Sodax quote, the allowance check, building the swap, building
   a trustline, NEAR's key nonce and block height, activating a new NEAR account) happens before the click.
-- **Keep Hana's 320×72 px button (bottom right) uncovered**: it appears when a browser blocks the window.
+- **Keep Journear's 320×72 px button (bottom right) uncovered**: it appears when a browser blocks the window.
 - **Allow the vault in your CSP** if you set one: `frame-src https://hana-id-vault-sandbox-dev.tingtc.workers.dev`,
   plus in `connect-src` your RPCs (Base Sepolia, Base, Stellar Horizon and Soroban RPC), `https://api.sodax.com`,
   Sonic's RPC (Sodax's hub), and for NEAR your NEAR testnet RPCs (`https://test.rpc.fastnear.com`,
-  `https://rpc.testnet.near.org`) and Hana's API, `https://hana-id-api-sandbox-dev.tingtc.workers.dev`
+  `https://rpc.testnet.near.org`) and Journear's API, `https://hana-id-api-sandbox-dev.tingtc.workers.dev`
   (`hana.near.relay` and `activate` call it from your page). The dev server and this sample's `public/_headers` set no
   CSP, so nothing here blocks them.
 
@@ -276,19 +289,19 @@ app's scope, on **NEAR testnet**. It exists on chain only once something is sent
 - **Write with no NEAR**: a message to the guestbook (`hana-id-guestbook-dev1.testnet` on sandbox-dev), which the user
   pays nothing for:
   1. *Before the click.* The page reads the user's key (its nonce and the final block height) when the step opens, and
-     again when the user focuses or types in the message box. A brand-new account isn't on testnet, and Hana won't sign
+     again when the user focuses or types in the message box. A brand-new account isn't on testnet, and Journear won't sign
      a test app's delegate action for it (`near_key_unknown`), so on that first sign of interest the page calls
-     `hana.near.activate()`: Hana's relayer creates the account (a zero-value transfer, no window).
+     `hana.near.activate()`: Journear's relayer creates the account (a zero-value transfer, no window).
   2. *In the click.* With a read under a minute old, the click builds the borsh NEP-366 `DelegateAction`
      (`add_message({ text })`, 10 Tgas, no deposit, `nearDelegateNonce` from `@hana-id/core/near`, expiring 600 blocks
-     after the read) and calls `hana.near.signDelegateAction` before any `await`, so Hana's window opens. Without a
+     after the read) and calls `hana.near.signDelegateAction` before any `await`, so Journear's window opens. Without a
      fresh read, the click calls `client.prepareApproval()` first (the window opens now), reads and activates, then
      signs into that window.
-  3. `hana.near.relay({ network: 'testnet', signedDelegateAction })`: Hana's relayer wraps it in its own transaction and
+  3. `hana.near.relay({ network: 'testnet', signedDelegateAction })`: Journear's relayer wraps it in its own transaction and
      pays the gas. The page shows the transaction on NearBlocks and reads the guestbook until the message shows.
 
-  Right after a sign-in, Hana's API answers `activate` and `relay` with **409 `near_account_unrecorded`** for a few
-  seconds (Hana records the user's NEAR account for your app in the background just after login). The page retries
+  Right after a sign-in, Journear's API answers `activate` and `relay` with **409 `near_account_unrecorded`** for a few
+  seconds (Journear records the user's NEAR account for your app in the background just after login). The page retries
   for about 20 s with a growing pause (`retryWhileUnrecorded`), and twice on `relayer_busy`; a refused call sent
   nothing. After a nonce or expiry refusal it reads the key again, so the next click doesn't reuse a stale read.
   Every other refusal reads in plain words (`src/hana/errors.ts`, the NEAR rows), with the code, reason and request ID
@@ -304,16 +317,16 @@ app's scope, on **NEAR testnet**. It exists on chain only once something is sent
 
 **Testnet only, and gated.** Every NEAR call names `network: 'testnet'`, the guestbook must be a `.testnet` account
 (`nearTestnetConfig`), and the step shows nothing to sign unless the client's key is a test key (`client.testApp`).
-A test app's Hana refuses NEAR mainnet (4100 `mainnet_not_allowed`): Hana's mainnet demo covers Base and Stellar only,
+A test app's Journear refuses NEAR mainnet (4100 `mainnet_not_allowed`): Journear's mainnet demo covers Base and Stellar only,
 never NEAR. The Sodax and Balances pages are untouched. There is no separate mainnet build of this sample: the hosted
 demo is the same build with the same test key, so the NEAR step there is on NEAR testnet like everywhere else. Never
 fund a test app's NEAR account on mainnet.
 
-**What your app needs for the relayer** (Hana's API, `POST /v1/near/relay` and `/v1/near/activate`): your publishable
-key and a page origin in force for the app (the same origins the vault needs: if Hana loads on the page, these pass);
-an app that isn't suspended; the user signed in through SDK 0.4.0, so Hana's vault records their NEAR account for your
-app's scope (that is what `near_account_unrecorded` waits for); and, on sandbox-dev, a call Hana's relayer pays for:
-zero-deposit function calls of at most 10 Tgas to the contracts Hana allows (today, the guestbook above;
+**What your app needs for the relayer** (Journear's API, `POST /v1/near/relay` and `/v1/near/activate`): your publishable
+key and a page origin in force for the app (the same origins the vault needs: if Journear loads on the page, these pass);
+an app that isn't suspended; the user signed in through SDK 0.4.0, so Journear's vault records their NEAR account for your
+app's scope (that is what `near_account_unrecorded` waits for); and, on sandbox-dev, a call Journear's relayer pays for:
+zero-deposit function calls of at most 10 Tgas to the contracts Journear allows (today, the guestbook above;
 `receiver_not_allowed` otherwise). Limits: per account and per app each day, and a small daily NEAR budget per app
 (`app_budget_exhausted`, "try again tomorrow (UTC)").
 
@@ -323,16 +336,16 @@ section 8 has it with `@near-js/transactions`) and `client.exportKey('near')`.
 ## The mainnet demo (steps 6 and 7)
 
 Sodax runs on **mainnet only**: its hub is Sonic mainnet and every spoke (Base, Stellar, …) is a mainnet deployment.
-There is no Sodax testnet. A test app's Hana keys, on the other hand, sign for test networks only. To show a real
-swap anyway, Hana runs a **sandbox-only "mainnet demo"** exception, which Hana staff turn on per app (it is on for
+There is no Sodax testnet. A test app's Journear keys, on the other hand, sign for test networks only. To show a real
+swap anyway, Journear runs a **sandbox-only "mainnet demo"** exception, which Journear staff turn on per app (it is on for
 this sample's app on `sandbox-dev`; partner apps can't get it, and it doesn't exist in production). Under it
 (`docs/integration.md` section 12):
 
-- Hana signs on **Base (8453)** and **Stellar's public network** for that app, every request through Hana's window,
+- Journear signs on **Base (8453)** and **Stellar's public network** for that app, every request through Journear's window,
   never auto-approved;
-- each transaction may move **at most $9.99, fee included**, valued by Hana with its own, deliberately high prices for
+- each transaction may move **at most $9.99, fee included**, valued by Journear with its own, deliberately high prices for
   ETH, XLM, USDC and EURC (not the page's price source);
-- Hana's window shows a red banner, **"Real funds, test custody: these funds may be lost"**, the request's value and
+- Journear's window shows a red banner, **"Real funds, test custody: these funds may be lost"**, the request's value and
   the wallet's balance. The pages show the same red warning.
 
 **What the page learns.** `useMainnetDemo()` (`@hana-id/react`) gives `{ demo, known }`. `demo` is `hana.mainnetDemo`:
@@ -340,7 +353,7 @@ the rules the vault announced (`evmChains: [8453]`, the Stellar passphrase, `txC
 fixed table's review and expiry dates and `prices`, the prices in force), or `null`. `known` is false until
 `hana.ready` resolves, so `known && !demo` is off, and `!known` is not known yet. Balances and Sodax swap show it
 under the red warning: on, the networks, the cap and **the prices in force with their source** (each asset `live` or
-`fixed`; live is CoinGecko's market price plus 5%, rounded up, within a band per asset, and `fixed` is Hana's reviewed
+`fixed`; live is CoinGecko's market price plus 5%, rounded up, within a band per asset, and `fixed` is Journear's reviewed
 table); off, why every mainnet signature will be refused; not known yet, "checking".
 
 **Refusals** come before any window, with nothing signed, and each has its own message
@@ -349,19 +362,19 @@ table); off, why every mainnet signature will be refused; not known yet, "checki
 | `data.reason` (code `4100` unless noted) | Meaning | What the page says / does |
 |---|---|---|
 | `mainnet_not_allowed` | The demo is off for the app, or the request names another mainnet | "Mainnet signing is off for this app", or which networks the demo covers |
-| `mainnet_demo_over_cap` (`data.usd`, `data.capUsd`, strings such as `"$12.40"`, rounded up) | Hana values the request above the cap | Hana's value against the cap, and a "Use … instead" button with Hana's own max (or the amount scaled by Hana's value) |
-| `mainnet_demo_unknown_call` | Hana can't tell how much the request could move | "Hana couldn't value this request", with the support details. On a bridge: Hana's vault can't value bridges yet (support is being added), nothing was signed, use Swap above |
-| `mainnet_demo_unpriced` | It moves an asset Hana has no price for | Hana prices ETH, XLM, USDC and EURC only |
-| `mainnet_demo_prices_stale` | Hana's price table expired | Nothing is signed until Hana reviews it: tell Hana |
-| `mainnet_demo_unconfirmed` (code `api_unavailable`) | The vault couldn't confirm with Hana's API that the demo is still on | Try again in a few seconds |
+| `mainnet_demo_over_cap` (`data.usd`, `data.capUsd`, strings such as `"$12.40"`, rounded up) | Journear values the request above the cap | Journear's value against the cap, and a "Use … instead" button with Journear's own max (or the amount scaled by Journear's value) |
+| `mainnet_demo_unknown_call` | Journear can't tell how much the request could move | "Journear couldn't value this request", with the support details. On a bridge: Journear's vault can't value bridges yet (support is being added), nothing was signed, use Swap above |
+| `mainnet_demo_unpriced` | It moves an asset Journear has no price for | Journear prices ETH, XLM, USDC and EURC only |
+| `mainnet_demo_prices_stale` | Journear's price table expired | Nothing is signed until Journear reviews it: tell Journear |
+| `mainnet_demo_unconfirmed` (code `api_unavailable`) | The vault couldn't confirm with Journear's API that the demo is still on | Try again in a few seconds |
 
-**"Max" uses Hana's own numbers.** `hana.mainnetDemo.prices` gives the prices the vault values with, so the page
-values a swap the way Hana does (the amount at `prices.assets[sym].usdMicros`, plus the most the fee can cost in the
+**"Max" uses Journear's own numbers.** `hana.mainnetDemo.prices` gives the prices the vault values with, so the page
+values a swap the way Journear does (the amount at `prices.assets[sym].usdMicros`, plus the most the fee can cost in the
 native asset) and compares with `txCapUsdMicros` before the click. "Max" is the most that fits, fee included, with a 2%
 margin for prices moving between the read and the click, and never more than the wallet can spend after gas
-(`src/swap/limits.ts` `hanaMaxAmount`). The swap page shows Hana's price, source and value next to the amount. If the
+(`src/swap/limits.ts` `hanaMaxAmount`). The swap page shows Journear's price, source and value next to the amount. If the
 vault sends no prices (`prices === null`, an older vault), the page falls back to its earlier behaviour: "Max $9" and
-the cap check by Sodax's oracle, and after a refusal the amount scaled by Hana's value (`amountUnderCap`).
+the cap check by Sodax's oracle, and after a refusal the amount scaled by Journear's value (`amountUnderCap`).
 
 | | Any test key | Needs the demo on for the app |
 |---|---|---|
@@ -375,11 +388,11 @@ the cap check by Sodax's oracle, and after a refusal the amount scaled by Hana's
 | Sign and send the swap, either direction, then Sodax's status and the balance watch | | yes |
 | Bridge limit, allowance check, building the bridge (`createBridgeIntent({ raw: true })`) | yes (Stellar: the account must hold the input) | |
 | Sign and send a bridge | | yes, and a vault that can value bridges (below) |
-| Hana's Sodax provider on Base Sepolia (0 ETH self-transfer) | yes (needs Base Sepolia ETH) | |
+| Journear's Sodax provider on Base Sepolia (0 ETH self-transfer) | yes (needs Base Sepolia ETH) | |
 
 ### Demo script
 
-1. Sign in on Connect (step 1), with a Google account Hana has added as a test user (or by email, if it is on for the
+1. Sign in on Connect (step 1), with a Google account Journear has added as a test user (or by email, if it is on for the
    app). Open Balances (step 6): both wallets show zero, and Stellar says "Not on Stellar mainnet yet".
 2. Fund the wallet, **less than $10 in total**:
    - about $5 of **ETH on Base** to the EVM address (copy it from the Base card), from any wallet or exchange that
@@ -387,14 +400,14 @@ the cap check by Sodax's oracle, and after a refusal the amount scaled by Hana's
    - about **5 XLM** to the Stellar address. 1 XLM creates the account, each trustline locks 0.5 XLM more, and the rest
      pays fees.
 3. Press **Refresh**: ETH and XLM appear with their USD values. USDC on Stellar shows "No trustline": press **Add USDC
-   trustline** and approve in Hana's window (a Stellar mainnet signature, under the demo).
+   trustline** and approve in Journear's window (a Stellar mainnet signature, under the demo).
 4. Open Sodax swap (step 7). **Base → Stellar**, pay **ETH**, receive **USDC** (or XLM). Press **Max** (the most
-   Hana's $9.99 limit lets through at Hana's own prices), or type an amount; the quote updates as you type. Check "you
+   Journear's $9.99 limit lets through at Journear's own prices), or type an amount; the quote updates as you type. Check "you
    receive about" and the USD estimate.
-5. **Build swap**: the page checks what the swap needs (trustline, balance, Hana's $9.99 cap by Hana's own prices) and
+5. **Build swap**: the page checks what the swap needs (trustline, balance, Journear's $9.99 cap by Journear's own prices) and
    builds the intent; it shows what is sent, the minimum received and the intent hash.
-6. **Swap with Hana**: Hana's window opens with its value of the swap; approve. If Hana still values it over $9.99 (the
-   fee or the prices moved), nothing opens: the page shows Hana's value and a "Use … instead" button; press it, build
+6. **Swap with Journear**: Journear's window opens with its value of the swap; approve. If Journear still values it over $9.99 (the
+   fee or the prices moved), nothing opens: the page shows Journear's value and a "Use … instead" button; press it, build
    again and swap. The page links the Base transaction (Basescan), hands it to Sodax,
    and shows Sodax's status (relay, the intent on Sonic, the solver) while it polls your USDC balance on Stellar. If
    Sodax can't be reached or doesn't take the hand-off, the step says the transaction is already sent and the status
@@ -404,15 +417,15 @@ the cap check by Sodax's oracle, and after a refusal the amount scaled by Hana's
 8. **New swap**, switch to **Stellar → Base**, pay USDC (or XLM), receive ETH, and swap back the same way
    (stellar.expert links the Stellar transaction).
 
-**Bridging USDC.** This needs Hana's vault to value bridges; until that ships, step 12 stops with the plain refusal and
+**Bridging USDC.** This needs Journear's vault to value bridges; until that ships, step 12 stops with the plain refusal and
 nothing moves (the swap flow above still works).
 
 9. On Sodax swap, choose **USDC** on both sides, either direction: the switch appears, on **Bridge**. Check "you receive
    exactly" and "Sodax can bridge up to".
-10. Type an amount, or press **Max** (the most Hana's limit lets through, never more than Sodax's limit).
-11. **Build bridge**. From Base, approve USDC in Hana's window first if the allowance is short; from Stellar there is no
+10. Type an amount, or press **Max** (the most Journear's limit lets through, never more than Sodax's limit).
+11. **Build bridge**. From Base, approve USDC in Journear's window first if the allowance is short; from Stellar there is no
     approval. To Stellar, the USDC trustline has to exist (the balances panel adds it).
-12. **Bridge with Hana** and approve. The page hands it to Sodax and shows "Relaying", then "Settled on Sodax's hub".
+12. **Bridge with Journear** and approve. The page hands it to Sodax and shows "Relaying", then "Settled on Sodax's hub".
 13. Keep watching: only the destination balance going up ends it, usually within a few minutes. **New bridge** resets.
 
 To try it as a swap instead, press **Swap** on the switch; changing the token or the direction goes back to Bridge.
@@ -425,21 +438,21 @@ Afterwards, move what's left to a wallet you control: these keys are test custod
   prices. Below about $1 of input Sodax's solver answers `-23` "Input amount too low"; Sodax publishes no minimum, so
   the page shows a $1.05 hint and lets the quote decide.
 - **The cap** (`src/swap/limits.ts`): with `hana.mainnetDemo.prices`, `checkHanaCap` values the amount and the most the
-  fee can cost (0.00005 ETH or 0.5 XLM, `GAS_RESERVE`) at Hana's prices; above Hana's cap (`txCapUsdMicros`, $9.99) the
-  page won't build. Hana re-values every request and has the last word: after `mainnet_demo_over_cap` the page offers
-  Hana's own max (or, without prices, scales the amount by Hana's value). "Max" (`hanaMaxAmount`) is the most Hana's cap
+  fee can cost (0.00005 ETH or 0.5 XLM, `GAS_RESERVE`) at Journear's prices; above Journear's cap (`txCapUsdMicros`, $9.99) the
+  page won't build. Journear re-values every request and has the last word: after `mainnet_demo_over_cap` the page offers
+  Journear's own max (or, without prices, scales the amount by Journear's value). "Max" (`hanaMaxAmount`) is the most Journear's cap
   lets through at those prices with a 2% margin, within what the wallet can spend after gas. Without prices, it is the
   least of about $9 worth (Sodax's oracle) and what the wallet can spend.
 - **Approval** (`checkApproval`): USDC and EURC on Base need an ERC-20 allowance for Sodax's asset manager:
   `sodax.swaps.isAllowanceValid` and, when it's short, the unsigned `sodax.swaps.approve({ raw: true })`, sent with
-  Hana's provider in its own click. ETH and Stellar inputs need none.
-- **Build** (`buildSwap`): `sodax.swaps.createIntent({ raw: true })` with the user's Hana address on the source chain as
-  the payer and their other Hana address as the receiver. On Base it is a call to Sodax's asset manager; on Stellar a
+  Journear's provider in its own click. ETH and Stellar inputs need none.
+- **Build** (`buildSwap`): `sodax.swaps.createIntent({ raw: true })` with the user's Journear address on the source chain as
+  the payer and their other Journear address as the receiver. On Base it is a call to Sodax's asset manager; on Stellar a
   simulated, assembled Soroban transaction (which needs the account to hold the input, and pins its sequence number).
 - **Whose swap** (`checkBuiltFor`, `src/swap/owner.ts`): a built swap belongs to the wallets it was built for. Signing
   in or out, switching account or leaving the preview throws it away, and right before the signature the click checks
   the transaction's sender and the intent's encoded source and destination (`encodeAddress`) against the signed-in
-  Hana addresses; on any mismatch it signs nothing and asks to build again.
+  Journear addresses; on any mismatch it signs nothing and asks to build again.
 - **Sign** (`sendSwap`): in the click, `createSodaxEvmProvider(client, { chainId: 8453 }).sendTransaction(tx)` or
   `createSodaxStellarProvider(client, { networkPassphrase: pubnet, … }).signAndSendTransaction(tx)`. The Stellar
   provider passes the pubnet passphrase on each signature, so `createHana`'s own `stellar` network stays the testnet for
@@ -450,7 +463,7 @@ Afterwards, move what's left to a wallet you control: these keys are test custod
   transaction. `src/swap/useSwapTracker.ts` polls that and the destination balance every 6 seconds.
 
 `sodax.swaps.swap({ raw: false, walletProvider })` does build, sign and deliver in one call, but it awaits the allowance
-check and simulation before it signs, so Hana's window would open outside the click (unless you call
+check and simulation before it signs, so Journear's window would open outside the click (unless you call
 `hana.prepareApproval()` first). Building first keeps the click instant and lets the page show the transaction.
 
 ### The bridge (USDC ⇄ USDC)
@@ -472,7 +485,7 @@ vault per chain, so EURC pairs are swap-only (`src/tokens.ts` `isBridgePair`, wi
 - **Whose bridge** (`checkBridgeBuiltFor`, `src/swap/owner.ts`): there is no intent, so the click checks `tx.from`, decodes
   the recipient from the last hub call in `relayData.payload`, and checks the signed transaction carries that payload.
 - **Sign** (`sendSwap`): the same providers as a swap, in the click. `sodax.bridge.bridge()` would await first and open
-  Hana's window outside the click.
+  Journear's window outside the click.
 - **Deliver** (`submitBridge`, `bridgeStatus`): `sodax.api.bridge.submitTx`, with the whole `relayData` (swaps send only
   `.payload`), falling back to `relayTxAndWaitPacket`. `src/swap/tracker.ts` then polls `sodax.bridge.getDetailedStatus`
   and the destination balance. Polling respects the page's Sodax pause (`src/sodax/cooldown.ts`). Sodax's `executed` means
@@ -480,16 +493,16 @@ vault per chain, so EURC pairs are swap-only (`src/tokens.ts` `isBridgePair`, wi
 
 **If a bridge fails, there is no automatic refund.** Swaps return the input if the intent expires unfilled; a bridge that
 fails after it is sent can stay on Sodax's hub until someone moves it. The page says so: reach the funds with the wallet's
-key (Wallet page, "Export private key") or through Hana support with the Support ID and the transaction link. Hana's demo
+key (Wallet page, "Export private key") or through Journear support with the Support ID and the transaction link. Journear's demo
 cap still applies per transaction, so that is the most one bridge can put at risk here. (Sodax's `sodax.recovery` signs a
-message Hana's mainnet demo can't value, so under the demo the key export is the way.)
+message Journear's mainnet demo can't value, so under the demo the key export is the way.)
 
 ### What hasn't been confirmed live
 
 The bridge was built against the packaged SDK, its types and unit tests, without calling Sodax. These can only be
-confirmed on the real network, once Hana's vault can value bridges:
+confirmed on the real network, once Journear's vault can value bridges:
 
-- Hana's vault accepting and valuing both directions. Until it can, every bridge is refused as `mainnet_demo_unknown_call`.
+- Journear's vault accepting and valuing both directions. Until it can, every bridge is refused as `mainnet_demo_unknown_call`.
 - That the bridge is truly 1:1: Sodax's vault has `depositFee` and `withdrawalFee` fields the SDK ignores, so a non-zero
   fee would make "exactly X" wrong.
 - The live limit and how much USDC is on the Stellar side; Sodax's spoke rate limit.
@@ -497,16 +510,16 @@ confirmed on the real network, once Hana's vault can value bridges:
 - `sodax.api.bridge.submitTx` and `getDetailedStatus` responses, their timing, and the hub-to-destination hop.
 - How failures look in practice, and whether key export is enough to recover funds stuck on the hub.
 
-### On mainnet, after Hana's launch
+### On mainnet, after Journear's launch
 
 A real partner does the same thing with a **live key** and none of the demo's limits:
 
-1. Hana registers a live app for you (`pk_live_…`): live keys come from the mainnet MPC, after Hana's address freeze,
-   so addresses are permanent. Use `environment` for Hana's production deployment and your production origin.
+1. Journear registers a live app for you (`pk_live_…`): live keys come from the mainnet MPC, after Journear's address freeze,
+   so addresses are permanent. Use `environment` for Journear's production deployment and your production origin.
 2. Configure the chains you use in `createHana({ evm: { chains: [{ id: 8453, rpcUrl }] }, stellar: { networkPassphrase:
    'Public Global Stellar Network ; September 2015' } })`, with your own RPC providers (not the public endpoints).
-3. Keep this page's flow: quote, allowance, `createIntent({ raw: true })` before the click, Hana's provider in the click,
-   `submitTx` and status after. There is no $10 cap and no red warning; instead show Hana's normal approval window and
+3. Keep this page's flow: quote, allowance, `createIntent({ raw: true })` before the click, Journear's provider in the click,
+   `submitTx` and status after. There is no $10 cap and no red warning; instead show Journear's normal approval window and
    your own limits, fees (Sodax partner fees) and slippage.
 4. Handle Stellar's onboarding: account activation (Sodax offers sponsored activation, `sodax.sponsoring`) and
    trustlines before the first non-XLM delivery.
@@ -536,23 +549,23 @@ the balance reader matches the issuer exactly.
 
 USD values come from **Sodax's own price oracle** (`sodax.backendApi.getOracleCandles`, the latest one-minute close,
 cached by Sodax for about 10 seconds and by the page for 30). They are labelled approximate everywhere: they drive the
-display, the swap page's USD estimates and, when the vault sends no prices, its cap check and "Max $9" (Hana values each request
+display, the swap page's USD estimates and, when the vault sends no prices, its cap check and "Max $9" (Journear values each request
 with its own prices, which the demo status shows with their source); what a swap returns is the solver's quote.
 
 ## Email sharing (step 4)
 
-Your backend sees a user's email only if they share it with your app, on Hana's own sheet (your app's name and the
+Your backend sees a user's email only if they share it with your app, on Journear's own sheet (your app's name and the
 exact address). The app's **email sharing** setting has to be on in the partner portal (app page, **Login & sessions**:
 "When the app asks"); until it is, the page shows `email_sharing_unavailable` with "turn it on" (`data.reason: 'off'`).
 
 On the Identity token page, **Share my email** calls `useEmailSharing().request` directly in the click, like `login()`,
-so Hana's window opens at once, and the page shows the answer: granted, declined, or dismissed (the window was closed).
+so Journear's window opens at once, and the page shows the answer: granted, declined, or dismissed (the window was closed).
 On granted or declined it fetches a new token, and the claims table shows `email` and `email_verified` once shared; the
 backend's "Verified" panel shows the address as well. Key users on `sub`, never on the address.
 
-**Stopping.** The same button, labelled **Manage email sharing** once shared, opens Hana's sheet with **Stop sharing**.
+**Stopping.** The same button, labelled **Manage email sharing** once shared, opens Journear's sheet with **Stop sharing**.
 It stays visible while signed in: the guide requires this of any app with an auto-approve policy, whose users may never
-see Hana's approval window. After a stop, new tokens lose `email` at once; tokens already issued keep it until they
+see Journear's approval window. After a stop, new tokens lose `email` at once; tokens already issued keep it until they
 expire (at most 1 hour), and whatever your backend stored is yours to delete.
 
 ## Read-only preview
@@ -566,10 +579,34 @@ before funding a wallet. The pair lives in this tab's `sessionStorage` only.
 The colours are derived from Sodax's public palette: the CSS custom properties served by
 <https://sodax.com> (cherry-soda `#a55c55`, cherry-dark `#964d48`, cherry-brighter `#e3bebb`, yellow-soda `#ffd92f`,
 espresso `#483434`, charcoal `#1d1414`, almost-white `#f8f3f3`, clay `#6b5c5b`), adjusted where needed for WCAG AA
-contrast, with light and dark themes following the system setting (the header's switch overrides it). This is a Hana
-ID sample, not a Sodax product: it uses no Sodax logo or wordmark (TODO for the Sodax team: supply logo assets and usage
-terms if you want them shown). Type is Schibsted Grotesk and JetBrains Mono, icons are Phosphor, all installed from npm
-(no CDN).
+contrast, with light and dark themes following the system setting (the header's switch overrides it). This is a
+Journear Passport sample, not a Sodax product: it uses no Sodax logo or wordmark (TODO for the Sodax team: supply logo
+assets and usage terms if you want them shown). Type is Schibsted Grotesk and JetBrains Mono, icons are Phosphor, all
+installed from npm (no CDN).
+
+### Journear Passport's own elements
+
+The page is the partner's, so it keeps the Sodax style above. Only the parts that are Journear Passport itself are drawn
+in the Journear Passport design system (v0.5), the way Journear's own pages are:
+
+- the sign-in entry on Connect (`src/journear/SignIn.tsx`): one primary provider (Continue with Google), "or", the
+  optional email address with its label above and hint below, Continue with email, and the footer badge "Secured by
+  Journear Passport" with the Journear mark (the brand's one appearance in a partner's app); while signing in, the same
+  card shows the stages and Cancel sign-in;
+- Journear's notices: the "Signed out" alert on every page (`src/ui/SignedOutNotice.tsx`), and the error boxes inside the
+  sign-in card (`Notice`/`ErrorNotice` with `look="journear"`; every other error box keeps the page's style);
+- the session chip in the top bar (`src/journear/StatusChip.tsx`: Starting Journear, Signed out, Signing in, Signed in,
+  Journear unavailable).
+
+Their styles are in `src/journear/journear.css`, scoped so nothing leaks into the page: the `--jp-*` tokens are declared
+on a `.jp-scope` wrapper (not on `:root`), every rule starts with `.jp-scope`, and they read only `--jp-*` variables
+(`test/journear.test.ts` checks this, and WCAG AA for each text colour in both schemes). The tokens and rules are a
+subset of Journear's `tokens.css` and `components.css`, copied in because a partner installs only the SDK; they follow
+the page's light or dark theme. The one change from the system: small grey text (the footer badge, "or", "(optional)")
+uses the muted grey rather than the faint one, for AA. Their font is IBM Plex Sans 400 and 600, self-hosted from
+`@fontsource/ibm-plex-sans` (latin); Archivo isn't needed, since no element here shows the wordmark. The mark is drawn
+inline (`src/journear/Mark.tsx`), never under 20 px. Journear's own windows (sign-in, approvals, key export) and the
+320×72 px pop-up button come from Journear's vault, not from this page.
 
 ## Layout
 
@@ -584,12 +621,14 @@ src/
   balances/             Base (viem) and Stellar (Horizon) balance readers, formatting, the balances hook and panel,
                         the read-only preview addresses, explorer links
   sodax/                the Sodax instance, quote / approval / intent / send / status, the bridge, trustlines,
-                        oracle prices, Hana's Sodax providers, the Buffer polyfill
-  swap/                 the cap, "Max" (Hana's prices), minimum and bridge-limit helpers, swap-or-bridge, the owner
+                        oracle prices, Journear's Sodax providers, the Buffer polyfill
+  swap/                 the cap, "Max" (Journear's prices), minimum and bridge-limit helpers, swap-or-bridge, the owner
                         check, the post-send tracker
   pages/                one file per step
+  journear/             Journear Passport's own elements (sign-in card, "Secured by" badge, session chip, alerts, mark,
+                        icons) and their scoped styles, journear.css
   ui/                   presentational pieces (panels, code blocks, notices, copy buttons, theme switch)
 server/                 the identity token backend (Node, jose): verify.ts, app.ts, index.ts
 test/                   unit tests (vitest)
-vendor/                 the Hana SDK tarballs
+vendor/                 the Journear SDK tarballs
 ```

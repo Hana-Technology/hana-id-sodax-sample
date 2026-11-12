@@ -2,13 +2,13 @@ import { useHana } from '@hana-id/react';
 import { useEffect, useState } from 'react';
 import { disconnectHint } from '../hana/errors';
 import { useHanaEvent } from '../hana/useHanaEvent';
+import { JpAlert } from '../journear/Alert';
 import { href } from '../route';
-import { Notice } from './Notice';
 
 /**
  * Shown on every page after Hana signed this device out (the `disconnect` event with `reason: 'signed_out'`, SDK
  * 0.3.1), so the user hears about it even with no request in flight: the session can end while a tab just sits open
- * (Hana checks about once a minute). A `disconnect` without a reason shows nothing here (the status pill already says
+ * (Hana checks about once a minute). A `disconnect` without a reason shows nothing here (the status chip already says
  * "Signed out" or "Hana unavailable"). It goes away once the user signs in again.
  */
 export function SignedOutNotice() {
@@ -21,16 +21,18 @@ export function SignedOutNotice() {
   return <SignedOutNoticeView hint={hint} />;
 }
 
-/** SignedOutNotice without the Hana context: what it shows for a hint (nothing for null). */
+/**
+ * SignedOutNotice without the Hana context: what it shows for a hint (nothing for null). It is Journear Passport's
+ * message, so it is drawn as a Journear alert (src/journear/) in its own .jp-scope. No dismiss button: the user's way
+ * out is to sign in again, and it goes away then.
+ */
 export function SignedOutNoticeView({ hint }: { hint: string | null }) {
   if (!hint) return null;
   return (
-    <div role="status" style={{ marginBottom: 18 }}>
-      <Notice tone="info">
-        <p>
-          <strong>Signed out.</strong> {hint} <a href={href('connect')}>Go to Connect</a>
-        </p>
-      </Notice>
+    <div className="jp-scope" role="status" style={{ marginBottom: 18 }}>
+      <JpAlert tone="info" title="Signed out.">
+        {hint} <a href={href('connect')}>Go to Connect</a>
+      </JpAlert>
     </div>
   );
 }

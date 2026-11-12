@@ -183,7 +183,7 @@ export function limitText(e: unknown, action?: LimitedAction, now = Date.now()):
  * one. The vault is fine, so this asks for a new sign-in, not a reload. Both a request refused for it (4900 with
  * `data.reason: 'signed_out'`) and the `disconnect` event (`reason: 'signed_out'`, SDK 0.3.1) read this way.
  */
-export const SIGNED_OUT_HINT = 'You were signed out on this device (from Hana Home, another tab or another device). Sign in again.';
+export const SIGNED_OUT_HINT = 'You were signed out on this device (from Passport Home, another tab or another device). Sign in again.';
 
 /**
  * What to tell the user about a `disconnect` event, or null when Hana didn't say why (a plain 4900: the page shows
@@ -194,14 +194,14 @@ export function disconnectHint(event: HanaDisconnect): string | null {
 }
 
 const HINTS: Record<string, string> = {
-  '4001': 'The request was declined or the Hana window was closed. Try again when you are ready.',
-  '4100': 'Hana did not allow this request. Check that you are signed in and on a test network.',
-  '4200': 'Hana does not support this method.',
-  '4900': 'The connection to Hana was lost. Reload the page and sign in again.',
+  '4001': 'The request was declined or the Journear window was closed. Try again when you are ready.',
+  '4100': 'Journear did not allow this request. Check that you are signed in and on a test network.',
+  '4200': 'Journear does not support this method.',
+  '4900': 'The connection to Journear was lost. Reload the page and sign in again.',
   '4902': 'This chain is not set up in createHana({ evm: { chains } }).',
-  vault_unavailable: 'Hana could not load. Check that this page’s origin is allowed for your publishable key.',
-  popup_blocked: 'The browser blocked the Hana window. Allow pop-ups for this site and try again.',
-  coop_blocks_popup: 'The Hana window closed before it connected. Check the page’s Cross-Origin-Opener-Policy.',
+  vault_unavailable: 'Journear could not load. Check that this page’s origin is allowed for your publishable key.',
+  popup_blocked: 'The browser blocked the Journear window. Allow pop-ups for this site and try again.',
+  coop_blocks_popup: 'The Journear window closed before it connected. Check the page’s Cross-Origin-Opener-Policy.',
   login_timeout: 'Sign-in took too long. Try again.',
   login_cancelled: 'Sign-in was cancelled. You can start again at any time.',
   login_method_unavailable: 'This sign-in method is not turned on for this app yet. Try the other one.',
@@ -211,16 +211,16 @@ const HINTS: Record<string, string> = {
   link_refused: 'These sign-in methods can’t be linked. The wallet’s own method still works.',
   google_error: 'Google returned an error. Try again.',
   rate_limited: 'Too many requests in a short time. Wait a minute and try again.',
-  api_unavailable: 'Hana’s service did not answer. Try again in a few minutes.',
-  identity_unavailable: 'Hana could not issue an identity token right now. Try again shortly.',
-  session_ended: 'Your Hana session has ended. Sign in again.',
-  storage_unavailable: 'The browser blocked the storage Hana needs. Allow site data or try another browser.',
-  email_sharing_unavailable: 'Hana can’t ask for the email right now. Try again in a moment.',
-  busy: 'Hana is busy with a sign-in or a key export. Try again when it finishes.',
-  derive_failed: 'Hana could not prepare the wallet. Sign in again.',
+  api_unavailable: 'Journear’s service did not answer. Try again in a few minutes.',
+  identity_unavailable: 'Journear could not issue an identity token right now. Try again shortly.',
+  session_ended: 'Your Journear session has ended. Sign in again.',
+  storage_unavailable: 'The browser blocked the storage Journear needs. Allow site data or try another browser.',
+  email_sharing_unavailable: 'Journear can’t ask for the email right now. Try again in a moment.',
+  busy: 'Journear is busy with a sign-in or a key export. Try again when it finishes.',
+  derive_failed: 'Journear could not prepare the wallet. Sign in again.',
   // The NEAR step's own reads and steps (src/hana/near.ts).
   near_rpc_failed: 'This page couldn’t read NEAR testnet (its RPC didn’t answer). Check your connection and try again.',
-  near_account_pending: 'Hana’s relayer is still creating your NEAR account. Wait a few seconds and try again.',
+  near_account_pending: 'Journear’s relayer is still creating your NEAR account. Wait a few seconds and try again.',
   near_nonce_wait: 'NEAR testnet needs a new block before this request. Wait a few seconds and try again.',
 };
 
@@ -232,37 +232,37 @@ const FRESH_READ = 'Try again: the page reads a fresh one.';
  */
 const NEAR_REASON_HINTS: Record<string, string> = {
   // The vault, before any window.
-  near_key_unknown: 'Your NEAR account isn’t on testnet yet, so Hana can’t check this request. Try again: the page creates it first.',
-  near_block_unknown: 'Hana couldn’t find this request’s block on NEAR testnet. Try again.',
+  near_key_unknown: 'Your NEAR account isn’t on testnet yet, so Journear can’t check this request. Try again: the page creates it first.',
+  near_block_unknown: 'Journear couldn’t find this request’s block on NEAR testnet. Try again.',
   near_network_mismatch: 'Refused: this request names a block of another NEAR network than the one it says.',
   near_delegate_nonce_used: `That request’s number (nonce) was already used, perhaps by another tab. ${FRESH_READ}`,
   near_delegate_nonce_stale: `That request was prepared too long ago. ${FRESH_READ}`,
-  near_delegate_nonce_too_large: 'Hana refused the request’s number for NEAR testnet’s current block. Wait a few seconds and try again.',
+  near_delegate_nonce_too_large: 'Journear refused the request’s number for NEAR testnet’s current block. Wait a few seconds and try again.',
   near_delegate_expiry: `The request expired before it was approved. ${FRESH_READ}`,
   near_delegate_test_app_action: 'Refused: a test app’s gasless NEAR request may only call a contract or send NEAR.',
   near_delegate_test_app_receiver: 'Refused: a test app’s gasless NEAR request may only go to a .testnet account other than your own.',
-  near_relayed_delegate: 'Refused: Hana doesn’t sign a transaction that relays someone else’s request.',
-  near_rpc_single_provider: 'This Hana environment can’t check a test app’s NEAR request right now. Tell Hana.',
+  near_relayed_delegate: 'Refused: Journear doesn’t sign a transaction that relays someone else’s request.',
+  near_rpc_single_provider: 'This Journear environment can’t check a test app’s NEAR request right now. Tell Journear.',
   // Hana's relayer.
-  near_account_unrecorded: 'Hana is still setting up your NEAR account for this app (it takes a few seconds after you sign in). Try again in a moment.',
-  receiver_not_allowed: 'Hana’s relayer pays only for calls to the contracts Hana allows (on sandbox-dev, the demo guestbook).',
-  action_not_allowed: 'Hana’s relayer pays only for contract calls, and refused this request.',
-  deposit_not_allowed: 'Hana’s relayer refused a request that attaches NEAR: it pays only for calls with no deposit.',
-  gas_too_high: 'Hana’s relayer refused the request’s gas: it pays for at most 10 Tgas.',
-  sender_not_implicit: 'Hana’s relayer acts only for Hana’s own NEAR accounts.',
+  near_account_unrecorded: 'Journear is still setting up your NEAR account for this app (it takes a few seconds after you sign in). Try again in a moment.',
+  receiver_not_allowed: 'Journear’s relayer pays only for calls to the contracts Journear allows (on sandbox-dev, the demo guestbook).',
+  action_not_allowed: 'Journear’s relayer pays only for contract calls, and refused this request.',
+  deposit_not_allowed: 'Journear’s relayer refused a request that attaches NEAR: it pays only for calls with no deposit.',
+  gas_too_high: 'Journear’s relayer refused the request’s gas: it pays for at most 10 Tgas.',
+  sender_not_implicit: 'Journear’s relayer acts only for Journear’s own NEAR accounts.',
   account_not_activated: 'Your NEAR account isn’t on testnet yet. Try again: the page creates it first.',
-  access_key_missing: 'Your NEAR account no longer has its Hana key on testnet, so the relayer can’t act for it.',
+  access_key_missing: 'Your NEAR account no longer has its Journear key on testnet, so the relayer can’t act for it.',
   delegate_nonce_used: `That request’s number (nonce) was already used, perhaps by another tab. ${FRESH_READ}`,
-  delegate_nonce_too_large: 'Hana’s relayer refused the request’s number for NEAR testnet’s current block. Wait a few seconds and try again.',
+  delegate_nonce_too_large: 'Journear’s relayer refused the request’s number for NEAR testnet’s current block. Wait a few seconds and try again.',
   delegate_expired: `The signed request expired before the relayer sent it. ${FRESH_READ}`,
-  block_height_too_far: `The signed request expires too far ahead for Hana’s relayer. ${FRESH_READ}`,
-  already_relayed: 'Hana’s relayer sent this exact request a moment ago. Refresh the guestbook to see it.',
+  block_height_too_far: `The signed request expires too far ahead for Journear’s relayer. ${FRESH_READ}`,
+  already_relayed: 'Journear’s relayer sent this exact request a moment ago. Refresh the guestbook to see it.',
   contract_rejected: 'The guestbook contract refused the message (1 to 200 characters). Nothing was stored.',
   delegate_rejected: `NEAR testnet refused the signed request. ${FRESH_READ}`,
   timeout: 'NEAR testnet hasn’t confirmed it yet: it may still land. Refresh the guestbook in a moment.',
-  relay_budget_exhausted: 'Hana’s free NEAR writes are used up for today, for every app. Please try again tomorrow (UTC).',
-  not_enough_balance: 'Hana’s relayer is low on testnet NEAR right now. Tell Hana.',
-  relayer_unconfigured: 'Hana’s relayer isn’t set up on this environment. Tell Hana.',
+  relay_budget_exhausted: 'Journear’s free NEAR writes are used up for today, for every app. Please try again tomorrow (UTC).',
+  not_enough_balance: 'Journear’s relayer is low on testnet NEAR right now. Tell Journear.',
+  relayer_unconfigured: 'Journear’s relayer isn’t set up on this environment. Tell Journear.',
 };
 
 /**
@@ -283,24 +283,24 @@ export const MAINNET_REFUSAL_REASONS: ReadonlySet<string> = new Set([
 const REASON_HINTS: Record<string, string> = {
   '4900:signed_out': SIGNED_OUT_HINT,
   mainnet_not_allowed:
-    'This is a test app (pk_test_ key): Hana signs for test networks only (and, under Hana’s mainnet demo, Base and Stellar) and refused before signing.',
-  mainnet_demo_over_cap: 'Over Hana’s mainnet demo limit per transaction (fee included). Nothing was signed: try a smaller amount.',
-  mainnet_demo_unknown_call: 'Hana’s mainnet demo can’t tell how much this request could move, so it refused before signing.',
-  mainnet_demo_wrong_destination: 'Hana’s mainnet demo refused before signing: this would send funds to a wallet that isn’t yours.',
-  mainnet_demo_unpriced: 'This moves an asset Hana’s mainnet demo has no price for (it prices ETH, XLM, USDC and EURC), so it refused before signing.',
-  mainnet_demo_prices_stale: 'Hana’s mainnet demo prices have expired, so it signs nothing until Hana reviews them. Tell Hana.',
-  mainnet_demo_unconfirmed: 'Hana couldn’t confirm that the mainnet demo is on for this app just now. Nothing was signed: try again in a few seconds.',
+    'This is a test app (pk_test_ key): Journear signs for test networks only (and, under Journear’s mainnet demo, Base and Stellar) and refused before signing.',
+  mainnet_demo_over_cap: 'Over Journear’s mainnet demo limit per transaction (fee included). Nothing was signed: try a smaller amount.',
+  mainnet_demo_unknown_call: 'Journear’s mainnet demo can’t tell how much this request could move, so it refused before signing.',
+  mainnet_demo_wrong_destination: 'Journear’s mainnet demo refused before signing: this would send funds to a wallet that isn’t yours.',
+  mainnet_demo_unpriced: 'This moves an asset Journear’s mainnet demo has no price for (it prices ETH, XLM, USDC and EURC), so it refused before signing.',
+  mainnet_demo_prices_stale: 'Journear’s mainnet demo prices have expired, so it signs nothing until Journear reviews them. Tell Journear.',
+  mainnet_demo_unconfirmed: 'Journear couldn’t confirm that the mainnet demo is on for this app just now. Nothing was signed: try again in a few seconds.',
   'email_sharing_unavailable:off':
-    'Email sharing is off for this app. Turn it on in Hana’s partner portal, on the app’s Login & sessions page (“When the app asks”).',
-  'email_sharing_unavailable:no_address': 'Hana has no email address for this session. Sign in again, then try once more.',
-  'email_sharing_unavailable:unavailable': 'Hana’s email sharing isn’t available right now. Try again in a moment.',
+    'Email sharing is off for this app. Turn it on in Journear’s partner portal, on the app’s Login & sessions page (“When the app asks”).',
+  'email_sharing_unavailable:no_address': 'Journear has no email address for this session. Sign in again, then try once more.',
+  'email_sharing_unavailable:unavailable': 'Journear’s email sharing isn’t available right now. Try again in a moment.',
   ...NEAR_REASON_HINTS,
   no_answer:
-    'The Hana vault did not answer. Usually this page’s origin is not (yet) an allowed origin for the key, or the key is unknown. On sandbox-dev a new origin takes effect 60 seconds after Hana announces it by email (within about 5 minutes of the request), and a localhost origin on a test app as soon as it is announced.',
-  csp_frame_src: 'This page’s Content-Security-Policy blocks the Hana vault frame. Allow it in frame-src.',
-  frame_timeout: 'The Hana vault frame did not load in time. Check the network and reload.',
-  ready_timeout: 'Hana answered but did not finish starting. Reload in a moment.',
-  popup_closed: 'The Hana window was closed before sign-in finished.',
+    'The Journear vault did not answer. Usually this page’s origin is not (yet) an allowed origin for the key, or the key is unknown. On sandbox-dev a new origin takes effect 60 seconds after Journear announces it by email (within about 5 minutes of the request), and a localhost origin on a test app as soon as it is announced.',
+  csp_frame_src: 'This page’s Content-Security-Policy blocks the Journear vault frame. Allow it in frame-src.',
+  frame_timeout: 'The Journear vault frame did not load in time. Check the network and reload.',
+  ready_timeout: 'Journear answered but did not finish starting. Reload in a moment.',
+  popup_closed: 'The Journear window was closed before sign-in finished.',
   raw_not_allowed_for_test_apps: 'Raw signing is never available to test apps.',
   receipt_rpc_unreachable: 'The RPC used for receipts could not be reached. Nothing was signed.',
   receipt_rpc_wrong_chain: 'The receipt RPC is on a different chain than the provider.',
@@ -335,7 +335,7 @@ export function describeError(e: unknown, action?: LimitedAction): ErrorInfo {
   const capUsd = usdText(data.capUsd);
   const overCap =
     reason === 'mainnet_demo_over_cap' && usd && capUsd
-      ? `Hana values this request at ${usd}, over its mainnet demo limit of ${capUsd} per transaction (fee included). Nothing was signed: try a smaller amount.`
+      ? `Journear values this request at ${usd}, over its mainnet demo limit of ${capUsd} per transaction (fee included). Nothing was signed: try a smaller amount.`
       : null;
   const limit = limitText(e, action);
   const hint =
@@ -344,7 +344,7 @@ export function describeError(e: unknown, action?: LimitedAction): ErrorInfo {
     (reason && (REASON_HINTS[`${code}:${reason}`] ?? REASON_HINTS[reason])) ??
     HINTS[code] ??
     (rpcCode !== null ? HINTS[String(rpcCode)] : undefined) ??
-    'Something went wrong. If it keeps happening, send Hana the details below.';
+    'Something went wrong. If it keeps happening, send Journear the details below.';
   return { code, rpcCode: rpcCode !== null && String(rpcCode) !== code ? rpcCode : null, reason, requestId, usd, capUsd, message, hint, demoBusy: limit === null && isBusy(e), limit };
 }
 

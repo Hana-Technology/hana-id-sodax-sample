@@ -1,0 +1,562 @@
+/*
+  Journear Passport's own elements on this partner page, in the Journear Passport design system (v0.5): the sign-in
+  entry and its "Secured by Journear Passport" footer, the session chip in the top bar, and Journear's notices.
+  Everything else on the page is the partner's and keeps the Sodax style (styles.css).
+
+  Scoped: the --jp-* tokens are declared on .jp-scope, not on :root, and every rule here starts with .jp-scope, so
+  nothing leaks into the Sodax page; the rules read only --jp-* variables, never the Sodax ones (--bg, --ink, …). The tokens and
+  the component rules are a subset of the system's tokens.css and components.css (packages/brand in the hana-id repo),
+  copied because this sample installs only the SDK, not Journear's brand package. One deviation, for WCAG AA at small
+  sizes: the footer badge's text, the "(optional)" marker and the "or" divider use --jp-fg-muted, not --jp-fg-faint
+  (3.2:1 on the light surface).
+  Font: IBM Plex Sans 400 and 600, self-hosted from @fontsource/ibm-plex-sans (src/main.tsx). Archivo isn't needed:
+  no Journear element here shows the wordmark or a display heading.
+  Theme: follows the page's (system, or data-theme on <html> from the header's switch).
+*/
+
+.jp-scope {
+  /* Brand */
+  --jp-teal-50: #eef7f5;
+  --jp-teal-500: #0f766e;
+  --jp-teal-600: #0c5f59;
+  --jp-teal-700: #0a4b46;
+  --jp-orange-500: #f97316;
+  --jp-orange-600: #d95f0c;
+  --jp-gray-0: #fcfdfd;
+  --jp-gray-50: #f5f8f7;
+  --jp-gray-200: #d5dedb;
+  --jp-gray-300: #b3c1bd;
+  --jp-gray-400: #86978f;
+  --jp-gray-500: #5f6f6a;
+  --jp-gray-900: #0b1f1e;
+
+  /* Semantic */
+  --jp-success: #1e7a4a;
+  --jp-success-bg: #e6f4ec;
+  --jp-warning: #935f12;
+  --jp-warning-bg: #fbf3e3;
+  --jp-danger: #b42318;
+  --jp-danger-bg: #fbeae8;
+  --jp-info: #1d4ed8;
+  --jp-info-bg: #e8eefc;
+
+  /* Roles */
+  --jp-bg-subtle: var(--jp-gray-50);
+  --jp-surface: var(--jp-gray-0);
+  --jp-fg: var(--jp-gray-900);
+  --jp-fg-muted: var(--jp-gray-500);
+  --jp-fg-faint: var(--jp-gray-400);
+  --jp-border: var(--jp-gray-200);
+  --jp-border-strong: var(--jp-gray-300);
+  --jp-primary: var(--jp-teal-500);
+  --jp-primary-hover: var(--jp-teal-600);
+  --jp-primary-active: var(--jp-teal-700);
+  --jp-on-primary: #fcfdfd;
+  --jp-primary-soft: var(--jp-teal-50);
+  --jp-accent: var(--jp-orange-500);
+  --jp-focus: var(--jp-orange-600);
+  --jp-link: var(--jp-teal-600);
+
+  /* Type */
+  --jp-font-body: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+  --jp-text-xs: 12px;
+  --jp-text-sm: 13px;
+  --jp-text-md: 15px;
+  --jp-text-xl: 20px;
+
+  /* Shape, elevation, motion, controls */
+  --jp-radius-sm: 6px;
+  --jp-radius-md: 8px;
+  --jp-radius-lg: 12px;
+  --jp-radius-xl: 18px;
+  --jp-shadow-md: 0 4px 12px rgba(11, 31, 30, 0.1);
+  --jp-ease: cubic-bezier(0.25, 1, 0.5, 1);
+  --jp-dur-fast: 120ms;
+  --jp-control-sm: 32px;
+  --jp-control-md: 40px;
+  --jp-control-lg: 48px;
+
+  color-scheme: light;
+  font-family: var(--jp-font-body);
+  font-size: var(--jp-text-md);
+  line-height: 1.5;
+  font-feature-settings: normal;
+  font-variant-numeric: tabular-nums;
+  color: var(--jp-fg);
+}
+
+/* Dark: the system's dark roles, whenever the partner page is dark. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .jp-scope {
+    color-scheme: dark;
+    --jp-bg-subtle: #122020;
+    --jp-surface: #142322;
+    --jp-fg: #ecf2f0;
+    --jp-fg-muted: #9fb1ac;
+    --jp-fg-faint: #6f827d;
+    --jp-border: #223634;
+    --jp-border-strong: #2f4845;
+    --jp-primary: #2e9c90;
+    --jp-primary-hover: #3db0a3;
+    --jp-primary-active: #2a9488;
+    --jp-on-primary: #06201d;
+    --jp-primary-soft: #11302d;
+    --jp-link: #5fc6b9;
+    --jp-success: #4ade80;
+    --jp-success-bg: #10291a;
+    --jp-warning: #fbbf24;
+    --jp-warning-bg: #2e2410;
+    --jp-danger: #f87171;
+    --jp-danger-bg: #331614;
+    --jp-info: #7fa7ff;
+    --jp-info-bg: #14213a;
+    --jp-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.45);
+  }
+}
+:root[data-theme='dark'] .jp-scope {
+  color-scheme: dark;
+  --jp-bg-subtle: #122020;
+  --jp-surface: #142322;
+  --jp-fg: #ecf2f0;
+  --jp-fg-muted: #9fb1ac;
+  --jp-fg-faint: #6f827d;
+  --jp-border: #223634;
+  --jp-border-strong: #2f4845;
+  --jp-primary: #2e9c90;
+  --jp-primary-hover: #3db0a3;
+  --jp-primary-active: #2a9488;
+  --jp-on-primary: #06201d;
+  --jp-primary-soft: #11302d;
+  --jp-link: #5fc6b9;
+  --jp-success: #4ade80;
+  --jp-success-bg: #10291a;
+  --jp-warning: #fbbf24;
+  --jp-warning-bg: #2e2410;
+  --jp-danger: #f87171;
+  --jp-danger-bg: #331614;
+  --jp-info: #7fa7ff;
+  --jp-info-bg: #14213a;
+  --jp-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+
+/* Touch: 44 px targets, 16 px inputs so iOS doesn't zoom on focus. */
+@media (pointer: coarse) {
+  .jp-scope {
+    --jp-control-sm: 44px;
+    --jp-control-md: 44px;
+    --jp-control-lg: 52px;
+    --jp-text-xs: 13px;
+    --jp-text-sm: 14px;
+    --jp-text-md: 16px;
+  }
+}
+
+/* ---------- Icons and the mark ---------- */
+
+.jp-scope .jp-ic {
+  flex: none;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.jp-scope .jp-mark {
+  flex: none;
+  display: block;
+}
+
+/* ---------- Buttons ---------- */
+
+.jp-scope .jp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: var(--jp-control-md);
+  padding: 0 16px;
+  border-radius: var(--jp-radius-md);
+  border: 1px solid transparent;
+  font: inherit;
+  font-weight: 600;
+  font-size: var(--jp-text-sm);
+  cursor: pointer;
+  white-space: nowrap;
+  color: var(--jp-fg);
+  background: transparent;
+  transition:
+    background var(--jp-dur-fast) var(--jp-ease),
+    box-shadow var(--jp-dur-fast) var(--jp-ease),
+    transform var(--jp-dur-fast) var(--jp-ease),
+    border-color var(--jp-dur-fast);
+  user-select: none;
+}
+.jp-scope .jp-btn:active:not(:disabled) {
+  transform: translateY(1px) scale(0.99);
+}
+.jp-scope .jp-btn-secondary {
+  background: var(--jp-surface);
+  border-color: var(--jp-border-strong);
+  box-shadow: 0 1px 2px rgba(11, 31, 30, 0.05);
+}
+.jp-scope .jp-btn-secondary:hover:not(:disabled) {
+  background: var(--jp-bg-subtle);
+  border-color: var(--jp-fg-faint);
+}
+.jp-scope .jp-btn-sm {
+  height: var(--jp-control-sm);
+  padding: 0 12px;
+  font-size: var(--jp-text-xs);
+  border-radius: var(--jp-radius-sm);
+}
+.jp-scope .jp-btn-lg {
+  height: var(--jp-control-lg);
+  padding: 0 22px;
+  font-size: var(--jp-text-md);
+  border-radius: 10px;
+}
+.jp-scope .jp-btn-block {
+  width: 100%;
+}
+.jp-scope .jp-btn:disabled,
+.jp-scope .jp-provider:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
+}
+.jp-scope :is(.jp-btn, .jp-provider, .jp-input):focus-visible {
+  outline: 2px solid var(--jp-focus);
+  outline-offset: 2px;
+}
+
+/* ---------- Providers ---------- */
+
+.jp-scope .jp-provider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: var(--jp-control-lg);
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--jp-border-strong);
+  background: var(--jp-surface);
+  font: inherit;
+  font-weight: 600;
+  font-size: var(--jp-text-sm);
+  color: var(--jp-fg);
+  cursor: pointer;
+  width: 100%;
+  text-align: left;
+  transition: all var(--jp-dur-fast) var(--jp-ease);
+  box-shadow: 0 1px 2px rgba(11, 31, 30, 0.04);
+}
+.jp-scope .jp-provider:hover:not(:disabled) {
+  background: var(--jp-bg-subtle);
+  border-color: var(--jp-fg-faint);
+}
+.jp-scope .jp-provider.primary {
+  background: var(--jp-primary);
+  color: var(--jp-on-primary);
+  border-color: transparent;
+  box-shadow: none;
+}
+.jp-scope .jp-provider.primary:hover:not(:disabled) {
+  background: var(--jp-primary-hover);
+}
+.jp-scope .jp-provider.primary:active:not(:disabled) {
+  background: var(--jp-primary-active);
+}
+.jp-scope .jp-provider .chev {
+  display: inline-flex;
+  margin-left: auto;
+  color: var(--jp-fg-faint);
+}
+.jp-scope .jp-provider.primary .chev {
+  color: inherit;
+  opacity: 0.6;
+}
+.jp-scope .jp-or {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--jp-text-xs);
+  color: var(--jp-fg-muted);
+  margin: 2px 0;
+}
+.jp-scope .jp-or::before,
+.jp-scope .jp-or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--jp-border);
+}
+
+/* ---------- Fields: label above (6 px), hint below ---------- */
+
+.jp-scope .jp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.jp-scope .jp-label {
+  font-size: var(--jp-text-sm);
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.jp-scope .jp-label .opt {
+  color: var(--jp-fg-muted);
+  font-weight: 400;
+}
+.jp-scope .jp-hint {
+  font-size: var(--jp-text-xs);
+  color: var(--jp-fg-muted);
+}
+.jp-scope .jp-input {
+  height: var(--jp-control-lg);
+  width: 100%;
+  padding: 0 12px;
+  border-radius: var(--jp-radius-md);
+  border: 1px solid var(--jp-border-strong);
+  background: var(--jp-surface);
+  color: var(--jp-fg);
+  font: inherit;
+  font-size: var(--jp-text-sm);
+  transition:
+    border-color var(--jp-dur-fast),
+    box-shadow var(--jp-dur-fast);
+  box-shadow: inset 0 1px 2px rgba(11, 31, 30, 0.04);
+}
+.jp-scope .jp-input::placeholder {
+  color: var(--jp-fg-faint);
+}
+.jp-scope .jp-input:hover {
+  border-color: var(--jp-fg-faint);
+}
+.jp-scope .jp-input:focus {
+  border-color: var(--jp-primary);
+  box-shadow:
+    0 0 0 3px var(--jp-primary-soft),
+    inset 0 1px 2px rgba(11, 31, 30, 0.04);
+  outline: none;
+}
+.jp-scope .jp-iconfield {
+  position: relative;
+}
+.jp-scope .jp-iconfield .ic {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  color: var(--jp-fg-faint);
+  pointer-events: none;
+}
+.jp-scope .jp-iconfield .jp-input {
+  padding-left: 38px;
+}
+
+/* ---------- The sign-in card (the system's login modal, inline) ---------- */
+
+.jp-scope .jp-signin {
+  background: var(--jp-surface);
+  color: var(--jp-fg);
+  border: 1px solid var(--jp-border);
+  border-radius: var(--jp-radius-xl);
+  box-shadow: var(--jp-shadow-md);
+  width: 100%;
+  max-width: 400px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  animation: jp-rise 320ms var(--jp-ease);
+}
+@keyframes jp-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+}
+.jp-scope .jp-signin .sub {
+  margin: 0 0 4px;
+  font-size: var(--jp-text-sm);
+  color: var(--jp-fg-muted);
+}
+.jp-scope .jp-secured {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--jp-fg-muted);
+  padding-top: 10px;
+  border-top: 1px solid var(--jp-border);
+  margin-top: 4px;
+}
+
+/* Sign-in progress */
+.jp-scope .jp-progress {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  font-size: var(--jp-text-sm);
+}
+.jp-scope .jp-progress li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.jp-scope .jp-progress li[data-state='done'] {
+  color: var(--jp-fg-muted);
+}
+.jp-scope .jp-progress li[data-state='done'] .jp-ic {
+  color: var(--jp-success);
+}
+.jp-scope .jp-progress li[data-state='now'] {
+  font-weight: 600;
+}
+.jp-scope .jp-spinner {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 1px;
+  border: 2px solid var(--jp-primary);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: jp-spin 0.7s linear infinite;
+}
+@keyframes jp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------- Alerts: inline, never floating ---------- */
+
+.jp-scope .jp-alert {
+  display: flex;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--jp-radius-md);
+  border: 1px solid transparent;
+  font-size: var(--jp-text-sm);
+  width: 100%;
+  align-items: flex-start;
+  text-align: left;
+}
+.jp-scope .jp-alert > .jp-ic {
+  margin-top: 1px;
+}
+.jp-scope .jp-alert .body {
+  color: var(--jp-fg);
+  flex: 1;
+  min-width: 0;
+}
+.jp-scope .jp-alert .body p {
+  margin: 0;
+}
+.jp-scope .jp-alert .body > b,
+.jp-scope .jp-alert .body > p:first-child > strong:first-child {
+  display: block;
+  font-weight: 600;
+}
+.jp-scope .jp-alert .body a {
+  color: inherit;
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+.jp-scope .jp-alert .details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin-top: 8px;
+  font-size: var(--jp-text-xs);
+  color: var(--jp-fg-muted);
+}
+.jp-scope .jp-alert .details code {
+  font-size: inherit;
+}
+.jp-scope .jp-alert-info {
+  background: var(--jp-info-bg);
+  color: var(--jp-info);
+}
+.jp-scope .jp-alert-success {
+  background: var(--jp-success-bg);
+  color: var(--jp-success);
+}
+.jp-scope .jp-alert-warning {
+  background: var(--jp-warning-bg);
+  color: var(--jp-warning);
+}
+.jp-scope .jp-alert-danger {
+  background: var(--jp-danger-bg);
+  color: var(--jp-danger);
+}
+
+/* ---------- The session chip (top bar) ---------- */
+
+.jp-scope.jp-chip {
+  display: inline-flex;
+}
+.jp-scope .jp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  background: var(--jp-bg-subtle);
+  color: var(--jp-fg-muted);
+  border: 1px solid var(--jp-border);
+  white-space: nowrap;
+}
+.jp-scope .jp-badge-success {
+  background: var(--jp-success-bg);
+  color: var(--jp-success);
+  border-color: transparent;
+}
+.jp-scope .jp-badge-danger {
+  background: var(--jp-danger-bg);
+  color: var(--jp-danger);
+  border-color: transparent;
+}
+.jp-scope .jp-badge-info {
+  background: var(--jp-info-bg);
+  color: var(--jp-info);
+  border-color: transparent;
+}
+.jp-scope .jp-badge .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 20%, transparent);
+}
+.jp-scope .jp-badge-info .dot {
+  animation: jp-pulse 1.6s var(--jp-ease) infinite;
+}
+@keyframes jp-pulse {
+  50% {
+    box-shadow: 0 0 0 5px color-mix(in srgb, currentColor 10%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jp-scope .jp-signin,
+  .jp-scope .jp-spinner,
+  .jp-scope .jp-badge .dot {
+    animation: none;
+  }
+}

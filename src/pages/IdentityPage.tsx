@@ -37,7 +37,7 @@ const { payload } = await jwtVerify(token, hanaKeys, {
   requiredClaims: ['sub', 'sid', 'iat', 'exp', 'wallets'],
   clockTolerance: 30,
 });
-// hanaKeys: Hana's JWKS ({iss}/jwks.json), and for anything
+// hanaKeys: Journear's JWKS ({iss}/jwks.json), and for anything
 // of value only the key thumbprints you pinned.
 
 payload.sub;      // your user id: key accounts on this
@@ -49,7 +49,7 @@ import { useEmailSharing, useIdentityToken } from '@hana-id/react';
 const { request, state, error } = useEmailSharing();
 const { refresh } = useIdentityToken();
 
-// In the click, synchronously: it opens Hana's window, like login().
+// In the click, synchronously: it opens Journear's window, like login().
 <button onClick={request}>Share my email</button>
 
 // state: 'granted' | 'declined' | 'dismissed' (window closed)
@@ -57,20 +57,20 @@ const { refresh } = useIdentityToken();
 const token = await refresh();
 // claims: email, email_verified (only once shared)
 
-// Already shared? The same call shows Hana's "Stop sharing".`;
+// Already shared? The same call shows Journear's "Stop sharing".`;
 
 const CLAIM_NOTES: Record<string, string> = {
-  iss: 'Hana’s issuer for this environment',
+  iss: 'Journear’s issuer for this environment',
   aud: 'Your app id (app_…). Your backend must check it.',
   sub: 'The User ID: stable for this user in your app. Key your accounts on it.',
-  sid: 'This Hana session (device). New at every sign-in.',
+  sid: 'This Journear session (device). New at every sign-in.',
   iat: 'Issued at',
   exp: 'Expires at (at most 1 hour, never past the session)',
   jti: 'Random token id',
   wallets: 'Addresses whose keys this session proved it holds',
   login_methods: 'How the account signs in',
   email: 'Only for a user who shared it with your app. Key accounts on sub, not on this.',
-  email_verified: 'True when email is present: Hana checked the address',
+  email_verified: 'True when email is present: Journear checked the address',
 };
 
 function renderClaim(key: string, value: unknown): string {
@@ -113,9 +113,9 @@ function EmailSharingPanel({ email, refresh }: { email: string | null; refresh: 
   return (
     <Panel id="email-sharing" title="Share the user’s email" code={EMAIL_CODE} codeTitle="useEmailSharing()">
       <p>
-        Your backend sees a user’s email only if they share it with your app, on Hana’s own sheet (your app’s name and the
+        Your backend sees a user’s email only if they share it with your app, on Journear’s own sheet (your app’s name and the
         exact address). Nothing is mandatory, and the user can stop at any time. The app’s email sharing setting has to be
-        on in Hana’s partner portal (app page, Login &amp; sessions).
+        on in Journear’s partner portal (app page, Login &amp; sessions).
       </p>
       <dl className="kv" style={{ marginBottom: 14 }}>
         <dt>In this token</dt>
@@ -127,7 +127,7 @@ function EmailSharingPanel({ email, refresh }: { email: string | null; refresh: 
           <EnvelopeSimple size={18} aria-hidden />
           {email ? 'Manage email sharing' : 'Share my email'}
         </button>
-        {email ? <span className="muted small">Hana’s window offers “Stop sharing”.</span> : null}
+        {email ? <span className="muted small">Journear’s window offers “Stop sharing”.</span> : null}
       </div>
       {state === 'granted' ? (
         <Notice tone="good">
@@ -275,7 +275,7 @@ export function IdentityPage() {
   if (status !== 'logged_in') {
     return (
       <>
-        <PageHead title="Tell your backend who the user is">A signed token your server verifies against Hana’s published keys.</PageHead>
+        <PageHead title="Tell your backend who the user is">A signed token your server verifies against Journear’s published keys.</PageHead>
         <SignInFirst what="get an identity token" />
       </>
     );
@@ -285,7 +285,7 @@ export function IdentityPage() {
     <>
       <PageHead title="Tell your backend who the user is">
         The identity token is a short-lived signed JWT that says who the user is in your app, which wallets they hold and
-        which session this is. Your server verifies it with Hana’s public keys, without calling Hana.
+        which session this is. Your server verifies it with Journear’s public keys, without calling Journear.
       </PageHead>
 
       <Panel id="token" title="Get a token" code={PAGE_CODE} codeTitle="In the page">

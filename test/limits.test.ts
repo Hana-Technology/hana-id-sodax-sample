@@ -59,13 +59,13 @@ describe('maxAmount ("Max $9")', () => {
 describe('checkCap', () => {
   it('lets amounts up to the cap through', () => {
     expect(checkCap(9.5, 9.4)).toEqual({ ok: true });
-    expect(checkCap(9.99, 9.9)).toEqual({ ok: true }); // Hana's cap is "at most $9.99"
+    expect(checkCap(9.99, 9.9)).toEqual({ ok: true }); // Journear's cap is "at most $9.99"
   });
   it('refuses above the cap on either side', () => {
     expect(checkCap(10, 9.9)).toEqual({ ok: false, reason: 'over_cap', usd: 10 });
     expect(checkCap(9.8, 10.2)).toEqual({ ok: false, reason: 'over_cap', usd: 10.2 });
   });
-  it('uses the cap Hana states (hana.mainnetDemo.txCapUsd)', () => {
+  it('uses the cap Journear states (hana.mainnetDemo.txCapUsd)', () => {
     expect(checkCap(6, 5.9, 5)).toEqual({ ok: false, reason: 'over_cap', usd: 6 });
     expect(checkCap(4, 3.9, 5)).toEqual({ ok: true });
   });
@@ -79,7 +79,7 @@ describe('checkCap', () => {
 });
 
 describe('amountUnderCap (after a mainnet_demo_over_cap refusal)', () => {
-  it('scales the amount by Hana’s value and cap, with a margin for the fee', () => {
+  it('scales the amount by Journear’s value and cap, with a margin for the fee', () => {
     // 0.0036 ETH that Hana valued at $28.80 against a $9.99 cap: ×(9.99/28.8)×0.9 ≈ 0.312
     const amount = 3_600_000_000_000_000n;
     const next = amountUnderCap(amount, 28.8, 9.99);
@@ -135,8 +135,8 @@ describe('hanaFeeMicros and hanaValueMicros', () => {
   });
 });
 
-describe('hanaMaxAmount ("Max", from Hana’s prices)', () => {
-  it('stays under the cap at Hana’s prices, fee included, for every asset', () => {
+describe('hanaMaxAmount ("Max", from Journear’s prices)', () => {
+  it('stays under the cap at Journear’s prices, fee included, for every asset', () => {
     for (const id of ['base:ETH', 'base:USDC', 'base:EURC', 'stellar:XLM', 'stellar:USDC', 'stellar:EURC']) {
       const p = hanaPricing(DEMO, tokenById(id))!;
       const max = hanaMaxAmount({ pricing: p, spendable: LOTS });
@@ -144,7 +144,7 @@ describe('hanaMaxAmount ("Max", from Hana’s prices)', () => {
       expect(hanaValueMicros(max, p)).toBeLessThanOrEqual(p.capMicros);
     }
   });
-  it('still fits when Hana’s prices rise by the margin before the click', () => {
+  it('still fits when Journear’s prices rise by the margin before the click', () => {
     const p = hanaPricing(DEMO, tokenById('base:ETH'))!;
     const max = hanaMaxAmount({ pricing: p, spendable: LOTS });
     const up = { ...p, priceMicros: (p.priceMicros * (10_000n + PRICE_MARGIN_BPS)) / 10_000n, feePriceMicros: (p.feePriceMicros * (10_000n + PRICE_MARGIN_BPS)) / 10_000n };
@@ -164,7 +164,7 @@ describe('hanaMaxAmount ("Max", from Hana’s prices)', () => {
     const p = hanaPricing({ ...DEMO, txCapUsdMicros: '50000' }, tokenById('base:USDC'))!;
     expect(hanaMaxAmount({ pricing: p, spendable: LOTS })).toBe(0n);
   });
-  it('is a smaller ETH amount than the $9 of an oracle price below Hana’s', () => {
+  it('is a smaller ETH amount than the $9 of an oracle price below Journear’s', () => {
     const p = hanaPricing({ ...DEMO, prices: { ...PRICES, assets: { ...PRICES.assets, ETH: { usd: '8000', usdMicros: '8000000000', source: 'fixed' } } } }, tokenById('base:ETH'))!;
     const hanaMax = hanaMaxAmount({ pricing: p, spendable: LOTS });
     expect(hanaMax).toBeLessThan(maxAmount({ spendable: LOTS, decimals: ETH, priceUsd: 2250 }));
@@ -190,10 +190,10 @@ describe('checkHanaCap', () => {
 
 describe('amountAfterRefusal', () => {
   const amount = 3_600_000_000_000_000n;
-  it('offers Hana’s own max when it is smaller', () => {
+  it('offers Journear’s own max when it is smaller', () => {
     expect(amountAfterRefusal({ amount, hanaUsd: 28.8, capUsd: 9.99, hanaMax: amount / 3n })).toBe(amount / 3n);
   });
-  it('falls back to scaling by Hana’s value otherwise (no prices, or the max doesn’t help)', () => {
+  it('falls back to scaling by Journear’s value otherwise (no prices, or the max doesn’t help)', () => {
     const scaled = amountUnderCap(amount, 28.8, 9.99);
     expect(amountAfterRefusal({ amount, hanaUsd: 28.8, capUsd: 9.99, hanaMax: null })).toBe(scaled);
     expect(amountAfterRefusal({ amount, hanaUsd: 28.8, capUsd: 9.99, hanaMax: amount })).toBe(scaled);

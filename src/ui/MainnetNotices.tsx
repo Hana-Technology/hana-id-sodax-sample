@@ -16,7 +16,7 @@ export function RealFundsWarning() {
     <Notice tone="danger">
       <p>
         <strong>Real funds, test custody: these funds may be lost.</strong> These are Base and Stellar mainnet balances in
-        a wallet whose keys come from Hana’s test (NEAR testnet) MPC. Keep less than $10 in it and swap less than $10 at a
+        a wallet whose keys come from Journear’s test (NEAR testnet) MPC. Keep less than $10 in it and swap less than $10 at a
         time.
       </p>
     </Notice>
@@ -31,8 +31,8 @@ function PricesInForce({ rules }: { rules: DemoRules }) {
   if (!rules.prices)
     return (
       <>
-        Hana’s own prices for ETH, XLM, USDC and EURC (reviewed {rules.pricesReviewedAt}, used until {dateFmt.format(rules.pricesValidUntil)}),
-        deliberately high: Hana can value a swap above the page’s estimate
+        Journear’s own prices for ETH, XLM, USDC and EURC (reviewed {rules.pricesReviewedAt}, used until {dateFmt.format(rules.pricesValidUntil)}),
+        deliberately high: Journear can value a swap above the page’s estimate
       </>
     );
   return (
@@ -47,7 +47,7 @@ function PricesInForce({ rules }: { rules: DemoRules }) {
       <span className="muted small">
         {rules.pricesSource === 'live'
           ? `Live: CoinGecko’s market price plus 5%, rounded up, within a band per asset${rules.pricesAt ? ` (as of ${timeFmt.format(rules.pricesAt)})` : ''}.`
-          : `Fixed: Hana’s reviewed table (reviewed ${rules.pricesReviewedAt}, used until ${dateFmt.format(rules.pricesValidUntil)}), where no live price is available.`}{' '}
+          : `Fixed: Journear’s reviewed table (reviewed ${rules.pricesReviewedAt}, used until ${dateFmt.format(rules.pricesValidUntil)}), where no live price is available.`}{' '}
         The vault values each request with exactly these.
       </span>
     </>
@@ -65,14 +65,14 @@ export function MainnetDemoStatus({ view }: { view: DemoView }) {
       return (
         <Notice tone="warn">
           <p>
-            <strong>Hana didn’t load, so the page can’t tell whether the mainnet demo is on.</strong> Reload the page; if it
+            <strong>Journear didn’t load, so the page can’t tell whether the mainnet demo is on.</strong> Reload the page; if it
             keeps happening, check the error on the Connect page.
           </p>
         </Notice>
       );
     return (
       <Notice tone="info">
-        <p>Checking with Hana whether its mainnet demo is on for this app…</p>
+        <p>Checking with Journear whether its mainnet demo is on for this app…</p>
       </Notice>
     );
   }
@@ -80,9 +80,9 @@ export function MainnetDemoStatus({ view }: { view: DemoView }) {
     return (
       <Notice tone="info">
         <p>
-          <strong>Hana’s mainnet demo is off for this app.</strong> This is a test app (pk_test_ key): Hana signs for test
+          <strong>Journear’s mainnet demo is off for this app.</strong> This is a test app (pk_test_ key): Journear signs for test
           networks only, so it refuses every mainnet signature on this page before anything is signed (<code>4100</code>,{' '}
-          <code>mainnet_not_allowed</code>). Balances, quotes and building the swap are read-only and work. Hana turns the
+          <code>mainnet_not_allowed</code>). Balances, quotes and building the swap are read-only and work. Journear turns the
           demo on only for its own sandbox demo app; the page updates by itself when it changes.
         </p>
       </Notice>
@@ -91,7 +91,7 @@ export function MainnetDemoStatus({ view }: { view: DemoView }) {
   return (
     <Notice tone="good">
       <p>
-        <strong>Hana’s mainnet demo is on for this app.</strong> Hana signs these mainnet requests one at a time, each in its
+        <strong>Journear’s mainnet demo is on for this app.</strong> Journear signs these mainnet requests one at a time, each in its
         own window with the same red warning, and refuses anything outside the rules before any window opens:
       </p>
       <dl className="kv demo-rules">

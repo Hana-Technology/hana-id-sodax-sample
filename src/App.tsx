@@ -7,6 +7,7 @@ import { IdentityPage } from './pages/IdentityPage';
 import { NearPage } from './pages/NearPage';
 import { SignPage } from './pages/SignPage';
 import { WalletPage } from './pages/WalletPage';
+import { StatusChip, type ChipTone } from './journear/StatusChip';
 import { useProgress } from './progress';
 import { href, STEPS, useRoute, type StepId } from './route';
 import { CopyButton } from './ui/CopyButton';
@@ -28,12 +29,13 @@ const PAGES: Record<StepId, ComponentType> = {
   sodax: SodaxPage,
 };
 
-const STATUS: Record<HanaStatus, { label: string; tone: string }> = {
-  unlocking: { label: 'Starting Hana', tone: 'busy' },
+// The session chip in the top bar is Journear Passport's (src/journear/StatusChip.tsx); the rest of the bar is the partner's.
+export const STATUS: Record<HanaStatus, { label: string; tone: ChipTone }> = {
+  unlocking: { label: 'Starting Journear', tone: 'busy' },
   logged_out: { label: 'Signed out', tone: 'idle' },
   logging_in: { label: 'Signing in', tone: 'busy' },
   logged_in: { label: 'Signed in', tone: 'good' },
-  error: { label: 'Hana unavailable', tone: 'bad' },
+  error: { label: 'Journear unavailable', tone: 'bad' },
 };
 
 export function Header({ status }: { status: HanaStatus | null }) {
@@ -42,16 +44,14 @@ export function Header({ status }: { status: HanaStatus | null }) {
     <header className="topbar">
       <div className="brand">
         <span className="brand-name">
-          Hana ID<span className="x">×</span>Sodax
+          <span>Journear Passport</span>
+          <span>
+            <span className="x">×</span>Sodax
+          </span>
         </span>
         <span className="brand-sub">Integration sample: testnet, and a capped mainnet demo</span>
       </div>
-      {s ? (
-        <span className="pill" data-tone={s.tone} role="status">
-          <span className="dot" aria-hidden />
-          {s.label}
-        </span>
-      ) : null}
+      {s ? <StatusChip label={s.label} tone={s.tone} /> : null}
       <ThemeToggle />
     </header>
   );

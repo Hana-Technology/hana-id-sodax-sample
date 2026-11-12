@@ -24,7 +24,7 @@ export function PreviewForm() {
       }}
     >
       <p>
-        <strong>Signed out.</strong> <a href={href('connect')}>Sign in</a> to see your own Hana wallets, or look at any
+        <strong>Signed out.</strong> <a href={href('connect')}>Sign in</a> to see your own Journear wallets, or look at any
         public address (read-only: nothing can be signed).
       </p>
       <div className="preview-fields">

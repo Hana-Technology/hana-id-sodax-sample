@@ -25,18 +25,18 @@ describe('describeError', () => {
     expect(info.hint).toMatch(/Wait a minute/);
   });
 
-  it('reads an EIP-1193 error: numeric code, Hana code and reason in data', () => {
+  it('reads an EIP-1193 error: numeric code, Journear code and reason in data', () => {
     const info = describeError(new ProviderRpcError(4100, 'no', { code: 4100, reason: 'mainnet_not_allowed' }));
     expect(info.code).toBe('4100');
     expect(info.reason).toBe('mainnet_not_allowed');
     expect(info.hint).toMatch(/test networks only/);
   });
 
-  it('explains a cap refusal with Hana’s value and the cap', () => {
+  it('explains a cap refusal with Journear’s value and the cap', () => {
     const info = describeError(new ProviderRpcError(4100, 'over', { code: 4100, reason: 'mainnet_demo_over_cap', usd: '$12.40', capUsd: '$9.99' }));
     expect(info).toMatchObject({ code: '4100', reason: 'mainnet_demo_over_cap', usd: '$12.40', capUsd: '$9.99' });
     expect(info.hint).toBe(
-      'Hana values this request at $12.40, over its mainnet demo limit of $9.99 per transaction (fee included). Nothing was signed: try a smaller amount.',
+      'Journear values this request at $12.40, over its mainnet demo limit of $9.99 per transaction (fee included). Nothing was signed: try a smaller amount.',
     );
     expect(supportLine(info, null, new Date('2026-11-06T00:00:00Z'))).toBe(
       'code=4100 reason=mainnet_demo_over_cap usd=$12.40 capUsd=$9.99 at=2026-11-06T00:00:00.000Z origin=n/a',
@@ -113,7 +113,7 @@ describe('email sharing errors', () => {
   it('names the setting when email sharing is off for the app', () => {
     expect(describeError(new HanaError('email_sharing_unavailable', 'x', { reason: 'off' })).hint).toMatch(/partner portal/);
   });
-  it('asks the user to sign in again when Hana has no address', () => {
+  it('asks the user to sign in again when Journear has no address', () => {
     expect(describeError(new HanaError('email_sharing_unavailable', 'x', { reason: 'no_address' })).hint).toMatch(/Sign in again/);
   });
   it('explains busy during a sign-in', () => {
@@ -127,12 +127,12 @@ describe('the "busy" state: limits, quotas and outages', () => {
   });
 
   it.each([
-    ['Hana rate_limited', new HanaError('rate_limited', 'slow down', { requestId: 'r-1' })],
-    ['Hana rate_limited with a reason', new HanaError('rate_limited', 'x', { reason: 'any_reason' })],
-    ['Hana api_unavailable', new HanaError('api_unavailable', 'down')],
-    ['Hana api_unavailable: email service', new HanaError('api_unavailable', 'x', { reason: 'email_match_unavailable' })],
-    ['Hana api_unavailable: NEAR providers', new HanaError('api_unavailable', 'x', { reason: 'path_unconfirmed' })],
-    ['Hana identity_unavailable', new HanaError('identity_unavailable', 'x')],
+    ['Journear rate_limited', new HanaError('rate_limited', 'slow down', { requestId: 'r-1' })],
+    ['Journear rate_limited with a reason', new HanaError('rate_limited', 'x', { reason: 'any_reason' })],
+    ['Journear api_unavailable', new HanaError('api_unavailable', 'down')],
+    ['Journear api_unavailable: email service', new HanaError('api_unavailable', 'x', { reason: 'email_match_unavailable' })],
+    ['Journear api_unavailable: NEAR providers', new HanaError('api_unavailable', 'x', { reason: 'path_unconfirmed' })],
+    ['Journear identity_unavailable', new HanaError('identity_unavailable', 'x')],
     ['the provider wrapping rate_limited', new ProviderRpcError(4100, 'no', { code: 'rate_limited' })],
     ['HTTP 429 on the error', Object.assign(new Error('nope'), { status: 429 })],
     ['HTTP 503 on the error', Object.assign(new Error('nope'), { status: 503 })],
@@ -157,7 +157,7 @@ describe('the "busy" state: limits, quotas and outages', () => {
     ['api_unavailable: disputed path', new HanaError('api_unavailable', 'x', { reason: 'path_disputed' })],
     ['api_unavailable: consent not recorded', new HanaError('api_unavailable', 'x', { reason: 'consent_not_recorded' })],
     ['identity_unavailable: this browser', new HanaError('identity_unavailable', 'x', { reason: 'no_share' })],
-    ['Hana busy with a sign-in', new HanaError('busy', 'x')],
+    ['Journear busy with a sign-in', new HanaError('busy', 'x')],
     ['the user closing the window', new ProviderRpcError(4001, 'closed', { code: 4001 })],
     ['a mainnet refusal', new ProviderRpcError(4100, 'over', { code: 4100, reason: 'mainnet_demo_over_cap' })],
     ['vault_unavailable', new HanaError('vault_unavailable', 'x', { reason: 'no_answer' })],
@@ -188,7 +188,7 @@ describe('the "busy" state: limits, quotas and outages', () => {
       [new HanaError('login_cancelled', 'x'), /Sign-in was cancelled/],
       [new HanaError('popup_blocked', 'x'), /Allow pop-ups/],
       [new HanaError('session_ended', 'x'), /Sign in again/],
-      [new ProviderRpcError(4001, 'closed', { code: 4001 }), /declined or the Hana window was closed/],
+      [new ProviderRpcError(4001, 'closed', { code: 4001 }), /declined or the Journear window was closed/],
       [new ProviderRpcError(4100, 'no', { code: 4100, reason: 'mainnet_not_allowed' }), /test networks only/],
       [new Error('boom'), /Something went wrong/],
     ];
@@ -228,7 +228,7 @@ describe('limits with a long wait: key export and identity tokens', () => {
     expect(limitText(new ProviderRpcError(-32005, 'x', { code: 'rate_limited', retryAfter: '600' }), 'key_export', now)).toMatch(/in about 10 minutes\.$/);
   });
 
-  it('knows a key export’s limit by Hana’s own words, without being told the call', () => {
+  it('knows a key export’s limit by Journear’s own words, without being told the call', () => {
     const info = describeError(new HanaError('rate_limited', 'Too many key exports for this account, try again later'));
     expect(info.limit).toMatch(/^Key exports are limited to 3 an hour/);
     expect(info.demoBusy).toBe(false);
@@ -281,6 +281,6 @@ describe('limits with a long wait: key export and identity tokens', () => {
     expect(busy).toContain('<strong>The demo is busy right now.</strong> Please try again in a few minutes.');
     const other = renderToStaticMarkup(createElement(ErrorNoticeView, { info: describeError(new HanaError('popup_blocked', 'x')), title: 'Not signed.', supportId: null }));
     expect(other).toContain('data-tone="error"');
-    expect(other).toContain('<strong>Not signed.</strong> The browser blocked the Hana window.');
+    expect(other).toContain('<strong>Not signed.</strong> The browser blocked the Journear window.');
   });
 });
