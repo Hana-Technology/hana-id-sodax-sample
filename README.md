@@ -139,7 +139,7 @@ npm run build                   # production build into dist/
 | Variable | Used by | What |
 |---|---|---|
 | `VITE_HANA_PUBLISHABLE_KEY` | page | Your `pk_test_…` key |
-| `VITE_HANA_ENVIRONMENT` | page | `sandbox-dev` (NEAR testnet), the environment this sample uses (`HANA_ENVIRONMENTS` lists what SDK 0.4.0 ships) |
+| `VITE_HANA_ENVIRONMENT` | page | `sandbox-dev` (NEAR testnet), the environment this sample uses (`HANA_ENVIRONMENTS` lists what SDK 0.4.1 ships) |
 | `VITE_BASE_SEPOLIA_RPC` | page | Optional: your own Base Sepolia RPC (default `https://sepolia.base.org`) |
 | `VITE_BASE_RPC` | page | Optional: your own Base mainnet RPC (default `https://mainnet.base.org`) |
 | `VITE_STELLAR_HORIZON` | page | Optional: your own Stellar mainnet Horizon (default `https://horizon.stellar.org`) |
@@ -198,7 +198,7 @@ sign-in or key export is in progress), the mainnet refusals, and Sodax's solver 
 | The same, `data.reason: 'app_budget_exhausted'` | the app's daily NEAR budget at the relayer | "This app has used up today's free NEAR writes. Please try again tomorrow (UTC)." |
 
 If the error carries a retry time (`retryAfterMs`, `retryAfterS` or `retryAtMs` in `data`), the message says "Please
-try again in about N minutes" instead. SDK 0.4.0's `rate_limited` carries none. A key export's limit is normally
+try again in about N minutes" instead. SDK 0.4.1's NEAR relay refusals carry `retryAfterS`; other `rate_limited` errors carry none. A key export's limit is normally
 shown in Journear's export window, not returned to the page (`exportKey()` has already resolved by then), so the Wallet
 page also states it up front.
 
@@ -219,36 +219,35 @@ same (`src/hana/errors.ts`, `4900:signed_out`). A `disconnect` without a reason 
 The `@hana-id/*` packages aren't on a registry yet, so Journear sends tarballs of one release and you commit them:
 
 ```
-vendor/hana-id-core-0.4.0.tgz     always (the others depend on it); @hana-id/core/near: the NEAR borsh codec, nearDelegateNonce
-vendor/hana-id-web-0.4.0.tgz      createHana, the EIP-1193 provider, the Stellar signer, the NEAR signer (hana.near)
-vendor/hana-id-react-0.4.0.tgz    HanaProvider, useHana, useWallet, useIdentityToken, useEmailSharing, useMainnetDemo
-vendor/hana-id-sodax-0.4.0.tgz    the Sodax wallet providers
+vendor/hana-id-core-0.4.1.tgz     always (the others depend on it); @hana-id/core/near: the NEAR borsh codec, nearDelegateNonce
+vendor/hana-id-web-0.4.1.tgz      createHana, the EIP-1193 provider, the Stellar signer, the NEAR signer (hana.near)
+vendor/hana-id-react-0.4.1.tgz    HanaProvider, useHana, useWallet, useIdentityToken, useEmailSharing, useMainnetDemo
+vendor/hana-id-sodax-0.4.1.tgz    the Sodax wallet providers
 vendor/SHA256SUMS                 check with: (cd vendor && shasum -a 256 -c SHA256SUMS)
 ```
 
 Check them against Journear's checksums before you commit them (the guide's section 2: `shasum -a 256 *.tgz`).
-`package.json` depends on them by path (`"@hana-id/web": "file:vendor/hana-id-web-0.4.0.tgz"`), so every install gets
-the same bytes, and plain `npm install` installs all four (the guide's `npm install ./hana-id-core-0.4.0.tgz …` lines
+`package.json` depends on them by path (`"@hana-id/web": "file:vendor/hana-id-web-0.4.1.tgz"`), so every install gets
+the same bytes, and plain `npm install` installs all four (the guide's `npm install ./hana-id-core-0.4.1.tgz …` lines
 are how you add them to your own app). Install all four together: `@hana-id/web` and `@hana-id/sodax` depend on
 `@hana-id/core`, and npm would otherwise look for it on the registry. `@hana-id/sodax` also needs the `@sodax/types`
 your `@sodax/sdk` pins (2.2.0 here).
 
-These are SDK **0.4.0**, packed from Journear's hana-id repository at `develop` @ `b37ebb51` (2026-11-12: the NEAR
-support and the Journear Passport copy, the code sandbox-dev runs) with the guide's steps (`pnpm run pack:check`
-passing, then `pnpm pack` for each package). They are **not from a release tag**: 0.4.0 is not yet tagged on
-Journear's `main`, so a release build may differ in bytes; check `SHA256SUMS` again when Journear sends the tagged
-tarballs. Over 0.3.1 it adds a **NEAR wallet**: `hana.near` (`accountId`, `publicKey`, `signTransaction`,
-`signDelegateAction`, `signMessage`, `relay`, `activate`), `hana.addresses.near` and `hana.exportKey('near')` (the
-React hook's `exportKey` is typed for Stellar and EVM only; call `client.exportKey('near')`). It also carries Journear
-Passport's names in the SDK's own texts: its error messages, the vault launcher's labels ("Review in Journear
-Passport", …) and the wallet name in pickers (EIP-6963, Stellar Wallets Kit); codes, symbols and package names are
-unchanged, so match on codes, never on messages (this sample does). Nothing in an app written for 0.3.x has to change,
-and `@hana-id/react` has no NEAR hook: use `useHana().client.near` and `useHana().addresses.near`, as the NEAR step
-does. 0.3.1 added `disconnect`'s `reason: 'signed_out'` (Journear signed this device out: the sample's "Signed out"
-notice, below)
-and `launcher`'s `clickable`; nothing in an app written for 0.3.0 has to change. 0.3.0 added email sharing
-(`useEmailSharing()`, `hana.requestEmailSharing()`), Journear's live mainnet demo prices (`hana.mainnetDemo.prices`) and
-`useMainnetDemo()`. After replacing the tarballs, run `npm install` and restart `npm run dev` with `--force` (or delete
+These are SDK **0.4.1**, packed from Journear's hana-id repository at `develop` @ `35bc103e` (2026-11-12: PR 55, SDK
+0.4.1, D790) with the guide's steps (`pnpm run pack:check` passing, then `pnpm pack` for each package). hana-id has no
+release tags yet, so the release commit on `develop` identifies them; check `SHA256SUMS` against what Journear sends.
+0.4.1 over 0.4.0: the Journear Passport names (the wallet pickers show "Journear Passport"; codes and symbols
+unchanged, so match on codes, never on messages, as this sample does), the user's shared name (`hana.getProfile()`,
+`useProfile()`), the NEAR relay's refusals carry `transactionHash`, `nearReason` and `retryAfterS`, and the
+wallet-picker icon is Journear's new mark. 0.4.0, over 0.3.1, added a **NEAR wallet**: `hana.near` (`accountId`,
+`publicKey`, `signTransaction`, `signDelegateAction`, `signMessage`, `relay`, `activate`), `hana.addresses.near` and
+`hana.exportKey('near')` (the React hook's `exportKey` is typed for Stellar and EVM only; call
+`client.exportKey('near')`). Nothing in an app written for 0.3.x has to change, and `@hana-id/react` has no NEAR hook:
+use `useHana().client.near` and `useHana().addresses.near`, as the NEAR step does. 0.3.1 added `disconnect`'s `reason:
+'signed_out'` (Journear signed this device out: the sample's "Signed out" notice, below) and `launcher`'s `clickable`;
+nothing in an app written for 0.3.0 has to change. 0.3.0 added email sharing (`useEmailSharing()`,
+`hana.requestEmailSharing()`), Journear's live mainnet demo prices (`hana.mainnetDemo.prices`) and `useMainnetDemo()`.
+After replacing the tarballs, run `npm install` and restart `npm run dev` with `--force` (or delete
 `node_modules/.vite`): Vite's pre-bundled copy of the old SDK otherwise keeps being served.
 
 ## How the pages map to Journear's partner guide
