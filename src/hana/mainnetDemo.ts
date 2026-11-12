@@ -95,8 +95,8 @@ export function refusalText(error: unknown, view: DemoView, chain: DemoChain, fl
         const rules = demoRules(view.demo);
         return {
           tone: 'error',
-          title: `Hana’s mainnet demo doesn’t cover this ${CHAIN_NAME[chain]} request.`,
-          body: `It signs on ${rules.networks.join(' and ')} only, and this request names another network, so Hana refused before anything was signed.`,
+          title: `Journear’s mainnet demo doesn’t cover this ${CHAIN_NAME[chain]} request.`,
+          body: `It signs on ${rules.networks.join(' and ')} only, and this request names another network, so Journear refused before anything was signed.`,
           info,
         };
       }
@@ -104,26 +104,26 @@ export function refusalText(error: unknown, view: DemoView, chain: DemoChain, fl
         tone: 'info',
         title: 'Mainnet signing is off for this app.',
         body:
-          'Hana refused before anything was signed: this is a test app (pk_test_ key), and test apps sign for test networks only unless Hana’s sandbox mainnet demo is on for the app. ' +
-          (isDemoOff(view) ? 'Hana says it is off right now. ' : '') +
+          'Journear refused before anything was signed: this is a test app (pk_test_ key), and test apps sign for test networks only unless Journear’s sandbox mainnet demo is on for the app. ' +
+          (isDemoOff(view) ? 'Journear says it is off right now. ' : '') +
           'Balances, quotes and the built transaction above are real; only the signature stops here.',
         info,
       };
     case 'mainnet_demo_over_cap':
       return {
         tone: 'warn',
-        title: 'Over Hana’s mainnet demo limit.',
+        title: 'Over Journear’s mainnet demo limit.',
         body:
           (info.usd && info.capUsd
-            ? `Hana values this request at ${info.usd}; its mainnet demo signs at most ${info.capUsd} per transaction, fee included. `
-            : 'Hana’s mainnet demo signs only up to its per-transaction limit, fee included. ') +
-          'Hana counts the amount and the transaction’s maximum fee at its own prices (market plus 5%, or its fixed table). Nothing was signed: try a smaller amount.',
+            ? `Journear values this request at ${info.usd}; its mainnet demo signs at most ${info.capUsd} per transaction, fee included. `
+            : 'Journear’s mainnet demo signs only up to its per-transaction limit, fee included. ') +
+          'Journear counts the amount and the transaction’s maximum fee at its own prices (market plus 5%, or its fixed table). Nothing was signed: try a smaller amount.',
         info,
       };
     case 'mainnet_demo_wrong_destination':
       return {
         tone: 'error',
-        title: 'Hana refused: the funds wouldn’t reach your wallet.',
+        title: 'Journear refused: the funds wouldn’t reach your wallet.',
         body: 'Nothing was signed. Build it again from this page; if it happens again, stop and contact the app.',
         info,
       };
@@ -131,35 +131,35 @@ export function refusalText(error: unknown, view: DemoView, chain: DemoChain, fl
       if (flow === 'bridge')
         return {
           tone: 'error',
-          title: 'Hana couldn’t value this bridge.',
-          body: 'Hana’s mainnet demo signs only requests it can value, and support for Sodax’s bridge is still being added to Hana’s vault: until the vault this app uses has it, every bridge stops here. Nothing was signed and nothing moved. To move USDC now, press Swap in the Bridge/Swap switch above.',
+          title: 'Journear couldn’t value this bridge.',
+          body: 'Journear’s mainnet demo signs only requests it can value, and support for Sodax’s bridge is still being added to Journear’s vault: until the vault this app uses has it, every bridge stops here. Nothing was signed and nothing moved. To move USDC now, press Swap in the Bridge/Swap switch above.',
           info,
         };
       return {
         tone: 'error',
-        title: 'Hana couldn’t value this request.',
-        body: 'Hana’s mainnet demo signs only requests it can value, and it couldn’t tell how much this one could move, so it refused before anything was signed. Send Hana the details below.',
+        title: 'Journear couldn’t value this request.',
+        body: 'Journear’s mainnet demo signs only requests it can value, and it couldn’t tell how much this one could move, so it refused before anything was signed. Send Journear the details below.',
         info,
       };
     case 'mainnet_demo_unpriced':
       return {
         tone: 'error',
-        title: 'Hana has no price for an asset in this request.',
-        body: 'Hana’s mainnet demo prices ETH, XLM, USDC and EURC only, and refuses anything else before signing. Nothing was signed.',
+        title: 'Journear has no price for an asset in this request.',
+        body: 'Journear’s mainnet demo prices ETH, XLM, USDC and EURC only, and refuses anything else before signing. Nothing was signed.',
         info,
       };
     case 'mainnet_demo_prices_stale':
       return {
         tone: 'error',
-        title: 'Hana’s mainnet demo prices have expired.',
-        body: 'Hana signs nothing under the demo until it reviews its price table. Nothing was signed; tell Hana.',
+        title: 'Journear’s mainnet demo prices have expired.',
+        body: 'Journear signs nothing under the demo until it reviews its price table. Nothing was signed; tell Journear.',
         info,
       };
     case 'mainnet_demo_unconfirmed':
       return {
         tone: 'warn',
-        title: 'Hana couldn’t confirm the mainnet demo just now.',
-        body: 'Hana checks with its service that the demo is still on before each mainnet signature, and that check didn’t answer. Nothing was signed: try again in a few seconds.',
+        title: 'Journear couldn’t confirm the mainnet demo just now.',
+        body: 'Journear checks with its service that the demo is still on before each mainnet signature, and that check didn’t answer. Nothing was signed: try again in a few seconds.',
         info,
       };
     default:

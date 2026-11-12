@@ -1,6 +1,11 @@
 import '@fontsource-variable/schibsted-grotesk';
 import '@fontsource-variable/jetbrains-mono';
 import './styles.css';
+// Journear Passport's own elements (src/journear/): IBM Plex Sans, self-hosted (latin, as Journear ships it), and
+// their scoped styles. The partner's page keeps its fonts and styles above.
+import '@fontsource/ibm-plex-sans/latin-400.css';
+import '@fontsource/ibm-plex-sans/latin-600.css';
+import './journear/journear.css';
 
 import { HanaProvider } from '@hana-id/react';
 import { Component, StrictMode, type ReactNode } from 'react';

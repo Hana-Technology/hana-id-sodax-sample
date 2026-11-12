@@ -2,6 +2,7 @@ import { CheckCircle, Info, Warning, WarningCircle, WarningOctagon } from '@phos
 import type { ReactNode } from 'react';
 import { useHana } from '@hana-id/react';
 import { BUSY_ADVICE, BUSY_TITLE, describeError, supportLine, type ErrorInfo, type LimitedAction } from '../hana/errors';
+import { JpAlert, type AlertTone } from '../journear/Alert';
 import { CopyButton } from './CopyButton';
 
 /** The bold start of a long-limit notice when the caller gives no title. */
@@ -9,7 +10,16 @@ export const LIMIT_TITLE = 'Limit reached.';
 
 const ICONS = { info: Info, warn: Warning, error: WarningCircle, good: CheckCircle, danger: WarningOctagon } as const;
 
-export function Notice({ tone, children }: { tone: keyof typeof ICONS; children: ReactNode }) {
+/**
+ * Whose message it is: 'partner' (the default) is this page's own notice, in the page's style; 'journear' is Journear
+ * Passport's, drawn as a Journear alert (src/journear/), for use inside a .jp-scope (the sign-in card).
+ */
+export type NoticeLook = 'partner' | 'journear';
+
+const JP_TONE: Record<keyof typeof ICONS, AlertTone> = { info: 'info', warn: 'warning', error: 'danger', good: 'success', danger: 'danger' };
+
+export function Notice({ tone, children, look = 'partner' }: { tone: keyof typeof ICONS; children: ReactNode; look?: NoticeLook }) {
+  if (look === 'journear') return <JpAlert tone={JP_TONE[tone]}>{children}</JpAlert>;
   const Icon = ICONS[tone];
   return (
     <div className="notice" data-tone={tone} role={tone === 'error' ? 'alert' : undefined}>
@@ -24,9 +34,9 @@ export function Notice({ tone, children }: { tone: keyof typeof ICONS; children:
  * technical side in small print (a code, the service's own message); `children` go between the two (a "Try again").
  * The page never retries by itself: trying again is the user's click.
  */
-export function BusyNotice({ detail, children }: { detail?: ReactNode; children?: ReactNode }) {
+export function BusyNotice({ detail, children, look }: { detail?: ReactNode; children?: ReactNode; look?: NoticeLook }) {
   return (
-    <Notice tone="warn">
+    <Notice tone="warn" look={look}>
       <p>
         <strong>{BUSY_TITLE}</strong> {BUSY_ADVICE}
       </p>
@@ -45,34 +55,34 @@ export function BusyNotice({ detail, children }: { detail?: ReactNode; children?
  * reason, the API request ID when there is one and the user's Support ID. A limit or an outage reads as "busy"; a limit
  * with a long wait (a key export's, identity tokens': name the call with `action`) says what it is and when to retry.
  */
-export function ErrorNotice({ error, title, action }: { error: unknown; title?: string; action?: LimitedAction }) {
+export function ErrorNotice({ error, title, action, look }: { error: unknown; title?: string; action?: LimitedAction; look?: NoticeLook }) {
   const { supportId } = useHana();
-  return <ErrorNoticeView info={describeError(error, action)} title={title} supportId={supportId} />;
+  return <ErrorNoticeView info={describeError(error, action)} title={title} supportId={supportId} look={look} />;
 }
 
 /** ErrorNotice without the Hana context: what it shows for a described error and a Support ID. */
-export function ErrorNoticeView({ info, title, supportId }: { info: ErrorInfo; title?: string; supportId: string | null }) {
+export function ErrorNoticeView({ info, title, supportId, look }: { info: ErrorInfo; title?: string; supportId: string | null; look?: NoticeLook }) {
   if (info.limit)
     return (
-      <Notice tone="warn">
+      <Notice tone="warn" look={look}>
         <p>
           <strong>{title ?? LIMIT_TITLE}</strong> {info.limit}
         </p>
-        <ErrorDetailsView info={info} supportId={supportId} />
+        <ErrorDetailsView info={info} supportId={supportId} look={look} />
       </Notice>
     );
   if (info.demoBusy)
     return (
-      <BusyNotice>
-        <ErrorDetailsView info={info} supportId={supportId} />
+      <BusyNotice look={look}>
+        <ErrorDetailsView info={info} supportId={supportId} look={look} />
       </BusyNotice>
     );
   return (
-    <Notice tone="error">
+    <Notice tone="error" look={look}>
       <p>
         <strong>{title ?? 'That didn’t work.'}</strong> {info.hint}
       </p>
-      <ErrorDetailsView info={info} supportId={supportId} />
+      <ErrorDetailsView info={info} supportId={supportId} look={look} />
     </Notice>
   );
 }
@@ -83,7 +93,7 @@ export function ErrorDetails({ info }: { info: ErrorInfo }) {
   return <ErrorDetailsView info={info} supportId={supportId} />;
 }
 
-export function ErrorDetailsView({ info, supportId }: { info: ErrorInfo; supportId: string | null }) {
+export function ErrorDetailsView({ info, supportId, look }: { info: ErrorInfo; supportId: string | null; look?: NoticeLook }) {
   return (
     <div className="details">
       <span>
@@ -102,7 +112,7 @@ export function ErrorDetailsView({ info, supportId }: { info: ErrorInfo; support
       ) : null}
       {info.usd && info.capUsd ? (
         <span>
-          Hana’s value <code>{info.usd}</code> / cap <code>{info.capUsd}</code>
+          Journear’s value <code>{info.usd}</code> / cap <code>{info.capUsd}</code>
         </span>
       ) : null}
       {info.requestId ? (
@@ -110,7 +120,11 @@ export function ErrorDetailsView({ info, supportId }: { info: ErrorInfo; support
           Request ID <code>{info.requestId}</code>
         </span>
       ) : null}
-      <CopyButton value={supportLine(info, supportId)} label="Copy details for support" />
+      <CopyButton
+        value={supportLine(info, supportId)}
+        label="Copy details for support"
+        className={look === 'journear' ? 'jp-btn jp-btn-secondary jp-btn-sm' : undefined}
+      />
     </div>
   );
 }

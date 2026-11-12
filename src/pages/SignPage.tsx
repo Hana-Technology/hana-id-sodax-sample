@@ -15,7 +15,7 @@ import { useAction } from '../ui/useAction';
 const MESSAGE_CODE = `
 const { address, provider } = useWallet('evm');
 
-// In the click, no await before it: Hana's approval
+// In the click, no await before it: Journear's approval
 // window opens now and shows the message.
 const signature = await provider.request({
   method: 'personal_sign',
@@ -30,7 +30,7 @@ const TX_CODE = `
 //    (nonce and fees come from your RPC).
 const tx = await prepareSelfTransfer(provider, address);
 
-// 2. In the click: Hana decodes it and asks the user.
+// 2. In the click: Journear decodes it and asks the user.
 const signed = await provider.request({
   method: 'eth_signTransaction', params: [tx],
 });
@@ -48,7 +48,7 @@ const { signer } = useWallet('stellar'); // hana.stellar
 const { signedMessage, signerAddress } =
   await signer.signMessage(message);
 
-// Transactions: you build and submit, Hana signs.
+// Transactions: you build and submit, Journear signs.
 await signer.signTransaction(xdr, {
   networkPassphrase: 'Test SDF Network ; September 2015',
 });`;
@@ -63,9 +63,9 @@ export function SignPage() {
   const { signer, address: stellarAddress } = useWallet('stellar');
   const { markDone } = useProgress();
 
-  const [message, setMessage] = useState('Sign in to the Hana ID × Sodax sample');
+  const [message, setMessage] = useState('Sign in to the Journear Passport × Sodax sample');
   const msg = useAction<{ signature: Hex; valid: boolean }>();
-  const [stellarMessage, setStellarMessage] = useState('Hello from the Hana ID × Sodax sample');
+  const [stellarMessage, setStellarMessage] = useState('Hello from the Journear Passport × Sodax sample');
   const stellarMsg = useAction<{ signedMessage: string }>();
 
   const [prepared, setPrepared] = useState<PreparedTx | null>(null);
@@ -90,7 +90,7 @@ export function SignPage() {
   if (status !== 'logged_in' || !provider || !address || !signer) {
     return (
       <>
-        <PageHead title="Sign with the user’s approval">Every signature goes through a Hana window the user approves.</PageHead>
+        <PageHead title="Sign with the user’s approval">Every signature goes through a Journear window the user approves.</PageHead>
         <SignInFirst what="sign" />
       </>
     );
@@ -99,7 +99,7 @@ export function SignPage() {
   return (
     <>
       <PageHead title="Sign with the user’s approval">
-        Each request opens a Hana window that shows what is being signed, decoded by Hana itself, and waits for the user
+        Each request opens a Journear window that shows what is being signed, decoded by Journear itself, and waits for the user
         to approve. Call the signing method directly in your click handler so the window can open.
       </PageHead>
 
@@ -139,7 +139,7 @@ export function SignPage() {
       </Panel>
 
       <Panel id="evm-tx" title="Sign a transaction on Base Sepolia" code={TX_CODE} codeTitle="eth_signTransaction">
-        <p>A transfer of 0 ETH to your own address. Hana signs it; nothing is broadcast unless you choose to.</p>
+        <p>A transfer of 0 ETH to your own address. Journear signs it; nothing is broadcast unless you choose to.</p>
         {prepared ? (
           <dl className="kv" style={{ marginBottom: 16 }}>
             <dt>Network</dt>
@@ -253,7 +253,7 @@ export function SignPage() {
         {stellarMsg.state.status === 'error' ? <ErrorNotice error={stellarMsg.state.error} title="Not signed." /> : null}
         <Notice tone="info">
           <p>
-            Network: {STELLAR_TESTNET.networkPassphrase}. A test app’s Hana refuses anything for the public Stellar
+            Network: {STELLAR_TESTNET.networkPassphrase}. A test app’s Journear refuses anything for the public Stellar
             network.
           </p>
         </Notice>

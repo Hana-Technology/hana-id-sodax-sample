@@ -58,7 +58,7 @@ describe('demoRules and demoAllows', () => {
     expect(demoRules({ ...DEMO, prices: null })).toMatchObject({ prices: null, pricesSource: null, pricesAt: null });
   });
 
-  it('allows a chain only when Hana names it', () => {
+  it('allows a chain only when Journear names it', () => {
     const stellarOnly: DemoView = { demo: { ...DEMO, evmChains: [] }, known: true };
     expect(demoAllows(stellarOnly, 'base')).toBe(false);
     expect(demoAllows(stellarOnly, 'stellar')).toBe(true);
@@ -71,20 +71,20 @@ describe('demoRules and demoAllows', () => {
 describe('refusalText', () => {
   const refusal = (reason: string, extra: Record<string, unknown> = {}) => new ProviderRpcError(4100, 'refused', { code: 4100, reason, ...extra });
 
-  it('says over the cap with Hana’s value against the cap', () => {
+  it('says over the cap with Journear’s value against the cap', () => {
     const t = refusalText(refusal('mainnet_demo_over_cap', { usd: '$12.40', capUsd: '$9.99' }), on, 'base')!;
     expect(t.tone).toBe('warn');
-    expect(t.title).toBe('Over Hana’s mainnet demo limit.');
-    expect(t.body).toMatch(/^Hana values this request at \$12\.40; its mainnet demo signs at most \$9\.99 per transaction, fee included\./);
+    expect(t.title).toBe('Over Journear’s mainnet demo limit.');
+    expect(t.body).toMatch(/^Journear values this request at \$12\.40; its mainnet demo signs at most \$9\.99 per transaction, fee included\./);
     expect(t.body).toMatch(/maximum fee at its own prices/);
   });
 
   it('explains mainnet_not_allowed by the demo’s state', () => {
     const offText = refusalText(refusal('mainnet_not_allowed'), off, 'stellar')!;
     expect(offText.title).toBe('Mainnet signing is off for this app.');
-    expect(offText.body).toMatch(/Hana says it is off right now/);
+    expect(offText.body).toMatch(/Journear says it is off right now/);
     const checking = refusalText(refusal('mainnet_not_allowed'), notKnown, 'stellar')!;
-    expect(checking.body).not.toMatch(/Hana says it is off/);
+    expect(checking.body).not.toMatch(/Journear says it is off/);
     const other = refusalText(refusal('mainnet_not_allowed'), on, 'base')!;
     expect(other.tone).toBe('error');
     expect(other.body).toMatch(/Base \(8453\) and Stellar \(public network\) only/);
@@ -92,7 +92,7 @@ describe('refusalText', () => {
 
   it('has words for each of the demo’s refusals', () => {
     expect(refusalText(refusal('mainnet_demo_wrong_destination'), on, 'base')!.title).toMatch(/wouldn’t reach your wallet/);
-    expect(refusalText(refusal('mainnet_demo_unknown_call'), on, 'base')!.title).toBe('Hana couldn’t value this request.');
+    expect(refusalText(refusal('mainnet_demo_unknown_call'), on, 'base')!.title).toBe('Journear couldn’t value this request.');
     expect(refusalText(refusal('mainnet_demo_unpriced'), on, 'stellar')!.body).toMatch(/ETH, XLM, USDC and EURC/);
     expect(refusalText(refusal('mainnet_demo_prices_stale'), on, 'base')!.title).toMatch(/expired/);
     const unconfirmed = new HanaError('api_unavailable', 'x', { reason: 'mainnet_demo_unconfirmed' });
@@ -105,24 +105,24 @@ describe('refusalText', () => {
   });
 });
 
-describe('refusalText: a bridge Hana can’t value yet', () => {
+describe('refusalText: a bridge Journear can’t value yet', () => {
   const unknown = new ProviderRpcError(4100, 'refused', { code: 4100, reason: 'mainnet_demo_unknown_call' });
 
   it('says plainly that bridge signing isn’t there, and offers Swap', () => {
     const t = refusalText(unknown, on, 'base', 'bridge')!;
-    expect(t.title).toBe('Hana couldn’t value this bridge.');
+    expect(t.title).toBe('Journear couldn’t value this bridge.');
     expect(t.body).toMatch(/being added/);
     expect(t.body).toMatch(/Nothing was signed/);
     expect(t.body).toMatch(/Swap/);
   });
 
   it('keeps the plain wording for a swap', () => {
-    expect(refusalText(unknown, on, 'base')!.title).toBe('Hana couldn’t value this request.');
-    expect(refusalText(unknown, on, 'base', 'swap')!.title).toBe('Hana couldn’t value this request.');
+    expect(refusalText(unknown, on, 'base')!.title).toBe('Journear couldn’t value this request.');
+    expect(refusalText(unknown, on, 'base', 'swap')!.title).toBe('Journear couldn’t value this request.');
   });
 
   it('leaves the other refusals alone in bridge mode', () => {
     const cap = new ProviderRpcError(4100, 'refused', { code: 4100, reason: 'mainnet_demo_over_cap', usd: '$12.40', capUsd: '$9.99' });
-    expect(refusalText(cap, on, 'base', 'bridge')!.title).toBe('Over Hana’s mainnet demo limit.');
+    expect(refusalText(cap, on, 'base', 'bridge')!.title).toBe('Over Journear’s mainnet demo limit.');
   });
 });

@@ -99,7 +99,7 @@ if (ok.ok && !ok.value) approveTx = (await sodax.swaps.approve({ params, raw: tr
 const r = await sodax.swaps.createIntent({ params, raw: true });
 // r.value: { tx, intent, relayData }
 
-// In the click: Hana's approval window opens now.
+// In the click: Journear's approval window opens now.
 const hash = fromBase
   ? await baseWallet.sendTransaction(r.value.tx)          // createSodaxEvmProvider
   : await stellarWallet.signAndSendTransaction(r.value.tx); // createSodaxStellarProvider
@@ -134,7 +134,7 @@ if (ok.ok && !ok.value) approveTx = (await sodax.bridge.approve({ params, raw: t
 const r = await sodax.bridge.createBridgeIntent({ params, raw: true });
 // r.value: { tx, relayData: { address, payload } } (no intent, no deadline)
 
-// In the click: Hana's approval window opens now.
+// In the click: Journear's approval window opens now.
 const hash = fromBase
   ? await baseWallet.sendTransaction(r.value.tx)
   : await stellarWallet.signAndSendTransaction(r.value.tx);
@@ -421,9 +421,9 @@ export function SodaxPage() {
   return (
     <>
       <PageHead title="Swap across chains with Sodax">
-        Sodax swaps between Base and Stellar, either way, from one of the user’s Hana wallets to the other, and bridges
+        Sodax swaps between Base and Stellar, either way, from one of the user’s Journear wallets to the other, and bridges
         USDC between them 1:1. Sodax runs on mainnet only, so this moves real funds, kept under the per-transaction limit
-        of Hana’s mainnet demo.
+        of Journear’s mainnet demo.
       </PageHead>
 
       <RealFundsWarning />
@@ -524,7 +524,7 @@ export function SodaxPage() {
               onClick={() => max !== null && setAmountText(toInputText(max, from.decimals))}
               title={
                 hana
-                  ? `The most Hana’s ${capText} limit lets through at Hana’s prices, keeping back the transaction fee and a small margin for prices moving before you click`
+                  ? `The most Journear’s ${capText} limit lets through at Journear’s prices, keeping back the transaction fee and a small margin for prices moving before you click`
                   : `The most this wallet can send that stays near $${MAX_HELPER_USD}, keeping gas back`
               }
             >
@@ -538,7 +538,7 @@ export function SodaxPage() {
             {inputUsd !== undefined ? <span>≈ {formatUsd(inputUsd)}</span> : null}
             {hana ? (
               <span>
-                Hana prices {from.symbol} at {formatUsd(Number(hana.priceMicros) / 1e6)} ({hana.source})
+                Journear prices {from.symbol} at {formatUsd(Number(hana.priceMicros) / 1e6)} ({hana.source})
                 {hanaUsd !== undefined ? `, so it counts ${formatUsd(hanaUsd)} with the fee` : ''}, limit {capText}
                 <span className="muted"> · fee up to {formatUsd(Number(hanaFeeMicros(hana)) / 1e6)}</span>
               </span>
@@ -564,8 +564,8 @@ export function SodaxPage() {
               <strong>A failed bridge has no automatic refund.</strong> Unlike a swap, which returns the input if it expires
               unfilled, a bridge that fails after it is sent (for example, the destination runs out of USDC or a call on
               Sodax’s hub reverts) can leave the USDC on Sodax’s hub until someone moves it. To reach it, use your own key
-              (“Export private key” on the <a href={href('wallet')}>Wallet</a> page) or contact Hana support
-              {supportId ? ` with your Support ID (${supportId})` : ' with your Support ID'} and the transaction link. Hana’s{' '}
+              (“Export private key” on the <a href={href('wallet')}>Wallet</a> page) or contact Journear support
+              {supportId ? ` with your Support ID (${supportId})` : ' with your Support ID'} and the transaction link. Journear’s{' '}
               {capText} limit per transaction applies to every bridge, so that is the most one bridge can put at risk here.
             </p>
           </Notice>
@@ -575,14 +575,14 @@ export function SodaxPage() {
           <Notice tone="warn">
             <p>
               <strong>
-                {hana ? `Hana counts ${formatUsd(cap.usd)}` : `About ${formatUsd(cap.usd)}`}: over Hana’s {capText} limit.
+                {hana ? `Journear counts ${formatUsd(cap.usd)}` : `About ${formatUsd(cap.usd)}`}: over Journear’s {capText} limit.
               </strong>{' '}
-              Hana’s mainnet demo signs at most {capText} per transaction, fee included. Use “{hana ? 'Max' : `Max $${MAX_HELPER_USD}`}”.
+              Journear’s mainnet demo signs at most {capText} per transaction, fee included. Use “{hana ? 'Max' : `Max $${MAX_HELPER_USD}`}”.
             </p>
           </Notice>
         ) : cap.ok === false && cap.reason === 'no_price' && validAmount !== null && balances.prices.status === 'error' ? (
           <Notice tone="warn">
-            <p>Sodax’s price oracle isn’t answering, so the page can’t check Hana’s {capText} limit. Refresh the balances to try again.</p>
+            <p>Sodax’s price oracle isn’t answering, so the page can’t check Journear’s {capText} limit. Refresh the balances to try again.</p>
           </Notice>
         ) : cap.ok === false && cap.reason === 'below_min' && !isBridge ? (
           <Notice tone="info">
@@ -591,10 +591,10 @@ export function SodaxPage() {
         ) : null}
       </Panel>
 
-      <Panel id="send" title="Build, sign and track" code={isBridge ? BRIDGE_FLOW_CODE : FLOW_CODE} codeTitle="Sodax builds, Hana signs, Sodax delivers">
+      <Panel id="send" title="Build, sign and track" code={isBridge ? BRIDGE_FLOW_CODE : FLOW_CODE} codeTitle="Sodax builds, Journear signs, Sodax delivers">
         <p>
           Everything slow happens before the click (the allowance check, building the {isBridge ? 'transaction' : 'intent'}), so the click hands a
-          finished transaction to Hana’s Sodax provider and Hana’s window opens in that click.
+          finished transaction to Journear’s Sodax provider and Journear’s window opens in that click.
         </p>
         <ol className="steps">
           <Step n={1} state={quoted !== null ? 'done' : q?.status === 'loading' ? 'now' : 'todo'} title={isBridge ? 'Amount' : 'Quote'}>
@@ -616,7 +616,7 @@ export function SodaxPage() {
             >
               {approval?.ok && approval.needed ? (
                 <>
-                  An ERC-20 on Base needs an allowance for Sodax’s asset manager first: one more Hana approval, then the{' '}
+                  An ERC-20 on Base needs an allowance for Sodax’s asset manager first: one more Journear approval, then the{' '}
                   {noun}.
                   <div className="actions">
                     <button
@@ -636,7 +636,7 @@ export function SodaxPage() {
                       }}
                     >
                       <Signature size={18} aria-hidden />
-                      {approve.running ? 'Waiting for Hana' : `Approve ${from.symbol}`}
+                      {approve.running ? 'Waiting for Journear' : `Approve ${from.symbol}`}
                     </button>
                     {mode !== 'hana' ? <span className="muted small">Sign in to approve.</span> : null}
                   </div>
@@ -722,7 +722,7 @@ export function SodaxPage() {
           <Step
             n={from.kind === 'erc20' ? 4 : 3}
             state={send.state.status === 'done' ? 'done' : send.running ? 'now' : send.state.status === 'error' ? 'error' : built ? 'now' : 'todo'}
-            title="Sign and send with Hana"
+            title="Sign and send with Journear"
           >
             {send.state.status === 'done' ? (
               <TxLink chain={from.chain} hash={send.state.value} label={`Sent on ${CHAIN_NAMES[from.chain]}`} />
@@ -733,8 +733,8 @@ export function SodaxPage() {
                   : approvalPending
                     ? `Approve ${from.symbol} first (step 2).`
                     : signsHere === false
-                      ? `Hana will refuse this before signing: its mainnet demo doesn’t sign on ${CHAIN_NAMES[from.chain]} for this app.`
-                      : `Hana values the transaction (at most ${capText}) and shows it for approval; it then goes out on ${CHAIN_NAMES[from.chain]}.`}
+                      ? `Journear will refuse this before signing: its mainnet demo doesn’t sign on ${CHAIN_NAMES[from.chain]} for this app.`
+                      : `Journear values the transaction (at most ${capText}) and shows it for approval; it then goes out on ${CHAIN_NAMES[from.chain]}.`}
                 <div className="actions">
                   <button
                     type="button"
@@ -769,7 +769,7 @@ export function SodaxPage() {
                     }}
                   >
                     <PaperPlaneTilt size={18} aria-hidden />
-                    {send.running ? 'Waiting for Hana' : isBridge ? 'Bridge with Hana' : 'Swap with Hana'}
+                    {send.running ? 'Waiting for Journear' : isBridge ? 'Bridge with Journear' : 'Swap with Journear'}
                   </button>
                   {mode === 'preview' && built ? <span className="muted small">Preview: built for the previewed addresses, for display. Signing in discards it.</span> : null}
                 </div>
@@ -807,7 +807,7 @@ export function SodaxPage() {
         Tokens: ETH, USDC and EURC on Base; XLM, USDC and EURC on Stellar, checked against the config packaged with Sodax’s SDK using{' '}
         <code>sodax.config.findSupportedTokenBySymbol</code>
         {problems && problems.size ? `: ${[...problems.values()].join('; ')}` : ''}. USD values: Sodax’s oracle, approximate.{' '}
-        {hana ? 'Hana’s limit: Hana’s own prices, above.' : 'Hana’s limit: Hana’s value of the request has the last word.'}
+        {hana ? 'Journear’s limit: Journear’s own prices, above.' : 'Journear’s limit: Journear’s value of the request has the last word.'}
       </p>
     </>
   );
@@ -843,8 +843,8 @@ function swapBlockers(a: {
     else if (!withinBridgeLimit(a.validAmount, a.from.decimals, a.limit)) out.push('That is more than Sodax can bridge right now.');
     if (a.quoted === 0n) out.push('That is too small to bridge: it rounds down to nothing on the destination.');
   }
-  if (a.cap.ok === false && a.cap.reason === 'over_cap') out.push(`Keep it at or under ${a.capText} (Hana’s limit per transaction).`);
-  if (a.cap.ok === false && a.cap.reason === 'no_price') out.push(`Waiting for prices to check Hana’s ${a.capText} limit.`);
+  if (a.cap.ok === false && a.cap.reason === 'over_cap') out.push(`Keep it at or under ${a.capText} (Journear’s limit per transaction).`);
+  if (a.cap.ok === false && a.cap.reason === 'no_price') out.push(`Waiting for prices to check Journear’s ${a.capText} limit.`);
   if (a.validAmount !== null && a.spendable !== undefined && a.validAmount > a.spendable) out.push(`That is more ${a.from.symbol} than this wallet can spend.`);
   const st = valueOf(a.balances.stellar);
   if (st && !st.exists) out.push('The Stellar account doesn’t exist yet: send it a few XLM first.');
@@ -1107,7 +1107,7 @@ function TrackingSteps({ first, flow, tracking: t, to, onKeepWatching }: { first
         ) : t.phase === 'settling' ? (
           `Still settling: cross-chain ${isBridge ? 'bridges' : 'swaps'} usually take a minute or two, sometimes longer. Checking every few seconds.`
         ) : failed ? (
-          isBridge ? 'Sodax reported a failure, and a bridge has no automatic refund. See the note above for how to reach the funds, and keep the links above for Hana support.' : 'Sodax reported a failure; if the intent expired unfilled, Sodax returns the input. Check the links above.'
+          isBridge ? 'Sodax reported a failure, and a bridge has no automatic refund. See the note above for how to reach the funds, and keep the links above for Journear support.' : 'Sodax reported a failure; if the intent expired unfilled, Sodax returns the input. Check the links above.'
         ) : (
           `Watching your ${to.symbol} balance…`
         )}
@@ -1124,9 +1124,9 @@ function TrackingSteps({ first, flow, tracking: t, to, onKeepWatching }: { first
 function TestnetPanel({ wallets, addresses }: { wallets: { sepolia: ReturnType<typeof baseSepoliaProvider> } | null; addresses: WalletAddresses | null }) {
   const testnet = useAction<{ hash: string; status?: string }>();
   return (
-    <Panel id="testnet" title="The same provider, on testnet" code={TESTNET_CODE} codeTitle="Hana: the provider on Base Sepolia">
+    <Panel id="testnet" title="The same provider, on testnet" code={TESTNET_CODE} codeTitle="Journear: the provider on Base Sepolia">
       <p>
-        What works with any test key today: Hana’s Sodax provider bound to {BASE_SEPOLIA.name} sends a 0 ETH transfer to
+        What works with any test key today: Journear’s Sodax provider bound to {BASE_SEPOLIA.name} sends a 0 ETH transfer to
         the user’s own address and waits for the receipt, the two calls Sodax makes on an EVM spoke. It needs a little
         Base Sepolia ETH for gas.
       </p>

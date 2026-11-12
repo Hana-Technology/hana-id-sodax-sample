@@ -5,10 +5,10 @@ import { describe, expect, it } from 'vitest';
 import { describeError, disconnectHint, SIGNED_OUT_HINT } from '../src/hana/errors';
 import { SignedOutNoticeView } from '../src/ui/SignedOutNotice';
 
-const SIGNED_OUT = 'You were signed out on this device (from Hana Home, another tab or another device). Sign in again.';
-const LOST = 'The connection to Hana was lost. Reload the page and sign in again.';
+const SIGNED_OUT = 'You were signed out on this device (from Passport Home, another tab or another device). Sign in again.';
+const LOST = 'The connection to Journear was lost. Reload the page and sign in again.';
 
-describe('signed out by Hana (4900 with reason signed_out)', () => {
+describe('signed out by Journear (4900 with reason signed_out)', () => {
   it('has the plain message', () => {
     expect(SIGNED_OUT_HINT).toBe(SIGNED_OUT);
   });
@@ -39,7 +39,12 @@ describe('signed out by Hana (4900 with reason signed_out)', () => {
   it('shows the notice with a way back to Connect, and nothing for null', () => {
     const html = renderToStaticMarkup(createElement(SignedOutNoticeView, { hint: disconnectHint({ code: 4900, reason: 'signed_out' }) }));
     expect(html).toContain('role="status"');
-    expect(html).toContain('<strong>Signed out.</strong>');
+    expect(html).toContain('<b>Signed out.</b>');
+    // Journear Passport's message, so a Journear alert in its own scope (src/journear/journear.css).
+    expect(html).toContain('class="jp-scope"');
+    expect(html).toContain('class="jp-alert jp-alert-info"');
+    expect(html).not.toContain('class="notice"');
+    expect(html).not.toContain('aria-label="Dismiss"'); // goes away on sign-in, nothing to dismiss
     expect(html).toContain(SIGNED_OUT);
     expect(html).toContain('href="#/connect"');
     expect(renderToStaticMarkup(createElement(SignedOutNoticeView, { hint: null }))).toBe('');

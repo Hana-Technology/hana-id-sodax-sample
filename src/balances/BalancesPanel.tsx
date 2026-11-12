@@ -72,8 +72,8 @@ export function BalancesPanel(props: {
           <p>
             <strong>This wallet holds about {formatUsd(total)}, more than ${WALLET_WARN_USD}.</strong>{' '}
             {mode === 'hana'
-              ? 'Hana’s mainnet demo is for small amounts on test custody: move the rest to a wallet you control.'
-              : 'Fine for a preview; a Hana demo wallet should stay under $10.'}
+              ? 'Journear’s mainnet demo is for small amounts on test custody: move the rest to a wallet you control.'
+              : 'Fine for a preview; a Journear demo wallet should stay under $10.'}
           </p>
         </Notice>
       ) : null}
@@ -268,7 +268,7 @@ function TrustlineAction({ token, stellar, address, mode, onChanged }: { token: 
           }}
         >
           <LinkSimple size={15} aria-hidden />
-          {send.running ? 'Waiting for Hana' : tx ? `Add ${token.symbol} trustline` : 'Preparing…'}
+          {send.running ? 'Waiting for Journear' : tx ? `Add ${token.symbol} trustline` : 'Preparing…'}
         </button>
       ) : null}
       {buildError ? <span className="muted small">{isBusy(buildError) ? `${BUSY_MESSAGE} (${buildError})` : `Couldn’t prepare it: ${buildError}`}</span> : null}

@@ -1,11 +1,12 @@
 /*
-  Hana ID × Sodax integration sample.
+  Journear Passport × Sodax integration sample: the partner's (Sodax) style. Journear Passport's own elements (the
+  sign-in entry, the session chip, Journear's notices) are styled separately, scoped, in src/journear/journear.css.
   Colours are derived from Sodax's public palette (the CSS custom properties sodax.com serves: cherry-soda #a55c55,
   cherry-dark #964d48, cherry-brighter #e3bebb, yellow-soda #ffd92f, espresso #483434, charcoal #1d1414,
   almost-white #f8f3f3, cream-cherry #e5d5d4, clay-dark #6b5c5b, clay-light #b9acab, positive #00a778,
   error #ce4446, negative #f37274). Text colours are darkened or lightened where needed for WCAG AA contrast.
 
-  Shape rule: controls (buttons, inputs, copy chips) 10px; panels and code blocks 14px; status pills fully round.
+  Shape rule: controls (buttons, inputs, copy chips) 10px; panels and code blocks 14px.
 */
 
 :root {
@@ -177,9 +178,14 @@ code,
   min-width: 0;
 }
 .brand-name {
+  display: inline-flex;
+  flex-wrap: wrap;
   font-weight: 700;
   font-size: 18px;
   letter-spacing: -0.01em;
+}
+/* The two names never break inside; on a narrow screen "× Sodax" goes to a second line. */
+.brand-name > span {
   white-space: nowrap;
 }
 .brand-name .x {
@@ -190,33 +196,6 @@ code,
 .brand-sub {
   color: var(--muted);
   font-size: 14px;
-}
-
-.pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  font-size: 14px;
-  white-space: nowrap;
-}
-.pill .dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--muted);
-}
-.pill[data-tone='good'] .dot {
-  background: var(--positive);
-}
-.pill[data-tone='busy'] .dot {
-  background: var(--warn-ink);
-}
-.pill[data-tone='bad'] .dot {
-  background: var(--negative);
 }
 
 .layout {

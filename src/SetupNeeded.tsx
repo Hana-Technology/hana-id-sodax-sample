@@ -12,7 +12,7 @@ export function SetupNeeded({ problem }: { problem: ConfigProblem | { kind: 'cra
         ? 'The publishable key doesn’t look like pk_test_… or pk_live_….'
         : problem.kind === 'unknown_env'
           ? `This SDK build doesn’t know the environment “${problem.env}”. Use sandbox-dev.`
-          : `Hana couldn’t start: ${problem.message}`;
+          : `Journear couldn’t start: ${problem.message}`;
   return (
     <>
       <Header status={null} />
@@ -23,7 +23,7 @@ export function SetupNeeded({ problem }: { problem: ConfigProblem | { kind: 'cra
             <h2>Add your key to .env.local</h2>
             <p>
               Copy <code>.env.example</code> to <code>.env.local</code>, set <code>VITE_HANA_PUBLISHABLE_KEY</code> to your
-              app’s key from the Hana partner portal, and restart <code>npm run dev</code>. The README explains how to get
+              app’s key from the Journear partner portal, and restart <code>npm run dev</code>. The README explains how to get
               a key and allow <code>http://localhost:5173</code>.
             </p>
           </div>

@@ -7,7 +7,7 @@ import { ExportPanelView } from '../src/pages/WalletPage';
 const render = (error: unknown) => renderToStaticMarkup(createElement(ExportPanelView, { start: () => undefined, error, supportId: 'HANA-ABCD-EFGH' }));
 
 describe('the Wallet page’s "Export private key"', () => {
-  it('states the limit up front (Hana’s export window is where a limit usually shows)', () => {
+  it('states the limit up front (Journear’s export window is where a limit usually shows)', () => {
     const html = render(null);
     expect(html).toContain('Each wallet can export at most 3 times an hour.');
     expect(html).not.toContain('data-tone');
@@ -26,6 +26,6 @@ describe('the Wallet page’s "Export private key"', () => {
 
   it('an outage still reads as busy, and anything else as before', () => {
     expect(render(new HanaError('api_unavailable', 'x'))).toContain('The demo is busy right now.');
-    expect(render(new HanaError('busy', 'An export is already running'))).toContain('Hana is busy with a sign-in or a key export.');
+    expect(render(new HanaError('busy', 'An export is already running'))).toContain('Journear is busy with a sign-in or a key export.');
   });
 });

@@ -31,7 +31,7 @@ await provider.request({
 });`;
 
 const SUPPORT_CODE = `
-// Show it where users look for help. Send it to Hana
+// Show it where users look for help. Send it to Journear
 // with the error's request ID when you escalate.
 const { supportId } = useHana();
 client.on('supportIdChanged', (id) => …);
@@ -40,11 +40,11 @@ client.on('supportIdChanged', (id) => …);
 // (step 4): HANA-XXXX-XXXX is its short form.`;
 
 const EXPORT_CODE = `
-// In the click handler, before any await: it opens Hana's window.
+// In the click handler, before any await: it opens Journear's window.
 const { exportKey } = useHana();
 await exportKey('evm'); // or 'stellar'
 
-// Resolves null: no SDK method ever returns a key. Hana shows it in
+// Resolves null: no SDK method ever returns a key. Journear shows it in
 // its own window, after a fresh sign-in and a typed confirmation.`;
 
 function ExportPanel() {
@@ -65,8 +65,8 @@ export function ExportPanelView({ start, error, supportId }: { start(chain: 'evm
   return (
     <Panel id="export" title="Export private key" code={EXPORT_CODE} codeTitle="Export a key">
       <p style={{ marginTop: 0 }}>
-        Take this wallet’s key elsewhere, for example if Hana’s key service ever can’t derive it. The key appears only
-        in Hana’s own window, after a fresh sign-in, and never reaches this page. Each key hides itself after 60 seconds.
+        Take this wallet’s key elsewhere, for example if Journear’s key service ever can’t derive it. The key appears only
+        in Journear’s own window, after a fresh sign-in, and never reaches this page. Each key hides itself after 60 seconds.
         Each wallet can export at most 3 times an hour.
       </p>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -130,7 +130,7 @@ export function WalletPage() {
   if (status !== 'logged_in' || !addresses) {
     return (
       <>
-        <PageHead title="Your wallet">The addresses Hana ID derives for the signed-in user, on every device they use.</PageHead>
+        <PageHead title="Your wallet">The addresses Journear Passport derives for the signed-in user, on every device they use.</PageHead>
         <SignInFirst what="see your wallet" />
       </>
     );
@@ -179,7 +179,7 @@ export function WalletPage() {
         <Notice tone="info">
           <p>
             Balances above are on test networks. A test app’s keys come from the NEAR testnet MPC and may change before
-            Hana’s address freeze. There is no NEAR wallet: NEAR is where Hana derives the keys.
+            Journear’s address freeze. There is no NEAR wallet: NEAR is where Journear derives the keys.
           </p>
         </Notice>
       </Panel>
@@ -204,7 +204,7 @@ export function WalletPage() {
           </>
         ) : (
           <p style={{ margin: 0, color: 'var(--ink-soft)' }}>
-            This session has no Support ID yet. It arrives with the next sign-in (sessions saved by an older Hana release
+            This session has no Support ID yet. It arrives with the next sign-in (sessions saved by an older Journear release
             don’t carry one).
           </p>
         )}
