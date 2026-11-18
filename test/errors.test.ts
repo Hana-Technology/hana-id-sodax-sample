@@ -111,8 +111,8 @@ describe('usdText and usdNumber', () => {
 });
 
 describe('email sharing errors', () => {
-  it('names the setting when email sharing is off for the app', () => {
-    expect(describeError(new HanaError('email_sharing_unavailable', 'x', { reason: 'off' })).hint).toMatch(/partner portal/);
+  it('says email sharing is off for the app in the SDK’s words', () => {
+    expect(describeError(new HanaError('email_sharing_unavailable', 'x', { reason: 'off' })).hint).toBe('This app doesn’t ask for your email address yet. Nothing was shared.');
   });
   it('asks the user to sign in again when Journear has no address', () => {
     expect(describeError(new HanaError('email_sharing_unavailable', 'x', { reason: 'no_address' })).hint).toMatch(/Sign in again/);
@@ -301,10 +301,16 @@ describe('what the user reads: the SDK’s userMessage (SDK 0.5.0)', () => {
     expect(info.demoBusy).toBe(false);
   });
 
-  it('keeps the sample’s closer line where the SDK words a reason only by its code (a NEAR relayer reason)', () => {
-    const e = new HanaError(4100, 'x', { reason: 'receiver_not_allowed', status: 400 });
+  it('keeps the sample’s closer line where the SDK words a reason only by its code', () => {
+    const e = new HanaError(4100, 'x', { reason: 'not_enough_balance', status: 503 });
     expect(e.userMessage).toBe(userMessageFor(4100, undefined));
-    expect(describeError(e).hint).toMatch(/pays only for calls to the contracts Journear allows/);
+    expect(describeError(e).hint).toMatch(/low on testnet NEAR/);
+  });
+
+  it('shows the SDK’s own sentence for a NEAR relay reason (SDK 0.5.0 from hana-id PR 94)', () => {
+    const e = new HanaError(4100, 'x', { reason: 'receiver_not_allowed', status: 400 });
+    expect(e.userMessage).not.toBe(userMessageFor(4100, undefined));
+    expect(describeError(e).hint).toBe('Journear doesn’t pay the fee for this kind of request. Nothing was sent.');
   });
 
   it('keeps the sample’s mainnet demo lines (Journear-internal: the SDK doesn’t know the demo)', () => {

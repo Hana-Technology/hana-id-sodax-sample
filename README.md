@@ -249,12 +249,15 @@ are how you add them to your own app). Install all four together: `@hana-id/web`
 `@hana-id/core`, and npm would otherwise look for it on the registry. `@hana-id/sodax` also needs the `@sodax/types`
 your `@sodax/sdk` pins (2.2.0 here).
 
-These are SDK **0.5.0**, packed from Journear's hana-id repository at `next` @ `6d0c6800` (2026-11-18: the merge of
-PR 90) with the guide's steps (`pnpm run pack:check` passing on that commit, then the tarballs it packed with `pnpm
-pack`). That is hana-id's `next` branch, not `develop`: 0.5.0 is not published yet and Journear hasn't sent it to
-partners, so a partner app stays on 0.4.1 until it does. hana-id has no release tags yet, so the commit identifies
-them; `vendor/SHA256SUMS` holds their checksums (core `4851ae42…`, web `31cc682a…`, react `ebfcf246…`, sodax
-`e2de08a6…`): check it against what Journear sends.
+These are SDK **0.5.0**, packed from Journear's hana-id repository at `feat/sdk-0-5-0-partner-polish` @ `ad0cf97a`
+(2026-11-18: PR 94, SDK 0.5.0's partner polish, on top of PR 92 and `next` @ `c0f14a8e`; not merged yet) with the
+guide's steps (`pnpm run pack:check` passing on that commit, then the tarballs it packed with `pnpm pack`). That is
+not `develop`: 0.5.0 is not published yet and Journear hasn't sent it to partners, so a partner app stays on 0.4.1
+until it does. Repack from `next` once PR 94 merges. hana-id has no release tags yet, so the commit identifies
+them; `vendor/SHA256SUMS` holds their checksums (core `809b58a2…`, web `a2088c48…`, react `c0c3aff2…`, sodax
+`b00f461c…`): check it against what Journear sends. Over the first 0.5.0 pack (`next` @ `6d0c6800`) it adds typed
+reasons (`SponsorReason`, `SPONSOR_REASONS`), `sponsorship()` waiting for `hana.ready` itself, and closer plain
+sentences in `userMessage` (the NEAR relay's reasons among them).
 0.5.0 over 0.4.1: **nothing breaks** (this sample built and passed its tests on 0.5.0 before any other change).
 New: gas-free EVM actions, `hana.evm.sendSponsored({ chainId, calls })`, `hana.evm.sponsorship(chainId)` and
 `hana.evm.sponsoredChains` (Journear pays the network fee for calls it has allowed for the app; off until Journear
