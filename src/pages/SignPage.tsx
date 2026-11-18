@@ -11,6 +11,7 @@ import { ErrorNotice, Notice } from '../ui/Notice';
 import { PageHead, Panel } from '../ui/Panel';
 import { SignInFirst } from '../ui/SignInFirst';
 import { useAction } from '../ui/useAction';
+import { CheckInPanel } from './CheckInPanel';
 
 const MESSAGE_CODE = `
 const { address, provider } = useWallet('evm');
@@ -258,6 +259,9 @@ export function SignPage() {
           </p>
         </Notice>
       </Panel>
+
+      {/* Gas-free example: renders nothing unless Journear offers free network fees here (sandbox-dev: never, today). */}
+      <CheckInPanel />
 
       {client?.testApp ? null : (
         <Notice tone="warn">
