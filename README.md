@@ -13,7 +13,7 @@ the tarballs Journear hands over, and only what Journear's partner documentation
 |---|---|---|
 | 1 | Connect | `HanaProvider`, sign in with Google or email, sign-in progress and cancel, session restore on reload, log out |
 | 2 | Wallet | The user's EVM and Stellar addresses, testnet balances, the same wallets' mainnet balances, the Support ID |
-| 3 | Sign | `personal_sign`, a Base Sepolia transaction (`eth_signTransaction`, optional broadcast), a Stellar message, each through Journear's approval window |
+| 3 | Sign | `personal_sign`, a Base Sepolia transaction (`eth_signTransaction`, optional broadcast), a Stellar message, each through Journear's approval window; "Check in with no network fee" (`hana.evm`, SDK 0.5.0) only when Journear offers it ([below](#check-in-with-no-network-fee)) |
 | 4 | Identity token | `useIdentityToken()`, its claims (decoded for display), "Share my email" (`useEmailSharing()`, the `email` claim), and a backend (`server/`) that verifies it (a build with no backend shows a note instead) |
 | 5 | NEAR | The user's NEAR testnet account (`hana.near`, SDK 0.4.0); "Write with no NEAR" to a guestbook (`hana.near.activate`, a NEP-366 delegate action, `signDelegateAction`, `relay`) and its latest messages; a NEP-413 message (`signMessage`), checked locally. Testnet only ([below](#near-step-5)) |
 | 6 | Balances | ETH, USDC, EURC on Base and XLM, USDC, EURC on Stellar (mainnet), USD values, Stellar trustlines and "Add USDC trustline" |
@@ -130,7 +130,9 @@ npm test                        # unit tests (no network): config, errors, which
                                 # and passes WCAG AA, and NEAR: its config, the guestbook text rule, untrusted
                                 # messages (made safe, rendered as text), key and guestbook reads against a fake RPC,
                                 # the delegate action's bytes and nonce, activation, the near_account_unrecorded
-                                # retry, NEP-413 checking, the relayer's errors
+                                # retry, NEP-413 checking, the relayer's errors; which error sentence shows (the SDK's
+                                # userMessage or the sample's), the sign-in results the user chose (login_cancelled),
+                                # and the check-in's gate (hidden unless Journear offers free network fees) and panel
 npm run build                   # production build into dist/
 ```
 
@@ -184,8 +186,22 @@ for Journear's errors. The page never retries by itself: trying again is the use
 | Any message | "rate limit", "quota", "service unavailable", "temporarily blocked" |
 
 Everything else keeps its own message: `api_unavailable` with `mainnet_demo_unconfirmed` ("try again in a few
-seconds"), `path_disputed` or `consent_not_recorded`, `identity_unavailable` with `no_share`, Journear's own `busy` (a
-sign-in or key export is in progress), the mainnet refusals, and Sodax's solver refusals.
+seconds"), `path_disputed` or `consent_not_recorded`, `identity_unavailable` with `no_share`, Journear's own `busy`
+(another sign-in, export or action for this wallet is in progress), the mainnet refusals, and Sodax's solver refusals.
+
+**Which sentence a Journear error shows** (SDK 0.5.0, the guide's section 13 "What to show your user";
+`src/hana/errors.ts` `describeError`). Journear's errors carry `error.userMessage`, a plain sentence the SDK works out
+from the code and `data.reason` alone, and `userMessageFor(code, data)` gives the same for an error a library rebuilt
+(the Journear code in `data.code`). The notices show it, except where the sample knows more: the long limits below
+(with the wait), a mainnet demo refusal (Journear's internal demo, which the SDK has no sentence for), and a reason the
+SDK words only by its code while the sample has a closer line (some NEAR relayer reasons, email sharing being off for
+the app, the vault's load reasons). An error that isn't Journear's (Sodax, an RPC) keeps the sample's own text. The
+sample matches only codes and reasons, never either text: both may be reworded.
+
+**A sign-in the user stopped** isn't shown as an error (`src/hana/login.ts` `loginOutcome`): `login_cancelled` (the
+window closed, Cancel sign-in, `link_remove` when the user chose to remove this sign-in from the wallet it was linked
+to, or a new Google user who didn't share the email address) gets a calm note, the last one pointing at "Continue with
+email". `link_pending` keeps the error notice and says from when the sign-in can open the wallet.
 
 **Limits with a longer wait** get their own message instead, since "a few minutes" would understate them
 (`src/hana/errors.ts` `limitText`, for the call the page names):
@@ -268,7 +284,7 @@ After replacing the tarballs, run `npm install` and restart `npm run dev` with `
 |---|---|
 | Connect | 1 "Your app and the partner portal", 3 "Create the client", 4 "Log in, log out" (email login, sessions), 10 "React" |
 | Wallet | 3 (`hana.addresses`), 4 "Support ID" and `exportKey`, 12 "Test and live keys" |
-| Sign | 8 "Signing" (EVM, Stellar), 5 (popups and clicks) |
+| Sign | 8 "Signing" (EVM, Stellar, "Gas-free actions"), 5 (popups and clicks), 13 "What to show your user" |
 | Identity token | 15 "Identity token (your backend)", "Email sharing" and "Support ID from the `sub`"; `server/verify.ts` is its "Verify it (Node, jose)" code |
 | NEAR | 8 "Signing", "NEAR" (the account, gasless with `relay` and `activate`, NEP-413), 5 (popups and clicks), 12 (a test app signs NEAR testnet only) |
 | Balances | 3 (`hana.addresses`); balances are chain reads, not Journear calls; the trustline is 8 "Signing" (Stellar) through 11 |
@@ -287,6 +303,33 @@ Three things the guide asks of every page, which this sample follows:
   `https://rpc.testnet.near.org`) and Journear's API, `https://hana-id-api-sandbox-dev.tingtc.workers.dev`
   (`hana.near.relay` and `activate` call it from your page). The dev server and this sample's `public/_headers` set no
   CSP, so nothing here blocks them.
+
+## Check in with no network fee
+
+SDK 0.5.0 adds **gas-free actions**: Journear's relayer sends contract calls for the user and Journear pays the network
+fee, after the user approves them in Journear's window (never automatically). The Sign page has a small example,
+"Check in with no network fee" (`src/pages/CheckInPanel.tsx`, its logic in `src/hana/sponsor.ts`): one button that
+calls `checkIn()` on Journear's demo CheckIn contract with `hana.evm.sendSponsored`, in the click, and links the
+transaction once it ran.
+
+**It appears only when Journear offers it**, and renders nothing otherwise: the user is signed in, `hana.ready` has
+resolved (the chains Journear pays on arrive with it), `hana.evm.sponsoredChains` includes Base Sepolia, a check-in
+contract is pinned for Base Sepolia in `@hana-id/core` (`DEMO_CHECK_IN`), and `hana.evm.sponsorship(84532)` answers
+`available: true` for this app now. Any failed check hides it. Today none of that holds on sandbox-dev (no Journear
+environment pays network fees yet, and the check-in contract is pinned only for the local test chain), so the Sign page
+looks and works exactly as before. Free network fees are off by default and only for the contracts and functions
+Journear allows for your app: ask Journear to add yours, and put it in `checkInTarget`. A refusal shows the SDK's
+sentence (`userMessage`), for example "Journear’s free network fees for this app are used up for today. Try again
+tomorrow."
+
+### Running against hana-id's local stack
+
+Not with these tarballs. The 0.5.0 `@hana-id/web` knows one environment, `sandbox-dev` (`HANA_ENVIRONMENTS`), and
+`createHana` throws for any other name. hana-id's local stack (`apps/e2e`, env `local-e2e`, the only place gas-free
+actions run today, on a mocked chain 31337) deliberately keeps its env out of the packed SDK and builds its own pages for
+its Playwright suite. Running this sample against it would need a `@hana-id/web` tarball built with that env, the stack
+up, `http://localhost:5173` allowed for a local app, and chain 31337 in this sample's `evm.chains`; hana-id's own
+end-to-end tests (`apps/e2e/tests/evm-sponsor.spec.ts`) cover that path instead.
 
 ## NEAR (step 5)
 
@@ -624,7 +667,8 @@ src/
   tokens.ts             the demo tokens (addresses, issuers, sources) and the check against Sodax's config
   hana/                 config (key, environment, chains, mainnet endpoints, NEAR testnet), errors, the mainnet
                         demo state, EVM, Stellar and NEAR helpers (near.ts: reads, the guestbook, the delegate
-                        action, the relayer retry, NEP-413 checking)
+                        action, the relayer retry, NEP-413 checking), login.ts (a stopped sign-in), sponsor.ts (the
+                        gas-free check-in and its gate)
   identity/             token decoding for display, the call to the backend
   balances/             Base (viem) and Stellar (Horizon) balance readers, formatting, the balances hook and panel,
                         the read-only preview addresses, explorer links
