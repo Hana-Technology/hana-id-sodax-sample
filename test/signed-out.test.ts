@@ -6,20 +6,22 @@ import { describeError, disconnectHint, SIGNED_OUT_HINT } from '../src/hana/erro
 import { SignedOutNoticeView } from '../src/ui/SignedOutNotice';
 
 const SIGNED_OUT = 'You were signed out on this device (from Passport Home, another tab or another device). Sign in again.';
-const LOST = 'The connection to Journear was lost. Reload the page and sign in again.';
+// SDK 0.5.0: Journear's own sentences (`userMessage`), shown as they are.
+const SIGNED_OUT_ERROR = 'You were signed out of Journear Passport on this device. Sign in again.';
+const LOST = 'The connection to Journear Passport was lost. Reload the page and try again.';
 
 describe('signed out by Journear (4900 with reason signed_out)', () => {
   it('has the plain message', () => {
     expect(SIGNED_OUT_HINT).toBe(SIGNED_OUT);
   });
 
-  it('a request refused for it asks for a new sign-in, not a reload (HanaError and EIP-1193)', () => {
+  it('a request refused for it asks for a new sign-in, not a reload: the SDK’s userMessage (HanaError and EIP-1193)', () => {
     for (const e of [
       new HanaError(4900, 'This session was signed out', { reason: 'signed_out' }),
       new ProviderRpcError(4900, 'This session was signed out', { code: 4900, reason: 'signed_out' }),
     ]) {
       const info = describeError(e);
-      expect(info).toMatchObject({ code: '4900', reason: 'signed_out', hint: SIGNED_OUT, demoBusy: false, limit: null });
+      expect(info).toMatchObject({ code: '4900', reason: 'signed_out', hint: SIGNED_OUT_ERROR, demoBusy: false, limit: null });
     }
   });
 

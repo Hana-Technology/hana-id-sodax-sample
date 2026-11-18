@@ -54,7 +54,7 @@ describe('notices: Journear’s look only where asked', () => {
   it('draws a Journear alert with a Journear copy button when asked', () => {
     const html = renderToStaticMarkup(createElement(ErrorNoticeView, { info, title: 'Sign-in didn’t finish.', supportId: null, look: 'journear' }));
     expect(html).toMatch(/^<div class="jp-alert jp-alert-danger" role="alert">/);
-    expect(html).toContain('<strong>Sign-in didn’t finish.</strong> The browser blocked the Journear window.');
+    expect(html).toContain('<strong>Sign-in didn’t finish.</strong> Your browser blocked the Journear Passport window. Allow pop-ups for this site and try again.');
     expect(html).toContain('class="jp-btn jp-btn-secondary jp-btn-sm"');
     expect(html).not.toContain('class="notice"');
   });

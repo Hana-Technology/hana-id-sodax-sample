@@ -1,4 +1,4 @@
-import { HanaError, ProviderRpcError } from '@hana-id/web';
+import { HanaError, HanaSponsorError, ProviderRpcError, userMessageFor } from '@hana-id/web';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -10,6 +10,7 @@ import {
   limitText,
   MAINNET_REFUSAL_REASONS,
   retryAfterMs,
+  sdkSentence,
   supportLine,
   usdNumber,
   usdText,
@@ -116,8 +117,9 @@ describe('email sharing errors', () => {
   it('asks the user to sign in again when Journear has no address', () => {
     expect(describeError(new HanaError('email_sharing_unavailable', 'x', { reason: 'no_address' })).hint).toMatch(/Sign in again/);
   });
-  it('explains busy during a sign-in', () => {
-    expect(describeError(new HanaError('busy', 'x')).hint).toMatch(/sign-in/);
+  it('explains busy with the SDK’s sentence', () => {
+    expect(describeError(new HanaError('busy', 'x')).hint).toBe(new HanaError('busy', 'x').userMessage);
+    expect(describeError(new HanaError('busy', 'x')).hint).toMatch(/finishing something else/);
   });
 });
 
@@ -184,11 +186,11 @@ describe('the "busy" state: limits, quotas and outages', () => {
   it('leaves every other error with the message it had', () => {
     const cases: [unknown, RegExp][] = [
       [new HanaError('api_unavailable', 'x', { reason: 'mainnet_demo_unconfirmed' }), /try again in a few seconds/],
-      [new HanaError('busy', 'x'), /busy with a sign-in or a key export/],
-      [new HanaError('login_cancelled', 'x'), /Sign-in was cancelled/],
+      [new HanaError('busy', 'x'), /finishing something else for this wallet/],
+      [new HanaError('login_cancelled', 'x'), /The sign-in was cancelled/],
       [new HanaError('popup_blocked', 'x'), /Allow pop-ups/],
       [new HanaError('session_ended', 'x'), /Sign in again/],
-      [new ProviderRpcError(4001, 'closed', { code: 4001 }), /declined or the Journear window was closed/],
+      [new ProviderRpcError(4001, 'closed', { code: 4001 }), /You rejected this in Journear Passport, or closed it/],
       [new ProviderRpcError(4100, 'no', { code: 4100, reason: 'mainnet_not_allowed' }), /test networks only/],
       [new Error('boom'), /Something went wrong/],
     ];
@@ -281,6 +283,50 @@ describe('limits with a long wait: key export and identity tokens', () => {
     expect(busy).toContain('<strong>The demo is busy right now.</strong> Please try again in a few minutes.');
     const other = renderToStaticMarkup(createElement(ErrorNoticeView, { info: describeError(new HanaError('popup_blocked', 'x')), title: 'Not signed.', supportId: null }));
     expect(other).toContain('data-tone="error"');
-    expect(other).toContain('<strong>Not signed.</strong> The browser blocked the Journear window.');
+    expect(other).toContain('<strong>Not signed.</strong> Your browser blocked the Journear Passport window. Allow pop-ups for this site and try again.');
+  });
+});
+
+describe('what the user reads: the SDK’s userMessage (SDK 0.5.0)', () => {
+  it('shows a gas-free action’s refusal as the SDK words it', () => {
+    const e = new HanaSponsorError(4100, 'x', { reason: 'budget_exhausted', status: 429 });
+    expect(describeError(e).hint).toBe('Journear’s free network fees for this app are used up for today. Try again tomorrow.');
+    expect(describeError(e).hint).toBe(e.userMessage);
+  });
+
+  it('a gas-free action’s limit has its own message, the SDK’s, not "busy"', () => {
+    const e = new HanaSponsorError('rate_limited', 'x', { reason: 'too_many_failures', retryAfterS: 3600 });
+    const info = describeError(e, 'evm_sponsored');
+    expect(info.limit).toBe('Too many actions failed today. Try again tomorrow.');
+    expect(info.demoBusy).toBe(false);
+  });
+
+  it('keeps the sample’s closer line where the SDK words a reason only by its code (a NEAR relayer reason)', () => {
+    const e = new HanaError(4100, 'x', { reason: 'receiver_not_allowed', status: 400 });
+    expect(e.userMessage).toBe(userMessageFor(4100, undefined));
+    expect(describeError(e).hint).toMatch(/pays only for calls to the contracts Journear allows/);
+  });
+
+  it('keeps the sample’s mainnet demo lines (Journear-internal: the SDK doesn’t know the demo)', () => {
+    const e = new ProviderRpcError(4100, 'no', { code: 4100, reason: 'mainnet_not_allowed' });
+    expect(e.userMessage).toMatch(/test version/);
+    expect(describeError(e).hint).toMatch(/mainnet demo/);
+  });
+
+  it('a reason the SDK has its own sentence for wins over the sample’s (signed_out)', () => {
+    expect(describeError(new HanaError(4900, 'x', { reason: 'signed_out' })).hint).toBe('You were signed out of Journear Passport on this device. Sign in again.');
+  });
+
+  it('reads a provider error a library rebuilt (no getter) by its Journear code in data.code', () => {
+    const wrapped = { code: -32603, message: 'x', data: { code: 'busy', data: { reason: 'sponsor_in_flight' } } };
+    expect(sdkSentence(wrapped)).toBe('Your last action is still going through. Wait for it to finish, then try again.');
+    expect(describeError(wrapped).hint).toBe('Your last action is still going through. Wait for it to finish, then try again.');
+  });
+
+  it('never gives a non-Journear error the SDK’s generic sentence', () => {
+    expect(sdkSentence(new Error('boom'))).toBeNull();
+    expect(sdkSentence({ code: 429, message: 'Too many requests' })).toBeNull();
+    expect(describeError(Object.assign(new Error('x'), { code: 'near_rpc_failed' })).hint).toMatch(/couldn’t read NEAR testnet/);
+    expect(describeError(new Error('boom')).hint).toMatch(/send Journear the details below/);
   });
 });

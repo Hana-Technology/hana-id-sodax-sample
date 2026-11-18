@@ -26,6 +26,6 @@ describe('the Wallet page’s "Export private key"', () => {
 
   it('an outage still reads as busy, and anything else as before', () => {
     expect(render(new HanaError('api_unavailable', 'x'))).toContain('The demo is busy right now.');
-    expect(render(new HanaError('busy', 'An export is already running'))).toContain('Journear is busy with a sign-in or a key export.');
+    expect(render(new HanaError('busy', 'An export is already running'))).toContain('Journear Passport is finishing something else for this wallet.');
   });
 });

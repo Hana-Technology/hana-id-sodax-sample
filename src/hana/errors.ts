@@ -15,7 +15,13 @@
 // NEAR (SDK 0.4.0): the vault's refusals are 4100 with a `near_…` reason; Hana's relayer's (`hana.near.relay`,
 // `activate`) carry the API's code in `data.reason` and its HTTP status in `data.status` (4xx: 4100, 429:
 // `rate_limited`, 5xx: `api_unavailable`). Section 8, "NEAR".
-import type { HanaDisconnect } from '@hana-id/web';
+//
+// What the user reads (SDK 0.5.0, section 13 "What to show your user"): Journear's errors carry `userMessage`, a plain
+// sentence the SDK works out from the code and `data.reason` alone, and `userMessageFor(code, data)` gives the same for
+// a code read elsewhere. The sample shows it, except where the sample knows more: its long limits (with the wait), a
+// mainnet demo refusal (Journear-internal: the SDK has no sentence for it), and a reason the SDK words only by its code
+// while the sample has a closer line (some NEAR relayer reasons, email sharing's `off`, the vault's load reasons).
+import { type HanaDisconnect, userMessageFor } from '@hana-id/web';
 import { SODAX_UNAVAILABLE_CODE } from '../sodax/cooldown';
 
 export interface ErrorInfo {
@@ -45,7 +51,7 @@ export interface ErrorInfo {
  * The call that failed, where its limit depends on it: `exportKey()`, the identity token (`getIdentityToken()`), or a
  * gasless NEAR write (`hana.near.relay` / `activate`).
  */
-export type LimitedAction = 'key_export' | 'identity_token' | 'near_relay';
+export type LimitedAction = 'key_export' | 'identity_token' | 'near_relay' | 'evm_sponsored';
 
 /** The one message for every limit, quota or outage. The title is bold in the notice. */
 export const BUSY_TITLE = 'The demo is busy right now.';
@@ -161,6 +167,8 @@ export function limitText(e: unknown, action?: LimitedAction, now = Date.now()):
   const data = (err.data && typeof err.data === 'object' ? err.data : {}) as Record<string, unknown>;
   const hanaCode = str(data.code) ?? (typeof err.code === 'string' ? err.code : null);
   if (hanaCode !== 'rate_limited') return null;
+  // A gas-free action's limits (per user, per app, failures today): the SDK's sentence says how long to wait.
+  if (action === 'evm_sponsored') return sdkSentence(e);
   if (str(data.reason) === 'app_budget_exhausted') return NEAR_APP_BUDGET_LIMIT;
   const exportWords = typeof err.message === 'string' && /key exports?/i.test(err.message);
   const which: LimitedAction | null = exportWords ? 'key_export' : action ?? null;
@@ -320,6 +328,37 @@ export function usdNumber(text: string | null): number | null {
   return text ? Number(text.slice(1)) : null;
 }
 
+const JOURNEAR_CODE = /^[a-z][a-z0-9_]{0,63}$/;
+
+/**
+ * The code and `data` the SDK words an error by, as its `userMessage` getters read them: a ProviderRpcError's Journear
+ * code in `data.code` with its own `data.data`, else the error's `code` and `data`. Null for an error that isn't
+ * Journear's (no `userMessage` getter and no Journear string code in `data.code`), so a Sodax or RPC failure never gets
+ * the SDK's generic sentence.
+ */
+function sdkKey(e: unknown): { code: unknown; data: unknown } | null {
+  if (!e || typeof e !== 'object') return null;
+  const err = e as { code?: unknown; data?: unknown; userMessage?: unknown };
+  const data = (err.data && typeof err.data === 'object' ? err.data : {}) as Record<string, unknown>;
+  const inner = typeof data.code === 'string' && JOURNEAR_CODE.test(data.code) ? { code: data.code, data: data.data } : null;
+  if (typeof err.userMessage === 'string') return inner ?? { code: err.code, data: err.data };
+  return inner;
+}
+
+/** The SDK's plain sentence for a Journear error (`userMessage`, or `userMessageFor` for a wrapped one), else null. */
+export function sdkSentence(e: unknown): string | null {
+  const key = sdkKey(e);
+  if (!key) return null;
+  const own = (e as { userMessage?: unknown }).userMessage;
+  return typeof own === 'string' ? own : userMessageFor(key.code, key.data);
+}
+
+/** True when the SDK has a sentence for this error's reason, not only for its code. */
+function sdkSentenceIsSpecific(e: unknown): boolean {
+  const key = sdkKey(e);
+  return key !== null && userMessageFor(key.code, key.data) !== userMessageFor(key.code, undefined);
+}
+
 /** `action` names the call that failed, for the limits that depend on it (`limitText`). */
 export function describeError(e: unknown, action?: LimitedAction): ErrorInfo {
   const err = (e ?? {}) as { code?: unknown; message?: unknown; data?: unknown; requestId?: unknown };
@@ -338,10 +377,15 @@ export function describeError(e: unknown, action?: LimitedAction): ErrorInfo {
       ? `Journear values this request at ${usd}, over its mainnet demo limit of ${capUsd} per transaction (fee included). Nothing was signed: try a smaller amount.`
       : null;
   const limit = limitText(e, action);
+  const sentence = sdkSentence(e);
+  const sampleReason = reason ? (REASON_HINTS[`${code}:${reason}`] ?? REASON_HINTS[reason]) : undefined;
   const hint =
     limit ??
     overCap ??
-    (reason && (REASON_HINTS[`${code}:${reason}`] ?? REASON_HINTS[reason])) ??
+    (reason && MAINNET_REFUSAL_REASONS.has(reason) ? sampleReason : undefined) ??
+    (sentence !== null && sdkSentenceIsSpecific(e) ? sentence : undefined) ??
+    sampleReason ??
+    sentence ??
     HINTS[code] ??
     (rpcCode !== null ? HINTS[String(rpcCode)] : undefined) ??
     'Something went wrong. If it keeps happening, send Journear the details below.';
