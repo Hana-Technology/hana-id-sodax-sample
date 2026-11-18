@@ -112,7 +112,7 @@ describe('usdText and usdNumber', () => {
 
 describe('email sharing errors', () => {
   it('says email sharing is off for the app in the SDK’s words', () => {
-    expect(describeError(new HanaError('email_sharing_unavailable', 'x', { reason: 'off' })).hint).toBe('This app doesn’t ask for your email address yet. Nothing was shared.');
+    expect(describeError(new HanaError('email_sharing_unavailable', 'x', { reason: 'off' })).hint).toBe('This app doesn’t ask for your email address. Nothing was shared.');
   });
   it('asks the user to sign in again when Journear has no address', () => {
     expect(describeError(new HanaError('email_sharing_unavailable', 'x', { reason: 'no_address' })).hint).toMatch(/Sign in again/);
