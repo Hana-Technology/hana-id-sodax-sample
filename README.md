@@ -249,13 +249,14 @@ are how you add them to your own app). Install all four together: `@hana-id/web`
 `@hana-id/core`, and npm would otherwise look for it on the registry. `@hana-id/sodax` also needs the `@sodax/types`
 your `@sodax/sdk` pins (2.2.0 here).
 
-These are SDK **0.5.0**, packed from Journear's hana-id repository at `feat/sdk-0-5-0-partner-polish` @ `64e8f542`
-(2026-11-18: PR 94, SDK 0.5.0's partner polish after its review, on top of `next` with PR 92; not merged yet) with the
-guide's steps (`pnpm run pack:check` passing on that commit, then the tarballs it packed with `pnpm pack`). That is
-not `develop`: 0.5.0 is not published yet and Journear hasn't sent it to partners, so a partner app stays on 0.4.1
-until it does. Repack from `next` once PR 94 merges. hana-id has no release tags yet, so the commit identifies
-them; `vendor/SHA256SUMS` holds their checksums (core `809b58a2…`, web `41ae5303…`, react `c0c3aff2…`, sodax
-`b00f461c…`): check it against what Journear sends. Over the first 0.5.0 pack (`next` @ `6d0c6800`) it adds typed
+These are SDK **0.5.0**, packed from Journear's hana-id repository at `next` @ `287ec88e` (2026-11-25, after PR 94
+and the Sodax follow-ups merged; not on `develop`) with the guide's steps (`pnpm run pack:check` passing on that
+commit, then the tarballs it packed). That is not `develop`: 0.5.0 is not published yet and Journear hasn't sent it to
+partners, so a partner app stays on 0.4.1 until it does. hana-id has no release tags yet, so the commit identifies
+them; `vendor/SHA256SUMS` holds their checksums (core `90ceff99…`, web `4ecfa534…`, react `ae2975f0…`, sodax
+`ab5c3e0a…`): check it against what Journear sends. Over the earlier 0.5.0 packs (`next` @ `6d0c6800`, then PR 94 @
+`64e8f542`) it adds the Stellar Wallets Kit module's `productId` option and `JOURNEAR_PASSPORT_MODULE_ID`
+(`examples/sodax-wallet-kit/` uses them), typed
 reasons (`SponsorReason`, `SPONSOR_REASONS`), `sponsorship()` waiting for `hana.ready` itself, and closer plain
 sentences in `userMessage` (the NEAR relay's reasons among them).
 0.5.0 over 0.4.1: **nothing breaks** (this sample built and passed its tests on 0.5.0 before any other change).
