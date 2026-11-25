@@ -23,6 +23,10 @@ Every action sits next to the code that runs it, and the SDK calls live in small
 app: `src/hana/` (Journear, NEAR in `src/hana/near.ts`), `src/identity/` and `server/` (identity token),
 `src/sodax/` (Sodax), `src/balances/` (balances and prices).
 
+A separate example, for Sodax's own developers, lives in [`examples/sodax-wallet-kit/`](examples/sodax-wallet-kit/):
+Journear Passport offered as one more wallet inside Sodax's wallet kit (`@sodax/wallet-sdk-react`), switched on per
+partner, with its own `package.json` (the kit needs React 19) and the same tarballs from `vendor/`.
+
 > **Journear Passport was called Hana ID.** The page, this README and the error texts use the new names ("Journear
 > Passport", "Journear" for the company, "Passport Home"). The SDK packages and their symbols keep their old names:
 > `@hana-id/*`, `createHana`, `HanaProvider`, `useHana`, `HanaError`, the `VITE_HANA_*` and `HANA_*` variables, and the
