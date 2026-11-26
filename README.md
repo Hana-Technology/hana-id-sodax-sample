@@ -25,7 +25,8 @@ app: `src/hana/` (Journear, NEAR in `src/hana/near.ts`), `src/identity/` and `se
 
 A separate example, for Sodax's own developers, lives in [`examples/sodax-wallet-kit/`](examples/sodax-wallet-kit/):
 Journear Passport offered as one more wallet inside Sodax's wallet kit (`@sodax/wallet-sdk-react`), switched on per
-partner, with its own `package.json` (the kit needs React 19) and the same tarballs from `vendor/`.
+partner, with its own `package.json` (the kit needs React 19) and the same tarballs from `vendor/`. Its dev server also
+uses `http://localhost:5173` (the address the test app allows), so run one of the two at a time.
 
 > **Journear Passport was called Hana ID.** The page, this README and the error texts use the new names ("Journear
 > Passport", "Journear" for the company, "Passport Home"). The SDK packages and their symbols keep their old names:

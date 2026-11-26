@@ -2,19 +2,114 @@
 
 Journear Passport gives people a wallet from a Google (or email) sign-in: no extension, no recovery phrase. This
 example shows how Sodax's wallet kit (`@sodax/wallet-sdk-react`) can offer it as one more wallet, switched on per
-partner, the way the kit already offers Privy email login as an opt-in. It is written for Sodax's developers: a
-sample to read and copy from, not a package.
+partner, the way the kit already offers Privy email login as an opt-in. It is written for Sodax's developers and
+decision makers: a page to watch, and a sample to read and copy from, not a package.
 
 It is separate from the main sample app (which uses `@sodax/sdk` directly with React 18): Sodax's wallet kit needs
 React 19, so this folder has its own `package.json`. It uses the same Journear SDK tarballs, from `../../vendor/`.
+
+## What the page shows
+
+One page, four numbered panels, so the three roles and what each one does are visible at once:
+
+| | Panel | What it is |
+|---|---|---|
+| 1 | **Sodax's portal (stand-in)** | One switch per partner, "Social login (Journear Passport)", with the partner's name and its publishable key (shortened). Flipping it changes what Sodax's partner settings return for that partner. |
+| 2 | **A partner's site** | A plausible partner page (Partner A or Partner B) that embeds **Sodax's swap widget (stand-in)**. The widget has a normal "Connect wallet" button and wallet picker, a **real quote from Sodax** and a **Sign to confirm** button. |
+| 3 | **What just happened** | A live, timestamped log of what the page really did, in plain words, and a standing check of everything it fetched from Journear Passport ("Nothing downloaded, no requests" while the switch is off). |
+| 4 | **The code** | The real files, read in at build time (`?raw`), so they can't drift: the add-on, the widget's one `<JournearPassport … />` line, what a partner does (nothing in code), and the Stellar change to Sodax's kit. |
+
+Partner A starts with the switch on, Partner B with it off. The selector at the top ("Show the site of") loads the
+other partner's site: each site is its own page, so the page reloads and the log starts again. Both partners use the
+same test publishable key on a developer's computer (the page says so in small print) unless `.env.local` sets
+`PARTNER_B_PUBLISHABLE_KEY`.
+
+### What is real and what is a stand-in
+
+| Real | Stand-in (labelled on the page) |
+|---|---|
+| Sodax's wallet kit `@sodax/wallet-sdk-react` 2.3.0 (with the proposed Stellar change applied, below): the provider, the wallet lists, the connect flow, signing | Sodax's portal: the real one is private. Here: two routes on the dev server (`vite.config.ts`). |
+| Sodax's public SDK `@sodax/sdk` 2.3.0 for the quote (`sodax.swaps.getQuote`) | Sodax's swap widget: the real one is private. Here: `src/widget/`, built on the real kit. |
+| Journear Passport's SDK `@hana-id/web` 0.5.0 against its hosted test environment (`sandbox-dev`) | Sodax's partner configuration service (`/swaps/widget/config/{appId}`): the dev server answers for it. |
+| The log's events: the browser's download records (Performance API), the page's elements, the kit's lists, the wallets' answers | The partner's site: a generic page with a made-up name. |
+
+No Sodax logo or brand asset is used; wallet names and icons are the ones the wallets give the kit.
+
+### The kit's own parts and what this page draws
+
+The kit (2.3.0) is headless: it ships the connect flow and the lists, not a dialog. The widget uses the kit's
+`SodaxWalletProvider`, `useWalletModal` (its connect flow: network, then wallet, then connecting, success or error),
+`useChainGroups` (the networks), `useXConnectorsByChain` and `sortConnectors` (each network's wallets),
+`useConnectedChains`, `useXDisconnect` and `useXSignMessage`. Drawn by hand here: the dialog and buttons around them,
+and everything outside the widget (portal, log, code panel).
+
+### The quote
+
+The widget asks Sodax for a real quote with `@sodax/sdk` (`src/widget/quote.ts`): 10 USDC on Base for XLM on Stellar.
+A quote is a read: no wallet, no funds and no backend of ours. Sodax has no testnet, so the quote uses **live mainnet
+prices**. A testnet quote isn't possible, and a real swap isn't attempted: the Journear test app signs only for test
+networks, and a demo shouldn't move funds. So the widget stops at **Sign to confirm**: the connected wallet signs a
+message that states the quote ("This signature moves no funds."). The page never shows a swap result.
+
+## Run it
+
+You need a Journear test app on `sandbox-dev` whose allowed web addresses include `http://localhost:5173`, and a
+Google account Journear has added as a test user (the main sample's README, "Get a publishable key").
+
+The main sample uses `http://localhost:5173` too (it is the address the test app allows): **run one of the two at a
+time**. The dev server refuses to start on another port (`strictPort`).
+
+```sh
+cp .env.example .env.local      # then put the app's pk_test_ key in PARTNER_PUBLISHABLE_KEY
+npm install                     # installs the Journear SDK from ../../vendor/*.tgz and applies patches/
+npm run dev                     # http://localhost:5173 (Partner A), http://localhost:5173/?partner=b (Partner B)
+npm test                        # the add-on in the real kit, with a stand-in SDK (below)
+npm run typecheck
+npm run build                   # then `npx vite preview` serves the build on 5173, with the same stand-ins
+```
+
+The switches live in the dev server's memory: restarting it puts Partner A back on and Partner B off (or what
+`.env.local` says).
+
+## A two-minute demo script
+
+Before you start: `npm run dev`, Chrome with popups allowed for `localhost:5173`, a Google test account at hand, and
+the page open on **Partner B** (`http://localhost:5173/?partner=b`). Restart the dev server if you flipped switches
+in an earlier run.
+
+1. **Partner B, switch off (0:00–0:20).** Point at panel 1: "This is Sodax's portal, a stand-in. Partner B has social
+   login off." Point at panel 3's green box: "Nothing downloaded from Journear Passport, no requests: a partner that
+   doesn't turn it on pays nothing for it." Click **Connect wallet**, then **EVM**: no Journear Passport. Close.
+2. **Partner A, switch on (0:20–0:45).** Click **Partner A** at the top (the page reloads). Read panel 3 from the top:
+   "The widget read Partner A's settings: two new fields, `socialLogin` and `publishableKey`. Only then the add-on
+   downloaded Journear Passport's SDK, the wallet announced itself to the kit's EVM list, its hidden frame came up,
+   and it joined the Stellar list." Click **Connect wallet**, then **EVM**: "Journear Passport, next to any wallet the
+   browser already has."
+3. **Connect and sign (0:45–1:15).** Click **Journear Passport**; sign in with Google in the window that opens. Panel 3:
+   "Connected (EVM) with Journear Passport", with the address. Point at the swap box: "a live quote from Sodax".
+   Click **Sign to confirm**, approve in the Journear Passport window: "Signed by Journear Passport (EVM)". Say: "It
+   signs the quote; nothing moves."
+4. **Switch it off and on (1:15–1:35).** In panel 1, flip **Partner A** off. Panel 3: "The connection ended, it left
+   both lists, its hidden frame is gone." Flip it on again: "Back, once in each list."
+5. **The code (1:35–2:00).** Panel 4, tab 1: "This is all Sodax adds to its kit, one file, like its Privy add-on."
+   Click note 1 (the only place the SDK is loaded) and note 8. Tab 2: "The widget writes one element." Tab 3: "A
+   partner writes no code: they flip the switch; their site needs its web address registered and popups allowed."
+   Tab 4: "Stellar needs a small change to Sodax's kit; EVM needs none."
+
+If the sign-in window doesn't appear (a browser blocked it), the wallet shows a "Sign in with Journear Passport"
+button in the page instead: one more click.
 
 ## What is here
 
 | File | What it is |
 |---|---|
-| `src/journear/index.tsx` | The add-on: what the kit would ship as `@sodax/wallet-sdk-react/journear`. About 130 lines. |
-| `src/widget/main.tsx` | A stand-in for Sodax's swap widget: the wallet provider set up when the page loads, the partner's settings fetched afterwards, and one `<JournearPassport … />` line. |
-| `vite.config.ts` | The dev server, with a stand-in for Sodax's partner configuration service (`/swaps/widget/config/{appId}`) and a demo switch. |
+| `src/journear/index.tsx` | The add-on: what the kit would ship as `@sodax/wallet-sdk-react/journear`. About 145 lines. |
+| `src/widget/SwapWidget.tsx` | The stand-in widget: the kit's provider (set up when the page loads), the partner's settings fetched afterwards, the quote and the signature, and the one `<JournearPassport … />` element (between `journear-usage` marker comments, which the code panel reads). |
+| `src/widget/WalletPicker.tsx` | "Connect wallet" and the picker, drawn around the kit's `useWalletModal`. |
+| `src/widget/quote.ts` | The quote from Sodax (`@sodax/sdk`), and the message the wallet signs. |
+| `src/demo/` | The demo page: the portal stand-in, the log and what feeds it (`observers.tsx`), the code panel and its small highlighter. |
+| `vite.config.ts` | The dev server, with the stand-in configuration service (`/swaps/widget/config/{appId}`, two partners) and the portal's two routes (`GET /__demo/partners`, `POST /__demo/switch?appId=…&on=true\|false`). It also reads Journear Passport's web addresses from the SDK's environment list at build time, so the page can check it made no request to them without loading the SDK. |
+| `test/` | The add-on in the real kit with a stand-in SDK (`npm test`). |
 | `patches/` | The proposed Stellar change for Sodax's kit, applied to the published 2.3.0 packages (below). |
 
 ## How it works, in four steps
@@ -27,7 +122,7 @@ React 19, so this folder has its own `package.json`. It uses the same Journear S
    with the partner's key and adds it to the Stellar wallet list. On EVM nothing more is needed: the wallet announces
    itself (EIP-6963) and the kit's wagmi lists it.
 4. **When the switch turns off** (or the component unmounts), the wallet leaves both lists, a connection to it ends
-   and its hidden frame is removed.
+   and its hidden frame is removed. Turning it on again lists it once, however many times it is flipped.
 
 ```tsx
 // inside <SodaxWalletProvider>, once:
@@ -45,6 +140,33 @@ The wallet's Stellar id in the kit is `journear-passport` (`JOURNEAR_PASSPORT_MO
 look for Hana Wallet, a different product, by any id containing "hana"; Journear Passport's default id, `hana-id`,
 would be caught by them.
 
+## Taking the wallet out of the EVM list
+
+EIP-6963 has no "gone" event, so wagmi keeps every wallet that ever announced itself, in two places: its EIP-6963
+store (`mipd`, which keeps each announcement by its `uuid`) and its connector list. Journear Passport's SDK announces
+with a new `uuid` for each client. An earlier version of this add-on removed the wallet from the connector list only;
+the old announcement stayed in the store, and when the switch came back on, wagmi turned the old and the new
+announcement into two connectors: "Journear Passport" was listed twice in the EVM list (the first one tied to the
+closed wallet, so connecting through it failed), and any other wallet announcing itself while the switch was off
+brought the old entry back.
+
+The add-on now, when the wallet leaves: ends an EVM connection to it, calls the SDK's `destroy()` (which also stops it
+answering `eip6963:requestProvider`), then empties wagmi's EIP-6963 store with `mipd.reset()`, which asks the page's
+wallets to announce themselves again (every live wallet answers, the closed one doesn't), and drops its connectors
+from the list. Starts and stops take turns, and a start that is stopped before or while the SDK downloads creates
+nothing, so React StrictMode's double mount and quick flips leave nothing behind. `config._internal` (wagmi's store
+and connector list) is the one part of the add-on that is not public API; in Sodax's kit it belongs in its EVM
+provider, which owns the wagmi config. One side effect is wagmi's, not ours: whenever its EIP-6963 store reports
+wallets, wagmi sets up a throwaway connector for each, which adds two small listeners to each other wallet's provider
+(it already does this on every new announcement).
+
+## What to copy
+
+- `src/journear/index.tsx` as `src/journear/index.tsx` in `@sodax/wallet-sdk-react`, with a `./journear` entry in
+  `package.json` and the build config, like `./privy`, and Journear Passport's SDK (`@hana-id/web`) as an optional peer
+  dependency. Nothing outside that entry imports it.
+- `forgetEvmWallet` (above) moved into the kit's EVM provider, which owns the wagmi config.
+
 ## The Stellar change this needs
 
 Sodax's kit 2.3.0 builds its Stellar Wallets Kit once, with its built-in wallets only, and looks for Stellar wallets
@@ -58,31 +180,6 @@ only when it mounts. The proposed change (not in a Sodax release yet) adds:
 The source change is on the branch `feat/stellar-wallet-modules` of `Hana-Technology/sodax-sdks` (a fork of Sodax's
 repository). Here, `patches/` applies the same change to the published 2.3.0 build output with `patch-package` on every
 `npm install`. Once Sodax publishes it, drop `patches/` and `patch-package` and move to that release.
-
-## Run it
-
-You need a Journear test app on `sandbox-dev` whose allowed origins include `http://localhost:5175`, and a Google
-account Journear has added as a test user (the main sample's README, "Get a publishable key").
-
-```sh
-cp .env.example .env.local      # then put the app's pk_test_ key in PARTNER_PUBLISHABLE_KEY
-npm install                     # installs the Journear SDK from ../../vendor/*.tgz and applies patches/
-npm run dev                     # http://localhost:5175
-npm run typecheck
-npm run build
-```
-
-The page shows the kit's EVM and Stellar wallet lists. About a second after it loads (the partner settings), "Journear
-Passport" appears in both; connect, sign a message, then use "Turn it off (demo)": the wallet leaves both lists and
-the connection ends.
-
-## What to copy
-
-- `src/journear/index.tsx` as `src/journear/index.tsx` in `@sodax/wallet-sdk-react`, with a `./journear` entry in
-  `package.json` and the build config, like `./privy`, and Journear Passport's SDK (`@hana-id/web`) as an optional peer
-  dependency. Nothing outside that entry imports it.
-- The one part that is not public API: taking the wallet out of wagmi's list when the switch turns off (EIP-6963 has no
-  "gone" event). In the kit this belongs in its EVM provider, which owns the wagmi config.
 
 ## What Journear Passport's SDK needs from the page
 
@@ -102,7 +199,8 @@ the connection ends.
 - **The publishable key is public.** It goes to the browser in the partner's settings. It identifies the partner's app
   and works only from the app's registered web addresses, so a copied key is useless elsewhere.
 - **The switch.** Turning a partner off in Sodax's portal also suspends the partner's app on Journear Passport's side
-  (through the platform API): that stops its sign-ins at once, even on pages that still have old settings cached.
+  (through the platform API): that stops its sign-ins at once, even on pages that still have old settings cached. The
+  stand-in portal here only changes the setting.
 
 ## Signing out
 
@@ -112,15 +210,49 @@ from the wallet (the kit's disconnect), or on Passport Home.
 
 ## Cost when the switch is off
 
-Measured on this example's production build (`npm run build`, Vite, minified):
+Measured on this example's production build (`npm run build`, Vite, minified), 2026-11-26:
 
 | | Minified | Gzipped |
 |---|---|---|
-| The page's own code (Sodax's kit, React, the stand-in widget), main chunk | 7.96 MB | 2.09 MB |
-| Journear Passport's SDK, loaded only when the switch is on (3 chunks) | 96 kB | 31 kB |
+| The page's main chunk (Sodax's kit, React, the widget and the demo page) | 8.07 MB | 2.12 MB |
+| Journear Passport's SDK, loaded only when the switch is on (3 chunks, `journear-passport-sdk-*.js`) | 96.6 kB | 31.3 kB |
 
 With the switch off, none of Journear Passport's SDK is downloaded (only the add-on's own few lines are in the main
-chunk) and no request goes to Journear Passport.
+chunk) and no request goes to Journear Passport: the page's panel 3 shows it, from the browser's own download
+records. The build names the SDK's chunks `journear-passport-sdk-*` (`vite.config.ts`); only the names change, not how
+the code is split. In development the SDK is served as its own files (not minified, about 880 kB), so the page can
+list them.
+
+## Tests
+
+`npm test` (vitest, happy-dom) renders the add-on inside the real `SodaxWalletProvider` (kit 2.3.0 with the Stellar
+patch, real wagmi and its EIP-6963 store) with Journear Passport's SDK replaced by `test/fake-hana.ts`, which behaves
+like the real one where the kit can tell (a hidden frame, an EIP-6963 announcement with a new `uuid` per client,
+`ready`, `destroy()`). It checks:
+
+- off and on three times leaves exactly one entry in the EVM and the Stellar lists, one entry in wagmi's connectors
+  and in its EIP-6963 store, one live client and one hidden frame; with and without React StrictMode;
+- a connection ends when the switch turns off, and the wallet connects again after it comes back;
+- quick flips (back on before the teardown has finished) leave one entry and nothing behind;
+- another wallet announcing itself while the switch is off doesn't bring the old entry back;
+- with the switch off from the start, nothing of the SDK runs;
+- a wallet that can't start reports it once and leaves the lists;
+- unmounting removes the wallet, its frame and its listeners.
+
+Against the earlier add-on every test fails: without StrictMode the EVM list shows the wallet twice after the first
+off/on; with StrictMode a leaked client stays behind (and the tests after it inherit the leftovers).
+
+## What was verified, and how (2026-11-26)
+
+- **Live, in headless Chromium against Journear Passport's hosted test environment**, on `http://localhost:5173`
+  with the test app's key: the partner settings, the SDK downloaded only with the switch on (and none of it, and no
+  request, for Partner B with the switch off), the EIP-6963 announcement, the hidden frame's handshake (the wallet
+  joined the Stellar list, which happens only once the frame answers), the wallet in the picker's EVM and Stellar
+  lists, three off/on cycles from the portal ending with exactly one entry in each list and one hidden frame, the
+  live Sodax quote, and no horizontal scrolling at 1280 and 390 px wide. The same checks for downloads ran on the
+  production build (`vite preview`).
+- **By the automated tests only** (a sign-in needs a person with a Google test account): connecting, the connection
+  ending when the switch turns off, and connecting again. The signature step was not run end to end.
 
 ## Inside an iframe (Sodax's widget on a partner's page)
 
