@@ -594,25 +594,8 @@ h1 {
   width: 24px;
   height: 24px;
 }
-.w-chip-icon {
-  position: relative;
-  display: inline-flex;
-}
-.w-chip-dot {
-  position: absolute;
-  right: -3px;
-  bottom: -3px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: #22a565;
-  border: 2px solid var(--surface);
-}
 .w-chip:hover {
   background: var(--sunk);
-}
-.w-chip:hover .w-chip-dot {
-  border-color: var(--sunk);
 }
 .w-menu {
   position: absolute;

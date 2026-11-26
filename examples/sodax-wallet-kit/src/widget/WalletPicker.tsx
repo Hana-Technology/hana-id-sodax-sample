@@ -58,10 +58,7 @@ export function ConnectButton() {
   return (
     <div className="w-connected" ref={box}>
       <button type="button" className="w-chip" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(m => !m)}>
-        <span className="w-chip-icon">
-          <WalletIcon src={chains[0]?.connectorIcon} />
-          <span className="w-chip-dot" aria-hidden="true" />
-        </span>
+        <WalletIcon src={chains[0]?.connectorIcon} />
         <span>Connected</span>
       </button>
       {menu ? (
