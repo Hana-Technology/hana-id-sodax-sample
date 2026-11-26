@@ -92,9 +92,13 @@ export function DemoPage() {
                 <p>Swap tokens here without leaving {partner.name}. The swap box is Sodax's widget.</p>
               </div>
               <div className="embed">
-                <span className="embed-tag">Sodax swap widget (stand-in)</span>
+                <span className="embed-tag">Sodax's swap widget (stand-in)</span>
                 <SwapWidget appId={partner.appId} partnerName={partner.name} reload={reload} />
               </div>
+              <p className="embed-note">
+                Everything inside the dashed box, the wallet included, comes from Sodax's widget. {partner.name}'s own
+                page has no wallet code.
+              </p>
             </div>
           </div>
         </section>
