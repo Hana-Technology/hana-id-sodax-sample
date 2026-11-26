@@ -13,6 +13,15 @@ export const STELLAR_ADDRESS = 'GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBN
 
 type Listener = (...args: unknown[]) => void;
 
+// Counts how often this module is evaluated: in a test that reloads the page (`vi.resetModules()`), a load of the
+// add-on that never imports the SDK leaves it unchanged.
+const g = globalThis as { __fakeHanaLoads?: number };
+g.__fakeHanaLoads = (g.__fakeHanaLoads ?? 0) + 1;
+
+// The user's sign-in on this device, which the real vault remembers across page loads (in its own storage).
+const SIGNED_IN = 'fake-hana.signed-in';
+const signedIn = () => localStorage.getItem(SIGNED_IN) === '1';
+
 class FakeProvider {
   #listeners = new Map<string, Set<Listener>>();
   #connected = false;
@@ -25,12 +34,14 @@ class FakeProvider {
     switch (method) {
       case 'eth_requestAccounts':
         this.#connected = true;
+        localStorage.setItem(SIGNED_IN, '1');
         return [ADDRESS];
       case 'wallet_requestPermissions':
         this.#connected = true;
+        localStorage.setItem(SIGNED_IN, '1');
         return [{ parentCapability: 'eth_accounts' }];
       case 'eth_accounts':
-        return this.#connected ? [ADDRESS] : [];
+        return this.#connected || signedIn() ? [ADDRESS] : [];
       case 'eth_chainId':
         return '0x14a34'; // 84532, Base Sepolia
       case 'personal_sign':
@@ -125,6 +136,8 @@ export class HanaIdModule {
     return !this.client.destroyed;
   }
   async getAddress() {
+    if (this.client.destroyed) throw new Error('The Journear Passport vault is disconnected');
+    localStorage.setItem(SIGNED_IN, '1');
     return { address: STELLAR_ADDRESS };
   }
   async signTransaction(): Promise<never> {

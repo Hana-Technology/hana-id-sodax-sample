@@ -14,7 +14,11 @@ const ADDON_NOTES: Note[] = [
   { find: 'const client = createHana({', text: "The wallet, made with the partner's key. On EVM it announces itself (EIP-6963) and the kit's wagmi lists it." },
   { find: 'addStellarWalletModules([', text: "On Stellar it joins the kit's list (the proposed Stellar change, tab 4)." },
   { find: 'stopped = true;', text: 'The switch turned off, or the widget closed: the wallet leaves.' },
-  { find: 'removeStellarWalletModules([', text: 'Out of the Stellar list; a Stellar connection to it ends.' },
+  {
+    find: 'const refreshed = removeStellarWalletModules',
+    text: 'Switch off on a later visit: a Stellar connection the kit still remembers is forgotten, without loading the SDK.',
+  },
+  { find: 'await removeStellarWalletModules([', text: 'Out of the Stellar list; a Stellar connection to it ends.' },
   { find: 'await disconnect(config', text: 'An EVM connection to it ends.' },
   { find: 'client.destroy()', text: 'Its hidden frame and listeners are removed.' },
   { find: 'internal.mipd?.reset()', text: "Out of the EVM list. The one line that reaches into wagmi's internals; in Sodax's kit it belongs in its EVM provider." },

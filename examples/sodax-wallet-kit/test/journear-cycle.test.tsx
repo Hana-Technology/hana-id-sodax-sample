@@ -34,8 +34,9 @@ type Probe = {
   wagmi?: ReturnType<typeof useConfig>;
   setSetting?: (s: JournearPassportSetting) => void;
   errors: unknown[];
+  ended: number;
 };
-const probe: Probe = { evm: [], stellar: [], evmAddress: undefined, errors: [] };
+const probe: Probe = { evm: [], stellar: [], evmAddress: undefined, errors: [], ended: 0 };
 
 function Probe() {
   probe.evm = useXConnectors({ xChainType: 'EVM' });
@@ -58,6 +59,7 @@ function Page({ initial }: { initial: JournearPassportSetting }) {
         evmChains={[{ id: 84532, rpcUrl: 'https://sepolia.base.org' }]}
         stellarNetworkPassphrase="Test SDF Network ; September 2015"
         onError={e => probe.errors.push(e)}
+        onRememberedConnectionEnded={() => probe.ended++}
       />
     </>
   );
@@ -127,6 +129,7 @@ beforeEach(() => {
   fake.clients.length = 0;
   fake.failNextStart.value = false;
   probe.errors = [];
+  probe.ended = 0;
 });
 
 afterEach(async () => {
@@ -169,6 +172,7 @@ describe('JournearPassport in the kit: the partner switch', () => {
       probe.setSetting?.(OFF);
       await until('disconnected', () => probe.evmAddress === undefined);
       await gone();
+      expect(probe.ended, 'turning off in the page is not a remembered connection').toBe(0);
       probe.setSetting?.(ON);
       await listedOnce();
     }

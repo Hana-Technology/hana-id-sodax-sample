@@ -88,7 +88,7 @@ index c581b78..2c12018 100644
          if (ids === lastIds) break;
 diff --git a/node_modules/@sodax/wallet-sdk-react/dist/stellar-modules.mjs b/node_modules/@sodax/wallet-sdk-react/dist/stellar-modules.mjs
 new file mode 100644
-index 0000000..891a768
+index 0000000..7833ba7
 --- /dev/null
 +++ b/node_modules/@sodax/wallet-sdk-react/dist/stellar-modules.mjs
 @@ -0,0 +1,46 @@
@@ -128,10 +128,10 @@ index 0000000..891a768
 +}
 +
 +async function removeStellarWalletModules(productIds) {
-+  const removed = StellarXService.getInstance().removeModules(productIds);
++  StellarXService.getInstance().removeModules(productIds);
 +  const store = useXWalletStore.getState();
 +  const connection = store.xConnections.STELLAR;
-+  if (connection && removed.includes(connection.xConnectorId)) {
++  if (connection && productIds.includes(connection.xConnectorId)) {
 +    store.unsetXConnection("STELLAR");
 +  }
 +  await rediscoverStellarConnectors();

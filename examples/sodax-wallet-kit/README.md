@@ -68,6 +68,10 @@ npm run typecheck
 npm run build                   # then `npx vite preview` serves the build on 5173, with the same stand-ins
 ```
 
+After pulling a change to `patches/`: `rm -rf node_modules/@sodax/wallet-sdk-react && npm install` (so the new patch
+applies to a clean copy), then `npm run dev -- --force`. Vite keeps its own pre-built copy of the kit and doesn't
+notice a change inside `node_modules` by itself.
+
 The switches live in the dev server's memory: restarting it puts Partner A back on and Partner B off (or what
 `.env.local` says).
 
@@ -92,7 +96,7 @@ in an earlier run.
 4. **Switch it off and on (1:15–1:35).** In panel 1, flip **Partner A** off. Panel 3: "The connection ended, it left
    both lists, its hidden frame is gone." Flip it on again: "Back, once in each list."
 5. **The code (1:35–2:00).** Panel 4, tab 1: "This is all Sodax adds to its kit, one file, like its Privy add-on."
-   Click note 1 (the only place the SDK is loaded) and note 8. Tab 2: "The widget writes one element." Tab 3: "A
+   Click note 1 (the only place the SDK is loaded) and note 9. Tab 2: "The widget writes one element." Tab 3: "A
    partner writes no code: they flip the switch; their site needs its web address registered and popups allowed."
    Tab 4: "Stellar needs a small change to Sodax's kit; EVM needs none."
 
@@ -174,7 +178,9 @@ only when it mounts. The proposed change (not in a Sodax release yet) adds:
 
 - `config.STELLAR.modules`: extra Stellar Wallets Kit modules;
 - `addStellarWalletModules` / `removeStellarWalletModules` from `@sodax/wallet-sdk-react/xchains/stellar`, to add or
-  remove one after mount;
+  remove one after mount. `removeStellarWalletModules(ids)` also forgets a stored Stellar connection to any of `ids`,
+  even when that wallet was never registered on this page load (below, "A connection remembered from an earlier
+  visit");
 - the wallet's own error, as `cause`, when a Stellar signature fails (until now only "Failed to sign transaction").
 
 The source change is on the branch `feat/stellar-wallet-modules` of `Hana-Technology/sodax-sdks` (a fork of Sodax's
@@ -201,6 +207,23 @@ repository). Here, `patches/` applies the same change to the published 2.3.0 bui
 - **The switch.** Turning a partner off in Sodax's portal also suspends the partner's app on Journear Passport's side
   (through the platform API): that stops its sign-ins at once, even on pages that still have old settings cached. The
   stand-in portal here only changes the setting.
+
+## A connection remembered from an earlier visit
+
+Sodax's kit remembers the user's connections in the browser (and wagmi remembers its own), so a returning user is
+connected again on the next visit. If the partner's switch has been turned off since, Journear Passport isn't loaded
+on that visit, and a remembered connection to it could only fail: nothing could sign for it. So once the partner's
+settings have arrived with the switch off, the add-on forgets a remembered Stellar connection to Journear Passport
+(with `removeStellarWalletModules`, without loading anything of Journear Passport's SDK and without any request to
+it) and tells the widget through the optional `onRememberedConnectionEnded` prop; this page logs "Social login is off
+for this partner: a remembered Journear Passport connection was cleared". While the settings are still loading
+(`setting` is `undefined`) nothing changes, and a connection to another wallet is never touched. EVM needs nothing
+extra: wagmi finds no connector for a remembered Journear Passport connection, drops it, and the kit then clears its
+own. If the switch is turned on again later, the user connects again with one click (they are still signed in).
+
+Different partners' sites keep separate browser storage, so this matters for one partner whose switch was turned
+off after its users connected. On this demo both partners share one web address (`localhost:5173`), which is how the
+case shows: connect on Partner A, then open Partner B.
 
 ## Signing out
 
@@ -239,6 +262,21 @@ like the real one where the kit can tell (a hidden frame, an EIP-6963 announceme
 - a wallet that can't start reports it once and leaves the lists;
 - unmounting removes the wallet, its frame and its listeners.
 
+`test/journear-remembered.test.tsx` reloads the page (a fresh copy of every module over the same browser storage)
+after connecting Journear Passport on both chains, and checks:
+
+- with the switch off from the start, no connection is left on either chain (in the kit, in what it stored, in
+  wagmi's stored connections), the widget would show "Connect wallet", the add-on reports it once, and nothing of the
+  SDK is imported;
+- while the settings are still loading, the remembered connection is left alone;
+- when the settings then arrive with the switch on, the Stellar connection comes back as before (the kit's own
+  reconnect when the wallet is added), with one entry in each list;
+- a remembered connection to another Stellar wallet is not touched.
+
+Without the change, the first fails: the Stellar connection stays. The patch change to `removeStellarWalletModules`
+is needed too: with the earlier patch (which cleared only a connection to a wallet it had just removed) it fails the
+same way.
+
 Against the earlier add-on every test fails: without StrictMode the EVM list shows the wallet twice after the first
 off/on; with StrictMode a leaked client stays behind (and the tests after it inherit the leftovers).
 
@@ -250,7 +288,10 @@ off/on; with StrictMode a leaked client stays behind (and the tests after it inh
   joined the Stellar list, which happens only once the frame answers), the wallet in the picker's EVM and Stellar
   lists, three off/on cycles from the portal ending with exactly one entry in each list and one hidden frame, the
   live Sodax quote, and no horizontal scrolling at 1280 and 390 px wide. The same checks for downloads ran on the
-  production build (`vite preview`).
+  production build (`vite preview`). For a remembered connection, on Partner B with the switch off and the kit's
+  stored state set as a visit with Stellar connected leaves it: the widget showed "Connect wallet", the stored
+  connection was gone, the log said it was cleared, and the check still said nothing was downloaded and no request
+  was made (on a dev server with a fresh dependency cache, below).
 - **By the automated tests only** (a sign-in needs a person with a Google test account): connecting, the connection
   ending when the switch turns off, and connecting again. The signature step was not run end to end.
 

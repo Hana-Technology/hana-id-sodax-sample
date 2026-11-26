@@ -9,6 +9,7 @@
 import { useEffect, useRef } from 'react';
 import { useConfig } from 'wagmi';
 import { disconnect } from 'wagmi/actions';
+import { useXConnection, useXConnectors } from '@sodax/wallet-sdk-react';
 import { addStellarWalletModules, removeStellarWalletModules } from '@sodax/wallet-sdk-react/xchains/stellar';
 
 /** The per-partner setting, as the partner configuration service returns it. */
@@ -31,6 +32,9 @@ export type JournearPassportProps = {
   stellarNetworkPassphrase: string;
   /** Called when the wallet can't start (for example the page's address isn't registered for the key). */
   onError?: (error: unknown) => void;
+  /** Called when the switch is off and the kit still remembered a (Stellar) connection to this wallet from an earlier
+   * visit, which this component then cleared. */
+  onRememberedConnectionEnded?: () => void;
 };
 
 /** The Stellar connector id of the wallet in this kit: an id without "hana", which the kit's brand calls for Hana
@@ -104,6 +108,26 @@ export function JournearPassport(props: JournearPassportProps): null {
       void inTurn(() => teardown(wagmiConfig, wallet?.client));
     };
   }, [key, wagmiConfig]);
+
+  // A visit where the switch is off (the setting has loaded: `undefined` is "still loading" and changes nothing), but
+  // the kit still remembers a Stellar connection to this wallet from an earlier visit. Nothing could sign for it, so
+  // forget it, without loading the SDK: `removeStellarWalletModules` also clears a stored connection to a wallet that
+  // isn't registered. (While the wallet is still listed, turning off is the teardown's job.) EVM needs nothing here:
+  // wagmi finds no connector for the stored connection, and the kit then clears its own.
+  const loadedOff = props.setting !== undefined && !on;
+  const stellar = useXConnection({ xChainType: 'STELLAR' });
+  const listed = useXConnectors({ xChainType: 'STELLAR' }).some(c => c.id === JOURNEAR_PASSPORT_STELLAR_ID);
+  const remembered = loadedOff && !listed && stellar?.xConnectorId === JOURNEAR_PASSPORT_STELLAR_ID;
+  const clearing = useRef(false);
+  useEffect(() => {
+    if (!remembered || clearing.current) return; // Once, also under StrictMode's second mount.
+    clearing.current = true;
+    void inTurn(() => {
+      const refreshed = removeStellarWalletModules([JOURNEAR_PASSPORT_STELLAR_ID]); // Clears it at once.
+      propsRef.current.onRememberedConnectionEnded?.();
+      return refreshed; // The Stellar list's refresh.
+    }).finally(() => (clearing.current = false));
+  }, [remembered]);
 
   return null;
 }

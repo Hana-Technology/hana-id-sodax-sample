@@ -92,6 +92,9 @@ export function SwapWidget({ appId, partnerName, reload }: { appId: string; part
         evmChains={[BASE_SEPOLIA]}
         stellarNetworkPassphrase={Networks.TESTNET}
         onError={e => setProblem(`Journear Passport couldn't start: ${String((e as Error)?.message ?? e)}`)}
+        onRememberedConnectionEnded={() =>
+          log('kit', 'Social login is off for this partner: a remembered Journear Passport connection was cleared')
+        }
       />
       {/* journear-usage:end */}
     </div>

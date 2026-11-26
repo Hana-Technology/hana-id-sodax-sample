@@ -140,7 +140,9 @@ function useConnectionChange(chain: 'EVM' | 'STELLAR') {
   const address = useXAccount({ xChainType: chain }).address;
   const connection = useXConnection({ xChainType: chain });
   const connectors = useXConnectors({ xChainType: chain });
-  const name = connectors.find(c => c.id === connection?.xConnectorId)?.name ?? 'a wallet';
+  const id = connection?.xConnectorId;
+  // A remembered connection to a wallet that isn't listed (yet) has no name in the list; ours is known by its id.
+  const name = connectors.find(c => c.id === id)?.name ?? (id === 'journear-passport' ? NAME : 'a wallet');
   const label = chain === 'EVM' ? 'EVM' : 'Stellar';
   const prev = useRef<{ address?: string; name: string }>({ name });
   useEffect(() => {
