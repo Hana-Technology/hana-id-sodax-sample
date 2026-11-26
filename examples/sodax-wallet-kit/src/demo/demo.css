@@ -582,7 +582,7 @@ h1 {
   border: 1px solid var(--line-strong);
   background: var(--surface);
   border-radius: 999px;
-  padding: 4px 12px 4px 4px;
+  padding: 4px 14px 4px 6px;
   cursor: pointer;
   font: inherit;
   font-size: 13px;
@@ -594,9 +594,25 @@ h1 {
   width: 24px;
   height: 24px;
 }
-.w-chip-caret {
-  color: var(--muted);
-  font-size: 11px;
+.w-chip-icon {
+  position: relative;
+  display: inline-flex;
+}
+.w-chip-dot {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #22a565;
+  border: 2px solid var(--surface);
+}
+.w-chip:hover {
+  background: var(--sunk);
+}
+.w-chip:hover .w-chip-dot {
+  border-color: var(--sunk);
 }
 .w-menu {
   position: absolute;
