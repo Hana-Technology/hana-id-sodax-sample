@@ -8,7 +8,7 @@
 // the kit's wagmi lists it, also when it arrives after mount.
 import { useEffect, useRef } from 'react';
 import { useConfig } from 'wagmi';
-import { disconnect, getAccount } from 'wagmi/actions';
+import { disconnect } from 'wagmi/actions';
 import { addStellarWalletModules, removeStellarWalletModules } from '@sodax/wallet-sdk-react/xchains/stellar';
 
 /** The per-partner setting, as the partner configuration service returns it. */
@@ -37,25 +37,32 @@ export type JournearPassportProps = {
  * Wallet (a different product, the browser extension) would otherwise catch. */
 export const JOURNEAR_PASSPORT_STELLAR_ID = 'journear-passport';
 
-type HanaClient = Awaited<ReturnType<typeof loadSdk>>['client'];
+// The only place Journear Passport's SDK is imported: a dynamic import, so bundlers put it in its own chunk.
+const importSdk = () => Promise.all([import('@hana-id/web'), import('@hana-id/web/stellar-wallets-kit')]);
+type Sdk = Awaited<ReturnType<typeof importSdk>>;
+type HanaClient = ReturnType<Sdk[0]['createHana']>;
+type WagmiConfig = ReturnType<typeof useConfig>;
 
-async function loadSdk(props: JournearPassportProps, setting: JournearPassportSetting) {
-  // The only place Journear Passport's SDK is imported: a dynamic import, so bundlers put it in its own chunk.
-  const [{ createHana }, { HanaIdModule, JOURNEAR_PASSPORT_MODULE_ID }] = await Promise.all([
-    import('@hana-id/web'),
-    import('@hana-id/web/stellar-wallets-kit'),
-  ]);
+function createClient([{ createHana }, swk]: Sdk, props: JournearPassportProps, publishableKey: string) {
   const [firstChain] = props.evmChains;
   const client = createHana({
-    publishableKey: setting.publishableKey,
+    publishableKey,
     environment: props.environment,
     ...(firstChain
       ? { evm: { chains: props.evmChains.map(c => ({ id: c.id, rpcUrl: c.rpcUrl })), defaultChainId: firstChain.id } }
       : {}),
     stellar: { networkPassphrase: props.stellarNetworkPassphrase },
   });
-  const stellarModule = new HanaIdModule(client, { productId: JOURNEAR_PASSPORT_MODULE_ID });
-  return { client, stellarModule };
+  return { client, stellarModule: new swk.HanaIdModule(client, { productId: swk.JOURNEAR_PASSPORT_MODULE_ID }) };
+}
+
+// Starts and stops take turns, so a quick off-on (or React StrictMode's mount-unmount-mount) never runs a teardown
+// and the next start at the same time.
+let queue: Promise<unknown> = Promise.resolve();
+function inTurn(task: () => Promise<void> | void): Promise<void> {
+  const run = queue.then(task);
+  queue = run.catch(() => undefined);
+  return run;
 }
 
 /**
@@ -75,51 +82,64 @@ export function JournearPassport(props: JournearPassportProps): null {
   useEffect(() => {
     if (!key) return;
     let stopped = false;
-    let client: HanaClient | undefined;
+    let wallet: ReturnType<typeof createClient> | undefined;
 
-    (async () => {
-      const loaded = await loadSdk(propsRef.current, { socialLogin: true, publishableKey: key });
-      client = loaded.client;
-      if (stopped) return;
-      // The kit gives a Stellar wallet 500 ms to say it is available: add it once the hidden frame is up.
-      await client.ready;
-      if (stopped) return;
-      await addStellarWalletModules([loaded.stellarModule]);
-    })().catch(async error => {
-      if (stopped) return;
-      propsRef.current.onError?.(error);
-      // A wallet that can't start leaves the lists again (its EVM announcement came before the failure).
-      if (client) await dropEvmConnector(wagmiConfig, client.ethereum);
-      client?.destroy();
-    });
+    inTurn(async () => {
+      if (stopped) return; // StrictMode's first mount, or off before its turn: nothing is loaded.
+      const sdk = await importSdk();
+      if (stopped) return; // Off while the SDK downloaded: nothing was created.
+      wallet = createClient(sdk, propsRef.current, key); // EVM: it announces itself now.
+    })
+      // Stellar: the kit gives a wallet 500 ms to say it is available, so add it once the hidden frame is up.
+      .then(() => wallet?.client.ready)
+      .then(() => inTurn(() => (stopped || !wallet ? undefined : addStellarWalletModules([wallet.stellarModule]))))
+      .catch(error => {
+        if (stopped) return;
+        propsRef.current.onError?.(error);
+        void inTurn(() => teardown(wagmiConfig, wallet?.client)); // A wallet that can't start leaves the lists.
+      });
 
     return () => {
       stopped = true;
-      const leaving = client;
-      void (async () => {
-        await removeStellarWalletModules([JOURNEAR_PASSPORT_STELLAR_ID]);
-        if (leaving) await dropEvmConnector(wagmiConfig, leaving.ethereum);
-        leaving?.destroy();
-      })();
+      void inTurn(() => teardown(wagmiConfig, wallet?.client));
     };
   }, [key, wagmiConfig]);
 
   return null;
 }
 
-/**
- * Takes the wallet out of the kit's wagmi connectors (EIP-6963 has no "gone" event, so wagmi keeps every wallet that
- * ever announced itself). In Sodax's own code this belongs in its EVM provider, which owns the wagmi config; here it
- * uses wagmi's internal connector store, the one part of this file that is not public API.
- */
-async function dropEvmConnector(config: ReturnType<typeof useConfig>, provider: unknown): Promise<void> {
-  const ours: Array<(typeof config.connectors)[number]> = [];
-  for (const connector of config.connectors) {
-    if ((await connector.getProvider().catch(() => undefined)) === provider) ours.push(connector);
+async function teardown(config: WagmiConfig, client: HanaClient | undefined): Promise<void> {
+  if (!client) return;
+  await removeStellarWalletModules([JOURNEAR_PASSPORT_STELLAR_ID]); // Also ends a Stellar connection to it.
+  const ours = await connectorsOf(config, client.ethereum);
+  for (const { connector } of config.state.connections.values()) {
+    if (ours.includes(connector)) await disconnect(config, { connector }).catch(() => undefined);
   }
-  if (ours.length === 0) return;
-  const active = getAccount(config).connector;
-  if (active && ours.includes(active)) await disconnect(config, { connector: active }).catch(() => undefined);
-  const internal = (config as unknown as { _internal: { connectors: { setState(f: (x: readonly unknown[]) => unknown[]): void } } })._internal;
-  internal.connectors.setState(list => list.filter(c => !ours.includes(c as (typeof ours)[number])));
+  client.destroy(); // Removes the hidden frame and its listeners; it stops answering EIP-6963 requests.
+  forgetEvmWallet(config, ours);
+}
+
+const connectorsOf = async (config: WagmiConfig, provider: unknown) => {
+  const found = await Promise.all(config.connectors.map(async c => ((await c.getProvider().catch(() => undefined)) === provider ? c : undefined)));
+  return found.filter(c => c !== undefined);
+};
+
+type WagmiInternal = {
+  mipd?: { reset(): void };
+  connectors: { setState(f: (list: readonly unknown[]) => unknown[]): void };
+};
+
+/**
+ * Takes the wallet out of the kit's wagmi. EIP-6963 has no "gone" event, so wagmi keeps every wallet that ever
+ * announced itself, twice over: its EIP-6963 store keeps each announcement (by uuid, and Journear Passport's SDK
+ * announces with a new uuid per client), and its connector list keeps each connector. Clearing only the list left the
+ * old announcement in the store, which came back next to the new one when the switch turned on again: the wallet was
+ * listed twice. The store has no "remove one", so `reset()` empties it and asks the page's wallets to announce again:
+ * every live wallet answers, the destroyed client doesn't. In Sodax's own code this belongs in its EVM provider, which
+ * owns the wagmi config; here it uses `config._internal`, the one part of this file that is not public API.
+ */
+function forgetEvmWallet(config: WagmiConfig, ours: readonly unknown[]): void {
+  const internal = (config as unknown as { _internal: WagmiInternal })._internal;
+  internal.mipd?.reset();
+  internal.connectors.setState(list => list.filter(c => !ours.includes(c)));
 }
