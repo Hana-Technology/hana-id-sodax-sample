@@ -10,24 +10,30 @@ const FORK_BRANCH = 'https://github.com/Hana-Technology/sodax-sdks/tree/feat/ste
 type Note = { find: string; text: string };
 
 const ADDON_NOTES: Note[] = [
+  {
+    find: 'export const isJournearPassportConnector',
+    text: "While the switch is off, the kit leaves this connector out of the EVM list it shows (wagmi keeps it; it refuses until the wallet is on again).",
+  },
   { find: "import('@hana-id/web')", text: "Journear Passport's SDK is loaded here and nowhere else, and only while the partner's switch is on." },
-  { find: 'const client = createHana({', text: "The wallet, made with the partner's key. On EVM it announces itself (EIP-6963) and the kit's wagmi lists it." },
-  { find: 'addStellarWalletModules([', text: "On Stellar it joins the kit's list (the proposed Stellar change, tab 4)." },
+  {
+    find: 'const client = createHana({',
+    text: "The wallet, made with the partner's key. On EVM it announces itself (EIP-6963), one entry per page, and the kit's wagmi lists it once.",
+  },
+  { find: 'void removeStellarWalletModules([', text: 'Off: out of the Stellar list; a Stellar connection to it ends.' },
+  { find: 'wallet.client.destroy()', text: 'An EVM connection to it ends and its hidden frame goes.' },
+  { find: 'addStellarWalletModules([wallet', text: "On Stellar it joins the kit's list (the proposed Stellar change, tab 4)." },
   { find: 'stopped = true;', text: 'The switch turned off, or the widget closed: the wallet leaves.' },
   {
-    find: 'const refreshed = removeStellarWalletModules',
+    find: 'Clears it at once',
     text: 'Switch off on a later visit: a Stellar connection the kit still remembers is forgotten, without loading the SDK.',
   },
-  { find: 'await removeStellarWalletModules([', text: 'Out of the Stellar list; a Stellar connection to it ends.' },
-  { find: 'await disconnect(config', text: 'An EVM connection to it ends.' },
-  { find: 'client.destroy()', text: 'Its hidden frame and listeners are removed.' },
-  { find: 'internal.mipd?.reset()', text: "Out of the EVM list. The one line that reaches into wagmi's internals; in Sodax's kit it belongs in its EVM provider." },
 ];
 
 const WIDGET_NOTES: Note[] = [
   { find: 'setting={', text: "The partner's two new fields from its settings, socialLogin and publishableKey. While they load, nothing loads." },
   { find: 'environment={', text: "Journear Passport's test environment." },
   { find: 'evmChains={', text: 'The EVM network the wallet signs for (Base Sepolia, a test network).' },
+  { find: 'onRememberedConnectionEnded=', text: 'Optional: told when a connection remembered from an earlier visit was cleared.' },
 ];
 
 function Code({ code, firstLine = 1, notes, label }: { code: string; firstLine?: number; notes: Note[]; label: string }) {
@@ -89,7 +95,7 @@ const TABS = [
 export function CodePanel() {
   const [tab, setTab] = useState<(typeof TABS)[number]['id']>('addon');
   const usage = excerpt(widgetSource, 'journear-usage');
-  const addonLines = addonSource.split('\n').length;
+  const addonLines = addonSource.trimEnd().split('\n').length;
   return (
     <div className="codepanel">
       <div className="tabs" role="tablist" aria-label="The code">
@@ -122,8 +128,10 @@ export function CodePanel() {
         {tab === 'widget' ? (
           <>
             <p className="tab-intro">
-              One element, placed once inside the kit's provider. It is the only Journear Passport line in the widget
-              (<code>src/widget/SwapWidget.tsx</code>, lines {usage.firstLine}–{usage.firstLine + usage.code.split('\n').length - 1}).
+              One element, placed once inside the kit's provider (<code>src/widget/SwapWidget.tsx</code>, lines{' '}
+              {usage.firstLine}–{usage.firstLine + usage.code.split('\n').length - 1}). The one other thing: where the
+              widget draws its EVM wallet list, it leaves Journear Passport out while the switch is off, with the
+              add-on's <code>isJournearPassportConnector</code> (<code>src/widget/shown.ts</code>).
             </p>
             <Code code={usage.code} firstLine={usage.firstLine} notes={WIDGET_NOTES} label="The widget's JournearPassport line" />
           </>
@@ -188,7 +196,10 @@ export function CodePanel() {
                 </pre>
               </details>
             ))}
-            <p className="muted">EVM needs no change to Sodax's kit.</p>
+            <p className="muted">
+              EVM needs no new API in Sodax's kit. Where the kit draws its EVM wallet list, it leaves Journear Passport
+              out while the partner's switch is off (tab 1, note 1).
+            </p>
           </div>
         ) : null}
       </div>

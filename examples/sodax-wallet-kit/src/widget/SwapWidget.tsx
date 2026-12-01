@@ -18,6 +18,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { JournearPassport, type JournearPassportSetting } from '../journear/index.tsx';
 import { log, short, truncateKey } from '../demo/log.ts';
 import { PAIR, getQuote, quoteMessage, type Quote } from './quote.ts';
+import { setJournearShown } from './shown.ts';
 import { ConnectButton, WalletPicker } from './WalletPicker.tsx';
 
 // Journear Passport's environment, and the EVM chain its wallet offers (Base Sepolia: a test app signs only for test
@@ -60,12 +61,18 @@ export function SwapWidget({ appId, partnerName, reload }: { appId: string; part
         if (!live) return;
         const wasOn = config?.journear?.socialLogin === true;
         setConfig(c);
+        setJournearShown(c.journear?.socialLogin === true);
         const j = c.journear;
         log('widget', `Read ${partnerName}'s settings`, {
           detail: `socialLogin: ${j?.socialLogin ?? '(missing)'}\npublishableKey: "${truncateKey(j?.publishableKey ?? '')}"`,
         });
         if (!j?.socialLogin)
-          log('widget', wasOn ? 'The switch is off: the add-on takes the wallet out' : 'The switch is off: nothing from Journear Passport is loaded');
+          log(
+            'widget',
+            wasOn
+              ? 'The switch is off: the add-on turns the wallet off, and the widget hides it from its EVM list'
+              : 'The switch is off: nothing from Journear Passport is loaded',
+          );
       },
       e => live && setProblem(String((e as Error).message ?? e)),
     );
@@ -91,7 +98,10 @@ export function SwapWidget({ appId, partnerName, reload }: { appId: string; part
         environment={HANA_ENVIRONMENT}
         evmChains={[BASE_SEPOLIA]}
         stellarNetworkPassphrase={Networks.TESTNET}
-        onError={e => setProblem(`Journear Passport couldn't start: ${String((e as Error)?.message ?? e)}`)}
+        onError={e => {
+          setJournearShown(false);
+          setProblem(`Journear Passport couldn't start: ${String((e as Error)?.message ?? e)}`);
+        }}
         onRememberedConnectionEnded={() =>
           log('kit', 'Social login is off for this partner: a remembered Journear Passport connection was cleared')
         }

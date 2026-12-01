@@ -94,11 +94,13 @@ in an earlier run.
    Click **Sign to confirm**, approve in the Journear Passport window: "Signed by Journear Passport (EVM)". Say: "It
    signs the quote; nothing moves."
 4. **Switch it off and on (1:15–1:35).** In panel 1, flip **Partner A** off. Panel 3: "The connection ended, it left
-   both lists, its hidden frame is gone." Flip it on again: "Back, once in each list."
-5. **The code (1:35–2:00).** Panel 4, tab 1: "This is all Sodax adds to its kit, one file, like its Privy add-on."
-   Click note 1 (the only place the SDK is loaded) and note 9. Tab 2: "The widget writes one element." Tab 3: "A
-   partner writes no code: they flip the switch; their site needs its web address registered and popups allowed."
-   Tab 4: "Stellar needs a small change to Sodax's kit; EVM needs none."
+   the Stellar list, the widget hides it from the EVM list, its hidden frame is gone." Flip it on again: "Back, once
+   in each list, the same EVM entry as before, and connected again by itself: the user was still signed in."
+5. **The code (1:35–2:00).** Panel 4, tab 1: "This is all Sodax adds to its kit, one file of about 130 lines, like its
+   Privy add-on, and no reaching into wagmi." Click note 2 (the only place the SDK is loaded) and note 1 (what the
+   kit's EVM list leaves out while the switch is off). Tab 2: "The widget writes one element." Tab 3: "A partner
+   writes no code: they flip the switch; their site needs its web address registered and popups allowed." Tab 4:
+   "Stellar needs a small change to Sodax's kit; EVM needs none beyond that filter."
 
 If the sign-in window doesn't appear (a browser blocked it), the wallet shows a "Sign in with Journear Passport"
 button in the page instead: one more click.
@@ -107,9 +109,10 @@ button in the page instead: one more click.
 
 | File | What it is |
 |---|---|
-| `src/journear/index.tsx` | The add-on: what the kit would ship as `@sodax/wallet-sdk-react/journear`. About 145 lines. |
+| `src/journear/index.tsx` | The add-on: what the kit would ship as `@sodax/wallet-sdk-react/journear`. 133 lines, half of them comments and types; no wagmi import. |
 | `src/widget/SwapWidget.tsx` | The stand-in widget: the kit's provider (set up when the page loads), the partner's settings fetched afterwards, the quote and the signature, and the one `<JournearPassport … />` element (between `journear-usage` marker comments, which the code panel reads). |
 | `src/widget/WalletPicker.tsx` | "Connect wallet" and the picker, drawn around the kit's `useWalletModal`. |
+| `src/widget/shown.ts` | The widget's EVM list filter: Journear Passport's connector is left out while the switch is off (the add-on's `isJournearPassportConnector`). |
 | `src/widget/quote.ts` | The quote from Sodax (`@sodax/sdk`), and the message the wallet signs. |
 | `src/demo/` | The demo page: the portal stand-in, the log and what feeds it (`observers.tsx`), the code panel and its small highlighter. |
 | `vite.config.ts` | The dev server, with the stand-in configuration service (`/swaps/widget/config/{appId}`, two partners) and the portal's two routes (`GET /__demo/partners`, `POST /__demo/switch?appId=…&on=true\|false`). It also reads Journear Passport's web addresses from the SDK's environment list at build time, so the page can check it made no request to them without loading the SDK. |
@@ -125,8 +128,10 @@ button in the page instead: one more click.
 3. **Only if the switch is on**, the add-on loads Journear Passport's SDK (a dynamic `import()`), creates the wallet
    with the partner's key and adds it to the Stellar wallet list. On EVM nothing more is needed: the wallet announces
    itself (EIP-6963) and the kit's wagmi lists it.
-4. **When the switch turns off** (or the component unmounts), the wallet leaves both lists, a connection to it ends
-   and its hidden frame is removed. Turning it on again lists it once, however many times it is flipped.
+4. **When the switch turns off** (or the component unmounts), a connection to it ends, it leaves the Stellar list, and
+   its hidden frame is removed. wagmi keeps its one EVM connector, which refuses until the wallet is on again, so the
+   kit leaves it out of the EVM list it shows (below). Turning it on again lists it once, however many times it is
+   flipped, through the same connector.
 
 ```tsx
 // inside <SodaxWalletProvider>, once:
@@ -144,32 +149,37 @@ The wallet's Stellar id in the kit is `journear-passport` (`JOURNEAR_PASSPORT_MO
 look for Hana Wallet, a different product, by any id containing "hana"; Journear Passport's default id, `hana-id`,
 would be caught by them.
 
-## Taking the wallet out of the EVM list
+## The EVM list while the switch is off
 
-EIP-6963 has no "gone" event, so wagmi keeps every wallet that ever announced itself, in two places: its EIP-6963
-store (`mipd`, which keeps each announcement by its `uuid`) and its connector list. Journear Passport's SDK announces
-with a new `uuid` for each client. An earlier version of this add-on removed the wallet from the connector list only;
-the old announcement stayed in the store, and when the switch came back on, wagmi turned the old and the new
-announcement into two connectors: "Journear Passport" was listed twice in the EVM list (the first one tied to the
-closed wallet, so connecting through it failed), and any other wallet announcing itself while the switch was off
-brought the old entry back.
+Journear Passport's SDK (0.5.0, from hana-id `next` @ `27d5ac45`) keeps one EIP-6963 announcement per page,
+`hana.eip6963`, whose provider follows the wallet however often it is turned off and on: wagmi lists it once, through
+one connector, and the add-on needs no access to wagmi at all. While the wallet is off, wagmi keeps that connector and
+connecting through it fails with "Journear Passport is turned off on this page.". A partner that has the switch off
+must not see the wallet, so the kit leaves that connector out of the EVM list it shows while the switch is off:
 
-The add-on now, when the wallet leaves: ends an EVM connection to it, calls the SDK's `destroy()` (which also stops it
-answering `eip6963:requestProvider`), then empties wagmi's EIP-6963 store with `mipd.reset()`, which asks the page's
-wallets to announce themselves again (every live wallet answers, the closed one doesn't), and drops its connectors
-from the list. Starts and stops take turns, and a start that is stopped before or while the SDK downloads creates
-nothing, so React StrictMode's double mount and quick flips leave nothing behind. `config._internal` (wagmi's store
-and connector list) is the one part of the add-on that is not public API; in Sodax's kit it belongs in its EVM
-provider, which owns the wagmi config. One side effect is wagmi's, not ours: whenever its EIP-6963 store reports
-wallets, wagmi sets up a throwaway connector for each, which adds two small listeners to each other wallet's provider
-(it already does this on every new announcement).
+```ts
+const shown = switchOn ? evmWallets : evmWallets.filter(c => !isJournearPassportConnector(c));
+```
+
+`isJournearPassportConnector` (from the add-on) matches the connector's id, the SDK's EIP-6963 `rdns`, once the wallet
+has been on in the page; with the switch off since the page loaded there is no such connector to hide. In Sodax's kit
+this filter belongs where it renders its EVM wallet list; here it is the widget's (`src/widget/shown.ts`).
+
+When the wallet comes back with the user still signed in, wagmi connects again by itself, as it does for an unlocked
+browser extension; the page's log says "Connected again by itself". If the user had pressed Disconnect, Sodax's kit
+keeps that choice (its own "user disconnected" flag) and doesn't show the wallet as connected; connecting again is the
+user's click. The tests check both.
+
+The add-on needs no queue between starts and stops: turning off happens at once when the switch flips (the Stellar
+module is removed and the client destroyed before anything else can start), and a start checks it is still wanted
+after each wait, so React StrictMode's double mount and quick flips leave one wallet and nothing behind.
 
 ## What to copy
 
 - `src/journear/index.tsx` as `src/journear/index.tsx` in `@sodax/wallet-sdk-react`, with a `./journear` entry in
   `package.json` and the build config, like `./privy`, and Journear Passport's SDK (`@hana-id/web`) as an optional peer
   dependency. Nothing outside that entry imports it.
-- `forgetEvmWallet` (above) moved into the kit's EVM provider, which owns the wagmi config.
+- The EVM list filter (above) where the kit draws its EVM wallet list, fed by the partner's switch.
 
 ## The Stellar change this needs
 
@@ -233,31 +243,36 @@ from the wallet (the kit's disconnect), or on Passport Home.
 
 ## Cost when the switch is off
 
-Measured on this example's production build (`npm run build`, Vite, minified), 2026-11-26:
+Measured on this example's production build (`npm run build`, Vite, minified), 2026-12-01:
 
 | | Minified | Gzipped |
 |---|---|---|
 | The page's main chunk (Sodax's kit, React, the widget and the demo page) | 8.07 MB | 2.12 MB |
-| Journear Passport's SDK, loaded only when the switch is on (3 chunks, `journear-passport-sdk-*.js`) | 96.6 kB | 31.3 kB |
+| Journear Passport's SDK, loaded only when the switch is on (3 chunks, `journear-passport-sdk-*.js`) | 102.0 kB | 33.1 kB |
 
 With the switch off, none of Journear Passport's SDK is downloaded (only the add-on's own few lines are in the main
 chunk) and no request goes to Journear Passport: the page's panel 3 shows it, from the browser's own download
 records. The build names the SDK's chunks `journear-passport-sdk-*` (`vite.config.ts`); only the names change, not how
-the code is split. In development the SDK is served as its own files (not minified, about 880 kB), so the page can
+the code is split. In development the SDK is served as its own files (not minified, about 930 kB), so the page can
 list them.
 
 ## Tests
 
 `npm test` (vitest, happy-dom) renders the add-on inside the real `SodaxWalletProvider` (kit 2.3.0 with the Stellar
-patch, real wagmi and its EIP-6963 store) with Journear Passport's SDK replaced by `test/fake-hana.ts`, which behaves
-like the real one where the kit can tell (a hidden frame, an EIP-6963 announcement with a new `uuid` per client,
-`ready`, `destroy()`). It checks:
+patch, real wagmi and its EIP-6963 store) with Journear Passport's SDK replaced by `test/fake-hana.ts` (through an
+alias in `vitest.config.ts`). The stand-in behaves like the SDK where the kit can tell: a hidden frame, `ready`, one
+EIP-6963 entry per page whose provider follows the newest live client and refuses with 4900 while none is on, and a
+`destroy()` that ends the client's connection. `test/journear-cycle.test.tsx` checks:
 
-- off and on three times leaves exactly one entry in the EVM and the Stellar lists, one entry in wagmi's connectors
-  and in its EIP-6963 store, one live client and one hidden frame; with and without React StrictMode;
-- a connection ends when the switch turns off, and the wallet connects again after it comes back;
-- quick flips (back on before the teardown has finished) leave one entry and nothing behind;
-- another wallet announcing itself while the switch is off doesn't bring the old entry back;
+- off and on three times: one Journear Passport connector in wagmi and one entry in its EIP-6963 store throughout,
+  the Stellar list has it once while on and not while off, the widget's filter hides the EVM connector while off,
+  one live client and one hidden frame while on, none while off; with and without React StrictMode;
+- a connection ends when the switch turns off and comes back by itself when it is on again (the user is still signed
+  in), three times;
+- after the user pressed Disconnect, the wallet coming back doesn't show as connected; their next click connects;
+- while off, connecting through the kept connector fails with "Journear Passport is turned off on this page.";
+- quick flips (back on before anything finished) leave one wallet and nothing behind;
+- another wallet announcing itself while the switch is off adds no second entry;
 - with the switch off from the start, nothing of the SDK runs;
 - a wallet that can't start reports it once and leaves the lists;
 - unmounting removes the wallet, its frame and its listeners.
@@ -273,27 +288,23 @@ after connecting Journear Passport on both chains, and checks:
   reconnect when the wallet is added), with one entry in each list;
 - a remembered connection to another Stellar wallet is not touched.
 
-Without the change, the first fails: the Stellar connection stays. The patch change to `removeStellarWalletModules`
-is needed too: with the earlier patch (which cleared only a connection to a wallet it had just removed) it fails the
-same way.
+The tests read wagmi's EIP-6963 store (`config._internal.mipd`) to count its entries; the add-on doesn't touch it.
 
-Against the earlier add-on every test fails: without StrictMode the EVM list shows the wallet twice after the first
-off/on; with StrictMode a leaked client stays behind (and the tests after it inherit the leftovers).
+## What was verified, and how (2026-12-01)
 
-## What was verified, and how (2026-11-26)
-
-- **Live, in headless Chromium against Journear Passport's hosted test environment**, on `http://localhost:5173`
-  with the test app's key: the partner settings, the SDK downloaded only with the switch on (and none of it, and no
-  request, for Partner B with the switch off), the EIP-6963 announcement, the hidden frame's handshake (the wallet
-  joined the Stellar list, which happens only once the frame answers), the wallet in the picker's EVM and Stellar
-  lists, three off/on cycles from the portal ending with exactly one entry in each list and one hidden frame, the
-  live Sodax quote, and no horizontal scrolling at 1280 and 390 px wide. The same checks for downloads ran on the
-  production build (`vite preview`). For a remembered connection, on Partner B with the switch off and the kit's
-  stored state set as a visit with Stellar connected leaves it: the widget showed "Connect wallet", the stored
-  connection was gone, the log said it was cleared, and the check still said nothing was downloaded and no request
-  was made (on a dev server with a fresh dependency cache, below).
+- **Live, in headless Chromium against Journear Passport's hosted test environment** (redeployed 2026-12-01 to the
+  same code as the tarballs), on `http://localhost:5173` with the test app's key: the partner settings; the SDK
+  downloaded only with the switch on (930 kB in 25 files on the dev server, 32 kB gzipped in 3 files on the production
+  build) and none of it, and no request, for Partner B with the switch off (both builds); the hidden frame's handshake
+  (the wallet joined the Stellar list, which happens only once the frame answers); one EVM announcement whose id
+  stayed the same over three off/on cycles from the portal (the log says "the same entry as before" three times);
+  in the picker, Journear Passport once in the EVM and the Stellar lists while on and absent from the EVM list while
+  off, in every cycle; the live Sodax quote; no horizontal scrolling at 1280 and 390 px wide.
 - **By the automated tests only** (a sign-in needs a person with a Google test account): connecting, the connection
-  ending when the switch turns off, and connecting again. The signature step was not run end to end.
+  ending when the switch turns off and coming back by itself, an explicit Disconnect kept across off/on, connecting
+  through the hidden connector failing, and the remembered connections. The signature step was not run end to end.
+- The remembered-connection clearing was also checked live on 2026-11-26 (with the SDK of that day), with seeded
+  storage.
 
 ## Inside an iframe (Sodax's widget on a partner's page)
 

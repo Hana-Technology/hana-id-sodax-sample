@@ -1,7 +1,11 @@
 // The add-on inside Sodax's real wallet kit (`@sodax/wallet-sdk-react` 2.3.0 with the Stellar patch, real wagmi and
-// mipd), with Journear Passport's SDK replaced by test/fake-hana.ts. What it checks: the wallet is listed exactly once
-// in the EVM and Stellar lists however often the partner's switch flips (also in React StrictMode, which mounts every
-// effect twice), the connection ends on "off", and nothing is left behind (hidden frames, live clients).
+// mipd), with Journear Passport's SDK replaced by test/fake-hana.ts (which follows the SDK's one EIP-6963 entry per
+// page). What it checks: however often the partner's switch flips (also in React StrictMode, which mounts every effect
+// twice), wagmi keeps exactly one Journear Passport connector and its EIP-6963 store one entry, the Stellar list has
+// it exactly once while on and not while off, the widget's filter hides the EVM connector while off (and connecting
+// through it fails), the connection ends on "off" and comes back by itself on "on" (the user is still signed in), an
+// explicit Disconnect is respected across off/on, and nothing is left behind (hidden frames, live clients).
+// The test reads wagmi's EIP-6963 store (`config._internal.mipd`) to count entries; the add-on itself doesn't.
 import '../src/polyfills.ts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ChainKeys } from '@sodax/types';
@@ -10,18 +14,18 @@ import {
   useXAccount,
   useXConnect,
   useXConnectors,
+  useXDisconnect,
   type IXConnector,
   type SodaxWalletConfig,
 } from '@sodax/wallet-sdk-react';
 import { StrictMode, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { useConfig } from 'wagmi';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { JournearPassport, type JournearPassportSetting } from '../src/journear/index.tsx';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { JournearPassport, isJournearPassportConnector, type JournearPassportSetting } from '../src/journear/index.tsx';
 import * as fake from './fake-hana.ts';
 
-vi.mock('@hana-id/web', () => import('./fake-hana.ts'));
-vi.mock('@hana-id/web/stellar-wallets-kit', () => import('./fake-hana.ts'));
+// Journear Passport's SDK is test/fake-hana.ts here (an alias in vitest.config.ts).
 
 const ON: JournearPassportSetting = { socialLogin: true, publishableKey: 'pk_test_fake' };
 const OFF: JournearPassportSetting = { socialLogin: false, publishableKey: 'pk_test_fake' };
@@ -31,6 +35,7 @@ type Probe = {
   stellar: IXConnector[];
   evmAddress: string | undefined;
   connect?: (c: IXConnector) => Promise<unknown>;
+  disconnect?: ReturnType<typeof useXDisconnect>;
   wagmi?: ReturnType<typeof useConfig>;
   setSetting?: (s: JournearPassportSetting) => void;
   errors: unknown[];
@@ -43,6 +48,7 @@ function Probe() {
   probe.stellar = useXConnectors({ xChainType: 'STELLAR' });
   probe.evmAddress = useXAccount({ xChainType: 'EVM' }).address;
   probe.connect = useXConnect().mutateAsync;
+  probe.disconnect = useXDisconnect();
   probe.wagmi = useConfig();
   return null;
 }
@@ -86,6 +92,8 @@ function mount(initial: JournearPassportSetting, { strict = true } = {}) {
 }
 
 const ours = (list: readonly { name: string }[]) => list.filter(c => c.name === fake.NAME).length;
+/** What the widget shows while the switch is off: the kit's EVM list without Journear Passport's connector. */
+const shownWhileOff = (list: readonly IXConnector[]) => ours(list.filter(c => !isJournearPassportConnector(c)));
 const wagmiOurs = () => ours(probe.wagmi?.connectors ?? []);
 const mipdOurs = () =>
   (probe.wagmi as unknown as undefined | { _internal: { mipd?: { getProviders(): { info: { rdns: string } }[] } } })?._internal.mipd
@@ -103,7 +111,7 @@ async function until(what: string, ok: () => boolean, ms = 4000) {
 const settle = (ms = 700) => new Promise(r => setTimeout(r, ms)); // past the kit's Stellar discovery (0, 100, 500 ms)
 
 async function listedOnce() {
-  await until('listed in both lists', () => ours(probe.evm) >= 1 && ours(probe.stellar) >= 1);
+  await until('listed in both lists', () => ours(probe.evm) >= 1 && ours(probe.stellar) >= 1 && fake.live().length === 1);
   await settle();
   expect(ours(probe.evm), 'EVM list').toBe(1);
   expect(ours(probe.stellar), 'Stellar list').toBe(1);
@@ -113,13 +121,14 @@ async function listedOnce() {
   expect(frames(), 'hidden frames').toBe(1);
 }
 
-async function gone() {
-  await until('gone from both lists', () => ours(probe.evm) === 0 && ours(probe.stellar) === 0 && fake.live().length === 0);
+/** Off after it was on: out of the Stellar list, wagmi's one connector kept but hidden by the widget's filter. */
+async function off() {
+  await until('off', () => ours(probe.stellar) === 0 && fake.live().length === 0);
   await settle();
-  expect(ours(probe.evm), 'EVM list').toBe(0);
   expect(ours(probe.stellar), 'Stellar list').toBe(0);
-  expect(wagmiOurs(), "wagmi's connectors").toBe(0);
-  expect(mipdOurs(), "wagmi's EIP-6963 store").toBe(0);
+  expect(shownWhileOff(probe.evm), 'EVM list as the widget shows it').toBe(0);
+  expect(wagmiOurs(), "wagmi's connectors (the one kept connector)").toBe(1);
+  expect(mipdOurs(), "wagmi's EIP-6963 store").toBe(1);
   expect(fake.live().length, 'live clients').toBe(0);
   expect(frames(), 'hidden frames').toBe(0);
 }
@@ -145,7 +154,7 @@ describe('JournearPassport in the kit: the partner switch', () => {
     await listedOnce();
     for (let i = 0; i < 3; i++) {
       probe.setSetting?.(OFF);
-      await gone();
+      await off();
       probe.setSetting?.(ON);
       await listedOnce();
     }
@@ -156,26 +165,61 @@ describe('JournearPassport in the kit: the partner switch', () => {
     await listedOnce();
     for (let i = 0; i < 3; i++) {
       probe.setSetting?.(OFF);
-      await gone();
+      await off();
       probe.setSetting?.(ON);
       await listedOnce();
     }
   }, 30_000);
 
-  it('a connection ends when the switch turns off, and the wallet connects again after it is back on', async () => {
+  it('a connection ends when the switch turns off, and comes back by itself when it is on again', async () => {
     mount(ON);
     await listedOnce();
-    for (let i = 0; i < 2; i++) {
-      const evm = probe.evm.find(c => c.name === fake.NAME);
-      await probe.connect?.(evm as IXConnector);
-      await until('connected', () => probe.evmAddress === fake.ADDRESS);
+    await probe.connect?.(probe.evm.find(c => c.name === fake.NAME) as IXConnector);
+    await until('connected', () => probe.evmAddress === fake.ADDRESS);
+    for (let i = 0; i < 3; i++) {
       probe.setSetting?.(OFF);
       await until('disconnected', () => probe.evmAddress === undefined);
-      await gone();
+      await off();
       expect(probe.ended, 'turning off in the page is not a remembered connection').toBe(0);
       probe.setSetting?.(ON);
       await listedOnce();
+      // The user is still signed in: the wallet says so when it comes back, and wagmi connects again by itself.
+      await until('connected again by itself', () => probe.evmAddress === fake.ADDRESS);
     }
+  }, 30_000);
+
+  it('after the user pressed Disconnect, the wallet coming back does not show as connected', async () => {
+    mount(ON);
+    await listedOnce();
+    await probe.connect?.(probe.evm.find(c => c.name === fake.NAME) as IXConnector);
+    await until('connected', () => probe.evmAddress === fake.ADDRESS);
+    await probe.disconnect?.({ xChainType: 'EVM' });
+    await until('disconnected', () => probe.evmAddress === undefined);
+    probe.setSetting?.(OFF);
+    await off();
+    probe.setSetting?.(ON);
+    await listedOnce();
+    await settle();
+    expect(probe.evmAddress, "the kit keeps the user's choice").toBeUndefined();
+    // Connecting again is the user's click, and it works.
+    await probe.connect?.(probe.evm.find(c => c.name === fake.NAME) as IXConnector);
+    await until('connected on request', () => probe.evmAddress === fake.ADDRESS);
+  }, 30_000);
+
+  it('while off, the kept connector cannot be connected (the widget hides it; a kit that shows it gets the SDK error)', async () => {
+    mount(ON);
+    await listedOnce();
+    probe.setSetting?.(OFF);
+    await off();
+    const kept = probe.evm.find(c => c.name === fake.NAME) as IXConnector;
+    expect(isJournearPassportConnector(kept)).toBe(true);
+    const error = await probe.connect?.(kept).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    const said = (e: unknown): string => (e ? `${String((e as Error).message)} ${said((e as { cause?: unknown }).cause)}` : '');
+    expect(said(error)).toContain(fake.TURNED_OFF);
+    expect(probe.evmAddress).toBeUndefined();
   }, 30_000);
 
   it('fast flips (back on before the teardown has finished) leave one entry and nothing behind', async () => {
@@ -191,18 +235,21 @@ describe('JournearPassport in the kit: the partner switch', () => {
     expect(fake.clients.filter(c => !c.destroyed)).toHaveLength(1);
   }, 30_000);
 
-  it('a wallet that announces itself while the switch is off does not bring the old entry back', async () => {
+  it('a wallet that announces itself while the switch is off adds no second entry', async () => {
     mount(ON);
     await listedOnce();
     probe.setSetting?.(OFF);
-    await gone();
+    await off();
     const info = { uuid: crypto.randomUUID(), name: 'Other Wallet', icon: 'data:image/svg+xml,<svg/>', rdns: 'test.other' };
     const provider = { request: async () => [], on() {}, removeListener() {} };
     window.dispatchEvent(new CustomEvent('eip6963:announceProvider', { detail: Object.freeze({ info, provider }) }));
     await until('the other wallet is listed', () => probe.evm.some(c => c.name === 'Other Wallet'));
     await settle();
-    expect(ours(probe.evm)).toBe(0);
-    expect(wagmiOurs()).toBe(0);
+    expect(shownWhileOff(probe.evm)).toBe(0);
+    expect(wagmiOurs()).toBe(1);
+    expect(mipdOurs()).toBe(1);
+    probe.setSetting?.(ON);
+    await listedOnce();
   }, 30_000);
 
   it('with the switch off from the start, nothing of the SDK runs', async () => {
@@ -218,7 +265,7 @@ describe('JournearPassport in the kit: the partner switch', () => {
     fake.failNextStart.value = true;
     mount(ON);
     await until('the error is reported', () => probe.errors.length > 0);
-    await gone();
+    await off();
     expect(probe.errors).toHaveLength(1);
     expect((probe.errors[0] as { code?: string }).code).toBe('origin_not_allowed');
   }, 30_000);

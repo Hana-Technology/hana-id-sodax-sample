@@ -7,8 +7,9 @@
 // - The hidden frame: a MutationObserver, for iframes on Journear Passport's web addresses.
 // - The EVM announcement: the page's own `eip6963:announceProvider` events.
 // - The kit's lists and connections: `KitWatch`, a component inside the kit's provider.
-import { useXAccount, useXConnection, useXConnectors } from '@sodax/wallet-sdk-react';
+import { useWalletModal, useXAccount, useXConnection, useXConnectors } from '@sodax/wallet-sdk-react';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { shownWallets, useJournearShown } from '../widget/shown.ts';
 import { log, short } from './log.ts';
 
 const ORIGINS: readonly string[] = __JOURNEAR_ORIGINS__;
@@ -100,40 +101,64 @@ export function watchPage(): void {
     }
   }).observe(document.documentElement, { childList: true, subtree: true });
 
-  // The EVM announcement.
-  const announced = new Set<string>();
+  // The EVM announcement. The SDK makes one entry per page, so every client announces the same id; a client is new
+  // when its hidden frame (named per client) is one the log hasn't seen with an announcement yet.
+  let firstId: string | undefined;
+  let lastFrame: string | undefined;
   window.addEventListener('eip6963:announceProvider', e => {
     const info = (e as CustomEvent<{ info?: { uuid?: string; name?: string; rdns?: string } }>).detail?.info;
-    if (info?.name !== NAME || !info.uuid || announced.has(info.uuid)) return;
-    announced.add(info.uuid);
-    const again = announced.size > 1 ? '\nIts SDK was already in this page: nothing downloaded again.' : '';
-    log('journear', 'Journear Passport announced itself as an EVM wallet (EIP-6963)', {
-      detail: `id ${short(info.uuid, 8, 4)} (new each time), rdns ${info.rdns ?? ''}${again}`,
-    });
+    if (info?.name !== NAME || !info.uuid) return;
+    const frames = [...document.querySelectorAll<HTMLIFrameElement>('iframe[name^="hana-vault-"]')].map(f => f.name);
+    const frame = frames[frames.length - 1];
+    if (frame === lastFrame) return; // The same client answering a wallet list's request again.
+    lastFrame = frame;
+    const id = `id ${short(info.uuid, 8, 4)}, rdns ${info.rdns ?? ''}`;
+    if (firstId === undefined) {
+      firstId = info.uuid;
+      log('journear', 'Journear Passport announced itself as an EVM wallet (EIP-6963)', { detail: id });
+    } else {
+      const same = info.uuid === firstId ? 'the same entry as before (same id)' : 'a NEW entry (another id)';
+      log('journear', `Journear Passport announced itself again: ${same}`, {
+        detail: `${id}\nIts SDK was already in this page: nothing downloaded again.`,
+        ...(info.uuid === firstId ? {} : { tone: 'warn' as const }),
+      });
+    }
   });
 }
 
 /** Logs the kit's two lists and the connections as they change. Render once inside the kit's provider. */
 export function KitWatch() {
-  const evm = useXConnectors({ xChainType: 'EVM' }).filter(c => c.name === NAME).length;
+  const evmAll = useXConnectors({ xChainType: 'EVM' });
+  const evmShown = shownWallets(evmAll, useJournearShown()).filter(c => c.name === NAME).length;
+  const evmKept = evmAll.filter(c => c.name === NAME).length;
   const stellar = useXConnectors({ xChainType: 'STELLAR' }).filter(c => c.name === NAME).length;
-  useListChange(evm, 'EVM', 'announced, so the kit’s wagmi lists it');
-  useListChange(stellar, 'Stellar', 'a Stellar Wallets Kit module');
+  useListChange(evmShown, evmKept, 'EVM', 'announced, so the kit’s wagmi lists it');
+  useListChange(stellar, stellar, 'Stellar', 'a Stellar Wallets Kit module');
   useConnectionChange('EVM');
   useConnectionChange('STELLAR');
   return null;
 }
 
-function useListChange(count: number, list: string, how: string) {
-  const prev = useRef(0);
+/** `count`: entries the widget shows; `kept`: entries in the kit's own list (EVM keeps its connector while off). */
+function useListChange(count: number, kept: number, list: string, how: string) {
+  const prev = useRef({ count: 0, hidden: false });
   useEffect(() => {
     const was = prev.current;
-    prev.current = count;
-    if (count === was) return;
+    prev.current = { count, hidden: count === 0 && kept > 0 };
+    if (count === was.count) return;
     if (count > 1) log('kit', `Journear Passport is listed ${count} times in the kit's ${list} wallet list`, { tone: 'warn' });
+    else if (count === 1 && was.hidden)
+      log('kit', `Journear Passport shown again in the ${list} wallet list`, {
+        detail: 'The same connector as before: the SDK’s one EIP-6963 entry follows the wallet that starts now.',
+        tone: 'good',
+      });
     else if (count === 1) log('kit', `Journear Passport added to the kit's ${list} wallet list`, { detail: how, tone: 'good' });
+    else if (kept > 0)
+      log('widget', `Journear Passport hidden from the ${list} wallet list`, {
+        detail: 'The kit’s wagmi keeps its one connector; while the switch is off it refuses: “Journear Passport is turned off on this page.”',
+      });
     else log('kit', `Journear Passport removed from the kit's ${list} wallet list`);
-  }, [count, list, how]);
+  }, [count, kept, list, how]);
 }
 
 function useConnectionChange(chain: 'EVM' | 'STELLAR') {
@@ -144,15 +169,22 @@ function useConnectionChange(chain: 'EVM' | 'STELLAR') {
   // A remembered connection to a wallet that isn't listed (yet) has no name in the list; ours is known by its id.
   const name = connectors.find(c => c.id === id)?.name ?? (id === 'journear-passport' ? NAME : 'a wallet');
   const label = chain === 'EVM' ? 'EVM' : 'Stellar';
-  const prev = useRef<{ address?: string; name: string }>({ name });
+  const modal = useWalletModal().state.kind;
+  const prev = useRef<{ address?: string; name: string; ended?: boolean }>({ name });
   useEffect(() => {
     const was = prev.current;
     if (address && address !== was.address) {
       prev.current = { address, name };
-      log('kit', `Connected (${label}) with ${name}`, { detail: address, tone: 'good' });
+      const byItself = chain === 'EVM' && modal !== 'connecting' && was.ended;
+      log('kit', byItself ? `Connected again by itself (${label}) with ${name}` : `Connected (${label}) with ${name}`, {
+        detail: byItself
+          ? `${address}\nThe wallet came back and the user was still signed in, so wagmi reconnected, as it does for an unlocked browser extension.`
+          : address,
+        tone: 'good',
+      });
     } else if (!address && was.address) {
-      prev.current = { name };
+      prev.current = { name, ended: true };
       log('kit', `Connection ended (${label}, ${was.name})`);
     }
-  }, [address, name, label]);
+  }, [address, name, label, chain, modal]);
 }

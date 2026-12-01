@@ -14,8 +14,7 @@ import type { JournearPassportSetting } from '../src/journear/index.tsx';
 const define = customElements.define.bind(customElements);
 customElements.define = (name, ctor, options) => void (customElements.get(name) ? undefined : define(name, ctor, options));
 
-vi.mock('@hana-id/web', () => import('./fake-hana.ts'));
-vi.mock('@hana-id/web/stellar-wallets-kit', () => import('./fake-hana.ts'));
+// Journear Passport's SDK is test/fake-hana.ts here (an alias in vitest.config.ts).
 
 const ON: JournearPassportSetting = { socialLogin: true, publishableKey: 'pk_test_fake' };
 const OFF: JournearPassportSetting = { socialLogin: false, publishableKey: 'pk_test_fake' };

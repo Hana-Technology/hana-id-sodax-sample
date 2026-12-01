@@ -1,7 +1,7 @@
 // The stand-in widget's wallet picker. The flow and the lists are Sodax's wallet kit's own: `useWalletModal` (its
 // headless connect flow: chain, then wallet, then connecting, success or error), `useChainGroups` (the chains),
 // `useXConnectorsByChain` and `sortConnectors` (each chain's wallets). The kit ships no dialog of its own, so only
-// what you see is drawn here.
+// what you see is drawn here, and the EVM list leaves out Journear Passport's connector while it is off (shown.ts).
 import {
   sortConnectors,
   useChainGroups,
@@ -13,6 +13,7 @@ import {
 } from '@sodax/wallet-sdk-react';
 import { useEffect, useRef, useState } from 'react';
 import { short } from '../demo/log.ts';
+import { shownWallets, useJournearShown } from './shown.ts';
 
 const CHAIN_NOTE: Record<string, string> = {
   EVM: 'Base, Ethereum and other EVM networks',
@@ -104,6 +105,7 @@ export function WalletPicker() {
   const modal = useWalletModal({});
   const groups = useChainGroups({ order: ['EVM', 'STELLAR'] });
   const byChain = useXConnectorsByChain();
+  const showJournear = useJournearShown();
   const dialog = useRef<HTMLDivElement>(null);
   const { state } = modal;
 
@@ -140,7 +142,8 @@ export function WalletPicker() {
       </ul>
     );
   } else if (state.kind === 'walletSelect') {
-    const list = sortConnectors(byChain[state.chainType] ?? []);
+    const all = byChain[state.chainType] ?? [];
+    const list = sortConnectors(state.chainType === 'EVM' ? shownWallets(all, showJournear) : all);
     title = `${state.chainType === 'EVM' ? 'EVM' : 'Stellar'} wallets`;
     body =
       list.length === 0 ? (
