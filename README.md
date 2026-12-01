@@ -254,13 +254,17 @@ are how you add them to your own app). Install all four together: `@hana-id/web`
 `@hana-id/core`, and npm would otherwise look for it on the registry. `@hana-id/sodax` also needs the `@sodax/types`
 your `@sodax/sdk` pins (2.2.0 here).
 
-These are SDK **0.5.0**, packed from Journear's hana-id repository at `next` @ `287ec88e` (2026-11-25, after PR 94
-and the Sodax follow-ups merged; not on `develop`) with the guide's steps (`pnpm run pack:check` passing on that
-commit, then the tarballs it packed). That is not `develop`: 0.5.0 is not published yet and Journear hasn't sent it to
-partners, so a partner app stays on 0.4.1 until it does. hana-id has no release tags yet, so the commit identifies
-them; `vendor/SHA256SUMS` holds their checksums (core `90ceff99…`, web `4ecfa534…`, react `ae2975f0…`, sodax
-`ab5c3e0a…`): check it against what Journear sends. Over the earlier 0.5.0 packs (`next` @ `6d0c6800`, then PR 94 @
-`64e8f542`) it adds the Stellar Wallets Kit module's `productId` option and `JOURNEAR_PASSPORT_MODULE_ID`
+These are SDK **0.5.0**, packed from Journear's hana-id repository at `next` @ `27d5ac45` (2026-12-01, the code the
+hosted test environment was redeployed with that day; not on `develop`) with the guide's steps (`pnpm run pack:check`
+passing on that commit, then the tarballs it packed). That is not `develop`: 0.5.0 is not published yet and Journear
+hasn't sent it to partners, so a partner app stays on 0.4.1 until it does. hana-id has no release tags yet, so the
+commit identifies them; `vendor/SHA256SUMS` holds their checksums (core `0edb2343…`, web `9a67ec51…`, react
+`07bf9fd2…`, sodax `ab5c3e0a…`, the same bytes as before): check it against what Journear sends. Over the
+2026-11-25 pack (`next` @ `287ec88e`) it changes how the wallet is turned off and on in one page (decision D936 in
+hana-id): one EIP-6963 announcement per page and environment (`hana.eip6963`, which follows the newest live client),
+`hana.destroy()` retiring `hana.ethereum` for good (4900, then `accountsChanged []` and `disconnect`), the `destroyed`
+event and `hana.destroyed`; nothing this sample uses changed, and its tests pass unchanged. Over the earlier 0.5.0
+packs (`next` @ `6d0c6800`, then PR 94 @ `64e8f542`) the 0.5.0 line adds the Stellar Wallets Kit module's `productId` option and `JOURNEAR_PASSPORT_MODULE_ID`
 (`examples/sodax-wallet-kit/` uses them), typed
 reasons (`SponsorReason`, `SPONSOR_REASONS`), `sponsorship()` waiting for `hana.ready` itself, and closer plain
 sentences in `userMessage` (the NEAR relay's reasons among them).
