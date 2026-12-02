@@ -323,6 +323,13 @@ describe('what the user reads: the SDK’s userMessage (SDK 0.5.0)', () => {
     expect(describeError(new HanaError(4900, 'x', { reason: 'signed_out' })).hint).toBe('You were signed out of Journear Passport on this device. Sign in again.');
   });
 
+  it('a log out that could not finish (SDK 0.5.1, logout_incomplete) shows the SDK’s sentence, not the storage hint', () => {
+    const e = new HanaError('storage_unavailable', 'x', { reason: 'logout_incomplete' });
+    expect(e.userMessage).not.toBe(userMessageFor('storage_unavailable', undefined));
+    expect(describeError(e).hint).toBe(e.userMessage);
+    expect(describeError(e).hint).toMatch(/signed out in this tab/);
+  });
+
   it('reads a provider error a library rebuilt (no getter) by its Journear code in data.code', () => {
     const wrapped = { code: -32603, message: 'x', data: { code: 'busy', data: { reason: 'sponsor_in_flight' } } };
     expect(sdkSentence(wrapped)).toBe('Your last action is still going through. Wait for it to finish, then try again.');
