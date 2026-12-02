@@ -257,9 +257,9 @@ only when it mounts. The proposed change (not in a Sodax release yet) is three s
    the kit's built-in Stellar wallets has a `disconnect()`, so nothing changes for them ("Signing out", below).
 
 The source change is on the branch `feat/stellar-wallet-modules` of `Hana-Technology/sodax-sdks` (a fork of Sodax's
-repository); the third part is on `feat/stellar-disconnect-module`, which builds on it. Here, `patches/` applies the
-same change to the published 2.3.0 build output with `patch-package` on every `npm install`. Once Sodax publishes it,
-drop `patches/` and `patch-package` and move to that release.
+repository), all three parts. Here, `patches/` applies the same change to the published 2.3.0 build output with
+`patch-package` on every `npm install`. Once Sodax publishes it, drop `patches/` and `patch-package` and move to that
+release.
 
 Not in the change: once Journear Passport's SDK is 0.5.1, a Disconnect on EVM only signs the user out, but Sodax's kit
 still shows Stellar as connected ("Signing out", below). A small change can't fix that in general, so we describe it
