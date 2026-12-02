@@ -7,24 +7,40 @@ export type PortalPartner = { appId: string; name: string; socialLogin: boolean;
 
 export function Portal({ current, onChanged }: { current: string; onChanged: (appId: string) => void }) {
   const [partners, setPartners] = useState<PortalPartner[] | undefined>();
-  const [busy, setBusy] = useState('');
-  const load = useCallback(async () => {
+  // One flip at a time: each answer rewrites the browser's whole set of switches, so two at once could lose one.
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async (): Promise<PortalPartner[] | undefined> => {
     const r = await fetch('/__demo/partners');
-    if (r.ok) setPartners(await r.json());
+    if (!r.ok) return undefined;
+    const list = (await r.json()) as PortalPartner[];
+    setPartners(list);
+    return list;
   }, []);
-  useEffect(() => void load(), [load]);
+  useEffect(() => void load().catch(() => undefined), [load]);
 
   const flip = async (p: PortalPartner) => {
-    setBusy(p.appId);
+    setBusy(true);
+    const on = !p.socialLogin;
     try {
-      const on = !p.socialLogin;
       const r = await fetch(`/__demo/switch?appId=${encodeURIComponent(p.appId)}&on=${on}`, { method: 'POST' });
-      if (!r.ok) return;
+      if (!r.ok) {
+        log('portal', `${p.name}: the switch didn't change. The portal said no (${r.status}).`, { tone: 'warn' });
+        return;
+      }
+      // Read the switches back: they live in a cookie, which a browser can refuse to keep.
+      const now = (await load())?.find(x => x.appId === p.appId)?.socialLogin;
+      if (now !== on) {
+        log('portal', `${p.name}: this browser didn't keep the change. Check that cookies are allowed for this page.`, {
+          tone: 'warn',
+        });
+        return;
+      }
       log('portal', `${p.name}: social login (Journear Passport) turned ${on ? 'on' : 'off'}`);
-      await load();
       onChanged(p.appId);
+    } catch {
+      log('portal', `${p.name}: the switch didn't change. The portal didn't answer.`, { tone: 'warn' });
     } finally {
-      setBusy('');
+      setBusy(false);
     }
   };
 
@@ -58,7 +74,7 @@ export function Portal({ current, onChanged }: { current: string; onChanged: (ap
                     role="switch"
                     aria-checked={p.socialLogin}
                     className="switch"
-                    disabled={busy === p.appId}
+                    disabled={busy}
                     onClick={() => void flip(p)}
                   >
                     <span className="switch-knob" />

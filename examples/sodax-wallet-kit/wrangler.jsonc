@@ -9,9 +9,10 @@
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    // Every request goes through the Worker first: it answers the stand-ins and adds the same headers to the page's
-    // files as the local servers do (server/stand-in.ts).
-    "run_worker_first": true
+    // Only the stand-ins' addresses run the Worker (server/stand-in.ts, STAND_IN_PREFIXES). The page's files are served
+    // by Cloudflare directly, with the headers from dist/_headers (written by the build): they don't count against the
+    // free plan's daily Worker requests, and keep working if that limit is reached. Any other address gives 404.
+    "run_worker_first": ["/__demo/*", "/swaps/*"]
   },
   "workers_dev": true,
   "preview_urls": false,

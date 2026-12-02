@@ -22,8 +22,8 @@ function partnerSetting(appId: string, cookie?: string): JournearPassportSetting
   const answer = answerStandIn(
     {
       method: 'GET',
-      url: new URL(`/swaps/widget/config/${appId}`, 'https://demo.example'),
-      headers: { get: n => (n === 'cookie' ? (cookie ?? null) : null) },
+      url: new URL(`/swaps/widget/config/${appId}`, 'http://localhost:5173'),
+      headers: { get: n => (n === 'cookie' ? (cookie ?? null) : null) }, // http: the cookie's plain name
     },
     DEFAULTS,
   );
@@ -86,6 +86,8 @@ describe('Partner B with the switch off, as the stand-ins give it', () => {
     await settle();
     expect(sdkLoads(), 'the SDK was not imported').toBe(before);
     expect(document.querySelectorAll('iframe')).toHaveLength(0);
+    // The lists did render (the kit's own Stellar wallets are in them), and Journear Passport is not among them.
+    expect(names()).toContain('Albedo');
     expect(names()).not.toContain('Journear Passport');
   }, 30_000);
 
@@ -98,6 +100,8 @@ describe('Partner B with the switch off, as the stand-ins give it', () => {
     while (document.querySelectorAll('iframe').length === 0 && Date.now() < end) await settle(20);
     expect(sdkLoads(), 'the SDK was imported').toBe(before + 1);
     expect(document.querySelectorAll('iframe')).toHaveLength(1);
+    while (!names().includes('Journear Passport') && Date.now() < end) await settle(20);
+    expect(names()).toContain('Journear Passport');
 
     expect(partnerSetting('partner-b').socialLogin).toBe(false);
     expect(partnerSetting('partner-b', `${SWITCH_COOKIE}=partner-b:maybe`).socialLogin).toBe(false);

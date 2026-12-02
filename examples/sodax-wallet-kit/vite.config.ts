@@ -1,10 +1,12 @@
 import react from '@vitejs/plugin-react';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { relative, resolve as resolvePath, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { standInMiddleware } from './server/node.ts';
-import { SECURITY_HEADERS, partnerDefaults } from './server/stand-in.ts';
+import { checkBuild, settingsProblems, type HanaEnvs } from './server/build-check.ts';
+import { SECURITY_HEADERS, headersFile, partnerDefaults } from './server/stand-in.ts';
 
 // http://localhost:5173 must be one of the partner app's allowed web addresses (README). strictPort: fail rather than
 // move to an address Journear Passport doesn't know. The main sample uses 5173 too: run one at a time.
@@ -16,34 +18,68 @@ const PORT = 5173;
  * The hosted copy's Worker (server/worker.ts) answers them with the same code. Each visitor's switches are kept in a
  * cookie, so they survive a restart of this server; the starting values come from .env.local.
  *
- * `npm run build` also writes the partners as they start, keys included, to build/partner-defaults.json for the
- * Worker (wrangler bundles it into the Worker; it is not one of the page's files and is not committed).
+ * `npm run build` also:
+ * - stops before building unless every partner key is a test key and VITE_HANA_ENV a test environment (`npm run dev`
+ *   only warns, so it still starts without a key);
+ * - writes the partners as they start, keys included, to build/partner-defaults.json for the Worker (wrangler bundles
+ *   it into the Worker; it is not one of the page's files and is not committed), and `_headers` into dist/ (the
+ *   headers Cloudflare adds to the page's files);
+ * - checks the built page loads nothing of Journear Passport's by itself (server/build-check.ts), and fails if it does.
  */
-function partnerConfig(env: Record<string, string>): Plugin {
+function partnerConfig(env: Record<string, string>, hanaEnv: string, envs: HanaEnvs, origins: string[]): Plugin {
   const defaults = partnerDefaults(env);
   const handle = standInMiddleware(defaults);
+  const problems = settingsProblems(defaults, hanaEnv, envs);
+  let outDir = '';
+  let building = false;
   return {
     name: 'partner-config',
-    configureServer: server => void server.middlewares.use(handle),
+    configResolved(config) {
+      outDir = resolvePath(config.root, config.build.outDir);
+      building = config.command === 'build';
+    },
+    configureServer(server) {
+      for (const p of problems) server.config.logger.warn(`partner settings: ${p}`);
+      server.middlewares.use(handle);
+    },
     configurePreviewServer: server => void server.middlewares.use(handle),
+    buildStart() {
+      if (building && problems.length) this.error(`Not building: ${problems.join(' ')}`);
+    },
     writeBundle() {
       const dir = fileURLToPath(new URL('./build/', import.meta.url));
       mkdirSync(dir, { recursive: true });
       writeFileSync(`${dir}partner-defaults.json`, `${JSON.stringify(defaults, null, 2)}\n`);
-      if (defaults.some(p => !p.publishableKey))
-        this.warn('PARTNER_PUBLISHABLE_KEY is empty in .env.local: Journear Passport will not start on this build.');
+      writeFileSync(resolvePath(outDir, '_headers'), headersFile());
+    },
+    async closeBundle() {
+      if (!building) return;
+      const files = readdirSync(outDir, { recursive: true, withFileTypes: true })
+        .filter(d => d.isFile())
+        .map(d => relative(outDir, resolvePath(d.parentPath, d.name)).split(sep).join('/'));
+      const read = (f: string) => (files.includes(f) ? readFileSync(resolvePath(outDir, f), 'utf8') : undefined);
+      const report = await checkBuild(read, files, origins);
+      if (report.problems.length) this.error(`The built page loads Journear Passport by itself: ${report.problems.join(' ')}`);
+      this.info(
+        `checked: the page loads ${report.loaded.length} files by itself, none of Journear Passport's; its SDK only through ` +
+          `the add-on's on-demand import (${report.onDemand.filter(f => f.includes('journear-passport-sdk')).length} chunks).`,
+      );
     },
   };
 }
 
-/** Journear Passport's web addresses for the environment, from the SDK's own list, so the page can check that it made
- * no request to them (and spot its hidden frame) without loading any of the SDK. */
-async function journearOrigins(envName: string): Promise<string[]> {
+/** Journear Passport's environments, from the SDK's own list (no network: a file inside the installed SDK). */
+async function hanaEnvs(): Promise<HanaEnvs> {
   const require = createRequire(import.meta.url);
   const file = require.resolve('@hana-id/web/package.json').replace(/package\.json$/, 'dist/lib/envs.generated.js');
-  const { HANA_ENVS } = (await import(pathToFileURL(file).href)) as { HANA_ENVS: Record<string, Record<string, unknown>> };
-  const env = HANA_ENVS[envName] ?? {};
-  const urls = Object.values(env).filter((v): v is string => typeof v === 'string' && v.startsWith('https://'));
+  return ((await import(pathToFileURL(file).href)) as { HANA_ENVS: HanaEnvs }).HANA_ENVS;
+}
+
+/** Journear Passport's web addresses for the environment, so the page can check that it made no request to them (and
+ * spot its hidden frame) without loading any of the SDK, and the build check can look for them. */
+function journearOrigins(envs: HanaEnvs, envName: string): string[] {
+  const env = Object.prototype.hasOwnProperty.call(envs, envName) ? envs[envName] : undefined;
+  const urls = Object.values(env ?? {}).filter((v): v is string => typeof v === 'string' && v.startsWith('https://'));
   return [...new Set(urls.map(u => new URL(u).origin))];
 }
 
@@ -51,9 +87,12 @@ const stub = (name: string) => fileURLToPath(new URL(`./src/stubs/${name}.ts`, i
 
 export default defineConfig(async ({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
-  const origins = await journearOrigins(env.VITE_HANA_ENV || 'sandbox-dev');
+  // As the page reads it (src/widget/SwapWidget.tsx): `import.meta.env.VITE_HANA_ENV ?? 'sandbox-dev'`.
+  const hanaEnv = env.VITE_HANA_ENV ?? 'sandbox-dev';
+  const envs = await hanaEnvs();
+  const origins = journearOrigins(envs, hanaEnv);
   return {
-    plugins: [react(), partnerConfig(env)],
+    plugins: [react(), partnerConfig(env, hanaEnv, envs, origins)],
     define: { __JOURNEAR_ORIGINS__: JSON.stringify(origins) },
     resolve: {
       alias: {

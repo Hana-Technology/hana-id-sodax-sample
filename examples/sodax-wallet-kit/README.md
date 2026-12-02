@@ -76,9 +76,10 @@ notice a change inside `node_modules` by itself.
 
 In your browser, not on the server. Flipping a switch changes it for you only: the stand-in for Sodax's server keeps
 it in a cookie it sets in your browser (and reads back on every request, so the settings still come from "Sodax's
-server"). Another browser, or a private window, starts again with Partner A on and Partner B off (or what `.env.local`
-says). Restarting the server changes nothing; to start again, flip the switches back or open a private window. The
-same holds for the hosted copy (below): one visitor's switches never change anyone else's.
+server"). The cookie lasts a week from your last flip. Another browser, or a private window, starts again with
+Partner A on and Partner B off (or what `.env.local` says). Restarting the server changes nothing; to start again,
+flip the switches back or open a private window. The same holds for the hosted copy (below): one visitor's switches
+never change anyone else's. If your browser blocks cookies for the page, a flip doesn't stick and the log says so.
 
 ## Hosted copy
 
@@ -90,9 +91,15 @@ included. It stores nothing: no database, nothing to set up besides the steps be
 To put it online (you need a Cloudflare account; the first `wrangler` command opens a browser to log in):
 
 1. Check that `.env.local` has the test app's `pk_test_` key in `PARTNER_PUBLISHABLE_KEY`, and
-   `VITE_HANA_ENV=sandbox-dev`. The build copies them into the page and the Worker; they are never committed.
-2. `npm install`, then `npm run build`.
-3. `npx wrangler deploy`. At the end it prints the address your Worker gets (ending in `workers.dev`).
+   `VITE_HANA_ENV=sandbox-dev`. The key goes into the Worker, which hands it out as the partner settings; only
+   `VITE_HANA_ENV` is built into the page's files. Neither is committed. The build stops if a key isn't a test key
+   (`pk_test_…`) or the environment isn't a test one.
+2. `npm install`, then `npm run build`. The build also checks that the page loads nothing of Journear Passport's by
+   itself: no SDK file, no preload of one, no connection to its web addresses, except through the add-on's on-demand
+   import. It fails if it finds any ("checked: …" in its output when all is well).
+3. `npx wrangler deploy`. At the end it prints the address your Worker gets (ending in `workers.dev`). On an account
+   that has never used Workers, wrangler first asks you to choose the account's `workers.dev` name, and the new
+   address can take a few minutes to start answering.
 4. In Journear's partner console, open the test app's **Origins** tab and add that address exactly: `https://` and the
    host, with no path and no `/` at the end. Only an on-chain owner of the app's scope can add it (the main sample's
    README, "Get a publishable key", step 4). It starts working a few minutes later.
@@ -109,10 +116,18 @@ Good to know:
 - **Nothing about the account or the address is in this repository.** `wrangler.jsonc` has no account ID: wrangler
   uses the account you log in with. The Worker is called `journear-sodax-wallet-kit-demo` (change `name` there for
   another). Keep the address your Worker gets out of the repository too.
-- **The free plan allows 100,000 requests a day.** Every file the page loads counts, about 10 to 15 per visit.
+- **The free plan allows 100,000 Worker requests a day.** Only the stand-ins count: 2 per page load, and 2 or 3 per
+  flip. The page's files are served by Cloudflare directly, at no cost, and keep working if that limit is reached.
+- **Any other address gives "not found"** (404), as do the build's own files (`build/`, `wrangler.jsonc`, `.env.local`
+  are never uploaded).
+- **`npx wrangler dev` reads `.env.local`** and lists its values as hidden settings; the Worker doesn't use them (it
+  uses the build's copy). `npx wrangler deploy` doesn't upload `.env.local`.
 - **Search engines are asked not to list it**, and browsers not to guess file types (the same headers as the local
-  servers, `server/stand-in.ts`). There is no Content Security Policy: a strict one could block Journear Passport's
-  hidden frame or its sign-in window.
+  servers, `server/stand-in.ts`; for the page's files, from `_headers`, which the build writes into `dist/`). No
+  opener policy: it would cut the page off from Journear Passport's sign-in window. No Content Security Policy: this
+  demo doesn't need one.
+- **Other sites may show this page in a frame, for now** (a decision of 2026-12-02). Blocking that would only stop
+  other sites from framing this page; it would not affect Journear Passport's own hidden frame or its windows.
 - **Only the page itself changes the switches.** A switch request from another website, or one that doesn't say where
   it comes from, is refused.
 
@@ -159,7 +174,8 @@ button in the page instead: one more click.
 | `src/demo/` | The demo page: the portal stand-in, the log and what feeds it (`observers.tsx`), the code panel and its small highlighter. |
 | `vite.config.ts` | The dev server, with the stand-ins (below). It also reads Journear Passport's web addresses from the SDK's environment list at build time, so the page can check it made no request to them without loading the SDK. `npm run build` also writes the partners as they start, keys included, to `build/partner-defaults.json` for the Worker (not committed). |
 | `server/stand-in.ts` | The stand-ins, shared by the local servers and the hosted copy: the configuration service (`GET /swaps/widget/config/{appId}`, two partners), the portal's two routes (`GET /__demo/partners`, `POST /__demo/switch?appId=…&on=true\|false`), the switches cookie and the headers. `server/node.ts` plugs it into the dev server. |
-| `server/worker.ts`, `server/index.ts`, `wrangler.jsonc` | The hosted copy: one Cloudflare Worker that serves `dist/` and answers the stand-ins ("Hosted copy", above). |
+| `server/worker.ts`, `server/index.ts`, `wrangler.jsonc` | The hosted copy: one Cloudflare Worker that answers the stand-ins, with `dist/` as its static assets ("Hosted copy", above). |
+| `server/build-check.ts` | What `npm run build` checks: test keys and a test environment before building, and afterwards that the page loads nothing of Journear Passport's by itself. |
 | `test/` | The add-on in the real kit with a stand-in SDK (`npm test`). |
 | `patches/` | The proposed Stellar change for Sodax's kit, applied to the published 2.3.0 packages (below). |
 
@@ -325,9 +341,14 @@ EIP-6963 entry per page whose provider follows the newest live client and refuse
 copy: Partner A on and Partner B off to start; a flip changes the settings for that browser only (two visitors, and a
 new one); a cookie the server didn't write (unknown partner, wrong value, a partner twice, too long, two cookies…) gives
 the starting values; each address takes only its method, and a switch flipped from another site (or without an
-`Origin`) is refused; the headers, on the stand-ins and on the page's files through the Worker; the Worker's config
-has no account ID and nothing to provision; and Partner B, as a new visitor gets it, loads none of Journear Passport's
-SDK in the real kit, while a visitor who flipped it on gets it.
+`Origin`) is refused; the cookie's `__Host-` name on https; the headers, on the stand-ins and in `_headers`; the
+Worker's config has no account ID, nothing to provision, and runs the Worker only for the stand-ins; and Partner B, as
+a new visitor gets it, loads none of Journear Passport's SDK in the real kit, while a visitor who flipped it on gets
+it. `test/portal.test.tsx` checks the portal: one flip at a time (every switch waits while one is in flight), and the
+log's plain words when a flip is refused, can't reach the server, or isn't kept by the browser.
+`test/build-check.test.ts` checks the build's own checks on tiny made-up builds: the keys and environments it refuses,
+and that a static import, a preload or a preconnect of anything of Journear Passport's is caught, while the add-on's
+on-demand import (and the code panel's text naming the SDK) is not.
 
 `test/journear-remembered.test.tsx` reloads the page (a fresh copy of every module over the same browser storage)
 after connecting Journear Passport on both chains, and checks:
@@ -360,7 +381,10 @@ The tests read wagmi's EIP-6963 store (`config._internal.mipd`) to count its ent
   downloaded, no requests" and no request to Journear Passport, and none in its EVM list; flipping it on downloaded the
   SDK (3 files) and the hidden frame came up and answered (the wallet joined the Stellar list); the flip was kept after
   a reload, while a second browser still had Partner B off; Partner A listed Journear Passport in the EVM list; the
-  headers; no horizontal scrolling at 1280 and 390 px wide. Not yet on a deployed Worker.
+  headers on the page, its files and the stand-ins, with the Worker run only for the stand-ins; "not found" for
+  `build/partner-defaults.json`, `.env.local`, `wrangler.jsonc` and `_headers`; both switches waiting while a flip is
+  in flight; with the cookie refused, the switch stayed off and the log said the change wasn't kept; no horizontal
+  scrolling at 1280 and 390 px wide. Not yet on a deployed Worker.
 - The remembered-connection clearing was also checked live on 2026-11-26 (with the SDK of that day), with seeded
   storage.
 

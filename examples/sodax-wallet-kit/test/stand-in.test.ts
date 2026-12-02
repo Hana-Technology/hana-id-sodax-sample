@@ -7,6 +7,8 @@ import {
   SECURITY_HEADERS,
   SWITCH_COOKIE,
   answerStandIn,
+  cookieName,
+  headersFile,
   parsePartners,
   partnerDefaults,
   readSwitches,
@@ -123,12 +125,27 @@ describe('flipping a switch', () => {
     expect(v.setting('partner-a')).toBe(false);
   });
 
-  it('the cookie is for this server only, this site only, and lasts a week; Secure on https', () => {
+  it('the cookie is for this server only, this site only, and lasts a week; on https, Secure and __Host-', () => {
     const http = ask('/__demo/switch?appId=partner-a&on=false', { method: 'POST' })?.headers['set-cookie'];
     expect(http).toBe(`${SWITCH_COOKIE}=partner-a:off.partner-b:off; Path=/; Max-Age=604800; HttpOnly; SameSite=Strict`);
     const base = 'https://demo.example';
     const https = ask('/__demo/switch?appId=partner-a&on=false', { method: 'POST', base })?.headers['set-cookie'];
-    expect(https).toMatch(/; HttpOnly; SameSite=Strict; Secure$/);
+    expect(https).toBe(
+      `__Host-${SWITCH_COOKIE}=partner-a:off.partner-b:off; Path=/; Max-Age=604800; HttpOnly; SameSite=Strict; Secure`,
+    );
+    expect(cookieName(new URL(base))).toBe(`__Host-${SWITCH_COOKIE}`);
+    expect(cookieName(new URL('http://localhost:5173'))).toBe(SWITCH_COOKIE);
+  });
+
+  it('on https only the __Host- cookie counts, and on http only the plain one', () => {
+    const base = 'https://demo.example';
+    const on = (cookie: string, b?: string) =>
+      (ask('/swaps/widget/config/partner-b', { cookie, base: b })?.json as { journear: { socialLogin: boolean } }).journear
+        .socialLogin;
+    expect(on(`__Host-${SWITCH_COOKIE}=partner-b:on`, base)).toBe(true);
+    expect(on(`${SWITCH_COOKIE}=partner-b:on`, base)).toBe(false);
+    expect(on(`${SWITCH_COOKIE}=partner-b:on`)).toBe(true);
+    expect(on(`__Host-${SWITCH_COOKIE}=partner-b:on`)).toBe(false);
   });
 
   it('an `on` other than true or false is refused and changes nothing', () => {
@@ -175,7 +192,7 @@ describe('a cookie this server did not write is ignored', () => {
     `${SWITCH_COOKIE}=partner-b:on${'.partner-a:on'.repeat(30)}`,
     `${SWITCH_COOKIE}="partner-b:on"`,
     `${SWITCH_COOKIE}=partner-b%3Aon`,
-    `${SWITCH_COOKIE}= partner-b:on`.replace('= ', '= '),
+    `${SWITCH_COOKIE}=\u00a0partner-b:on`, // a no-break space before the value
     `x${SWITCH_COOKIE}=partner-b:on`,
   ];
   it.each(bad)('%s: Partner A on, Partner B off', cookie => {
@@ -183,6 +200,14 @@ describe('a cookie this server did not write is ignored', () => {
     const partners = ask('/__demo/partners', { cookie })?.json as Partner[];
     expect(partners.map(p => p.socialLogin)).toEqual([true, false]);
     expect(ask('/swaps/widget/config/partner-b', { cookie })?.json).toMatchObject({ journear: { socialLogin: false } });
+  });
+
+  it('a Cookie header joined with ", " (not how browsers send it) gives the starting values', () => {
+    // Browsers send one Cookie header, joined with "; ". Joined with ", " the value would read "partner-b:on, other=1",
+    // which isn't one this server wrote, so it is ignored rather than guessed at.
+    const cookie = `${SWITCH_COOKIE}=partner-b:on, other=1`;
+    expect(readSwitches(cookie, DEFAULTS)).toBeUndefined();
+    expect((ask('/__demo/partners', { cookie })?.json as Partner[]).map(p => p.socialLogin)).toEqual([true, false]);
   });
 
   it('other cookies around it are fine, and a partner it does not name keeps its starting value', () => {
@@ -259,11 +284,20 @@ describe('headers', () => {
     });
   });
 
-  it("no Content Security Policy or opener policy (they'd stop Journear Passport's hidden frame or its windows)", () => {
+  it('no opener policy and no Content Security Policy; other sites may frame the page for now', () => {
     const names = Object.keys(SECURITY_HEADERS);
-    expect(names).not.toContain('content-security-policy');
+    // An opener policy would cut the page off from Journear Passport's sign-in and approval windows.
     expect(names).not.toContain('cross-origin-opener-policy');
+    expect(names).not.toContain('content-security-policy');
+    // Framing by other sites stays allowed for now: a decision of 2026-12-02 (README, "Hosted copy"). Blocking it
+    // would not affect Journear Passport's own hidden frame or its windows; change this test when that decision does.
     expect(names).not.toContain('x-frame-options');
+  });
+
+  it("the hosted copy's _headers file gives the page's files the same headers", () => {
+    expect(headersFile()).toBe(
+      '/*\n  x-content-type-options: nosniff\n  referrer-policy: strict-origin-when-cross-origin\n  x-robots-tag: noindex, nofollow\n',
+    );
   });
 });
 
@@ -275,5 +309,11 @@ describe('the build-time partner file', () => {
     const p = DEFAULTS[0] as Partner;
     for (const bad of [null, {}, [], [{ ...p, socialLogin: 'yes' }], [{ ...p, appId: 'A B' }], [p, p], [{ ...p, publishableKey: 1 }]])
       expect(() => parsePartners(bad)).toThrow(/npm run build/);
+  });
+  it('refuses a key that is not a test key, so the Worker fails as it starts', () => {
+    const p = DEFAULTS[0] as Partner;
+    for (const publishableKey of ['', 'pk_live_abc', 'pk_test_', 'pk_test_a b', 'sk_test_abc', ' pk_test_abc'])
+      expect(() => parsePartners([{ ...p, publishableKey }]), publishableKey).toThrow(/pk_test_/);
+    expect(parsePartners([{ ...p, publishableKey: 'pk_test_abc' }])[0]?.publishableKey).toBe('pk_test_abc');
   });
 });

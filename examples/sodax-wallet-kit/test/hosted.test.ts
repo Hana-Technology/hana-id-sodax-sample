@@ -7,7 +7,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { standInMiddleware } from '../server/node.ts';
-import { SECURITY_HEADERS, SWITCH_COOKIE, partnerDefaults, type Partner } from '../server/stand-in.ts';
+import { SECURITY_HEADERS, STAND_IN_PREFIXES, SWITCH_COOKIE, partnerDefaults, type Partner } from '../server/stand-in.ts';
 import { createWorker, type Env } from '../server/worker.ts';
 
 const DEFAULTS = partnerDefaults({ PARTNER_PUBLISHABLE_KEY: 'pk_test_fake' });
@@ -35,7 +35,7 @@ function assets() {
 describe('the hosted copy (Worker)', () => {
   const worker = createWorker(DEFAULTS, { wait: false });
 
-  it("serves the page's files from its assets, with the security headers added and theirs kept", async () => {
+  it("if ever sent a page file (wrangler.jsonc sends it only the stand-ins), serves it from its assets with the same headers", async () => {
     const { env, asked } = assets();
     for (const path of ['/', '/assets/index-abc.js', '/nothing-here']) {
       const r = await worker.fetch(new Request(`${HOST}${path}`), env);
@@ -77,7 +77,7 @@ describe('the hosted copy (Worker)', () => {
     );
     expect(flip.status).toBe(200);
     const set = flip.headers.get('set-cookie') ?? '';
-    expect(set).toMatch(new RegExp(`^${SWITCH_COOKIE}=partner-a:on\\.partner-b:on; .*HttpOnly; SameSite=Strict; Secure$`));
+    expect(set).toMatch(new RegExp(`^__Host-${SWITCH_COOKIE}=partner-a:on\\.partner-b:on; .*HttpOnly; SameSite=Strict; Secure$`));
     const cookie = set.split(';')[0] ?? '';
 
     const mine = await worker.fetch(new Request(`${HOST}/swaps/widget/config/partner-b`, { headers: { cookie } }), env);
@@ -180,10 +180,12 @@ describe("the Worker's config (wrangler.jsonc)", () => {
   // JSONC: drop whole-line comments, then parse.
   const config = JSON.parse(text.replace(/^\s*\/\/.*$/gm, '')) as Record<string, unknown>;
 
-  it('one Worker with a neutral name, the built page as its assets, every request through the Worker first', () => {
+  it('one Worker with a neutral name, the built page as its assets, the Worker run only for the stand-ins', () => {
     expect(config.name).toBe('journear-sodax-wallet-kit-demo');
     expect(config.main).toBe('server/index.ts');
-    expect(config.assets).toEqual({ directory: './dist', binding: 'ASSETS', run_worker_first: true });
+    expect(config.assets).toEqual({ directory: './dist', binding: 'ASSETS', run_worker_first: ['/__demo/*', '/swaps/*'] });
+    // The same addresses the stand-ins answer: page files are served free by Cloudflare, with dist/_headers.
+    expect((config.assets as { run_worker_first: string[] }).run_worker_first).toEqual(STAND_IN_PREFIXES.map(p => `${p}*`));
   });
 
   it("nothing about anyone's Cloudflare account or addresses, and nothing to provision", () => {

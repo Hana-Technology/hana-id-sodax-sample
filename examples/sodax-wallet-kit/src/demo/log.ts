@@ -37,6 +37,9 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 
+/** The entries as they are now (for tests). */
+export const logEntries = (): readonly LogEntry[] => entries;
+
 export const useLog = (): readonly LogEntry[] => useSyncExternalStore(subscribe, () => entries);
 
 /** `0x1234…abcd`, `GABC…WXYZ`: enough to recognise, short enough to read aloud. */
