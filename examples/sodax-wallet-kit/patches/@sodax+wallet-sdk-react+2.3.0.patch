@@ -1,5 +1,5 @@
 diff --git a/node_modules/@sodax/wallet-sdk-react/dist/chunk-4L24R6KS.mjs b/node_modules/@sodax/wallet-sdk-react/dist/chunk-4L24R6KS.mjs
-index ebca2ea..8e5aff6 100644
+index ebca2ea..9a03166 100644
 --- a/node_modules/@sodax/wallet-sdk-react/dist/chunk-4L24R6KS.mjs
 +++ b/node_modules/@sodax/wallet-sdk-react/dist/chunk-4L24R6KS.mjs
 @@ -1,4 +1,5 @@
@@ -59,7 +59,7 @@ index ebca2ea..8e5aff6 100644
    /**
     * Reads every balance from one Horizon account load: XLM and classic-asset tokens come from the account's
     * balance lines, and only custom Soroban tokens are simulated. Rejects when a request fails, so a failed
-@@ -224,6 +249,17 @@ var StellarWalletsKitXConnector = class extends XConnector {
+@@ -224,6 +249,18 @@ var StellarWalletsKitXConnector = class extends XConnector {
      };
    }
    async disconnect() {
@@ -67,7 +67,8 @@ index ebca2ea..8e5aff6 100644
 +    if (!walletModule?.disconnect) return;
 +    try {
 +      await withDeadline(
-+        walletModule.disconnect(),
++        // Wrapped: a plain-JS module may throw or return a non-promise despite the type.
++        Promise.resolve().then(() => walletModule.disconnect?.()),
 +        STELLAR_DISCONNECT_TIMEOUT_MS,
 +        () => new Error(`${this._wallet.name} disconnect did not finish within ${STELLAR_DISCONNECT_TIMEOUT_MS} ms`)
 +      );
