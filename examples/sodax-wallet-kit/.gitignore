@@ -1,0 +1,5 @@
+# Written by `npm run build` for the hosted copy's Worker (partners and keys from .env.local): never commit it.
+/build/
+# wrangler's local working files
+/.wrangler/
+.dev.vars*

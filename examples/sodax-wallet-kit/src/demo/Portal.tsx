@@ -1,5 +1,5 @@
 // A stand-in for Sodax's partner portal (the real one is private): one switch per partner. Flipping it changes the
-// setting the dev server's stand-in configuration service returns (vite.config.ts, `POST /__demo/switch`).
+// setting the stand-in configuration service returns to this browser (server/stand-in.ts, `POST /__demo/switch`).
 import { useCallback, useEffect, useState } from 'react';
 import { log, truncateKey } from './log.ts';
 
@@ -72,8 +72,9 @@ export function Portal({ current, onChanged }: { current: string; onChanged: (ap
         <p className="portal-small">
           A stand-in for Sodax's portal, which is private. The switch changes the setting Sodax's widget reads for that
           partner. Here the widget reads it again at once; a real one reads it when the page loads. In the real portal,
-          turning a partner off would also pause its sign-ins on Journear Passport's side.
-          {sameKey ? ' Both partners use the same test key on this computer.' : ''}
+          turning a partner off would also pause its sign-ins on Journear Passport's side. Your switches are kept in this
+          browser only: flipping one changes nothing for anyone else.
+          {sameKey ? ' Both partners use the same test key here.' : ''}
         </p>
       </div>
     </div>

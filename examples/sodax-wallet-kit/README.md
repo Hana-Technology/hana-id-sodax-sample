@@ -21,16 +21,16 @@ One page, four numbered panels, so the three roles and what each one does are vi
 
 Partner A starts with the switch on, Partner B with it off. The selector at the top ("Show the site of") loads the
 other partner's site: each site is its own page, so the page reloads and the log starts again. Both partners use the
-same test publishable key on a developer's computer (the page says so in small print) unless `.env.local` sets
-`PARTNER_B_PUBLISHABLE_KEY`.
+same test publishable key (the page says so in small print) unless `.env.local` sets `PARTNER_B_PUBLISHABLE_KEY`.
+Each browser has its own switches ("Where the switches are kept", below).
 
 ### What is real and what is a stand-in
 
 | Real | Stand-in (labelled on the page) |
 |---|---|
-| Sodax's wallet kit `@sodax/wallet-sdk-react` 2.3.0 (with the proposed Stellar change applied, below): the provider, the wallet lists, the connect flow, signing | Sodax's portal: the real one is private. Here: two routes on the dev server (`vite.config.ts`). |
+| Sodax's wallet kit `@sodax/wallet-sdk-react` 2.3.0 (with the proposed Stellar change applied, below): the provider, the wallet lists, the connect flow, signing | Sodax's portal: the real one is private. Here: two routes, answered by `server/stand-in.ts` (on the dev server, or the hosted copy's Worker). |
 | Sodax's public SDK `@sodax/sdk` 2.3.0 for the quote (`sodax.swaps.getQuote`) | Sodax's swap widget: the real one is private. Here: `src/widget/`, built on the real kit. |
-| Journear Passport's SDK `@hana-id/web` 0.5.0 against its hosted test environment (`sandbox-dev`) | Sodax's partner configuration service (`/swaps/widget/config/{appId}`): the dev server answers for it. |
+| Journear Passport's SDK `@hana-id/web` 0.5.0 against its hosted test environment (`sandbox-dev`) | Sodax's partner configuration service (`/swaps/widget/config/{appId}`): `server/stand-in.ts` answers for it. |
 | The log's events: the browser's download records (Performance API), the page's elements, the kit's lists, the wallets' answers | The partner's site: a generic page with a made-up name. |
 
 No Sodax logo or brand asset is used; wallet names and icons are the ones the wallets give the kit.
@@ -72,14 +72,56 @@ After pulling a change to `patches/`: `rm -rf node_modules/@sodax/wallet-sdk-rea
 applies to a clean copy), then `npm run dev -- --force`. Vite keeps its own pre-built copy of the kit and doesn't
 notice a change inside `node_modules` by itself.
 
-The switches live in the dev server's memory: restarting it puts Partner A back on and Partner B off (or what
-`.env.local` says).
+### Where the switches are kept
+
+In your browser, not on the server. Flipping a switch changes it for you only: the stand-in for Sodax's server keeps
+it in a cookie it sets in your browser (and reads back on every request, so the settings still come from "Sodax's
+server"). Another browser, or a private window, starts again with Partner A on and Partner B off (or what `.env.local`
+says). Restarting the server changes nothing; to start again, flip the switches back or open a private window. The
+same holds for the hosted copy (below): one visitor's switches never change anyone else's.
+
+## Hosted copy
+
+A copy of this page on the web, for people who can't run it on their own computer. It is one Cloudflare Worker, on the
+free plan: it serves the built page and answers the stand-ins with the same code as `npm run dev`
+(`server/stand-in.ts`). So it shows exactly what the local page shows, Partner B's "Nothing downloaded, no requests"
+included. It stores nothing: no database, nothing to set up besides the steps below.
+
+To put it online (you need a Cloudflare account; the first `wrangler` command opens a browser to log in):
+
+1. Check that `.env.local` has the test app's `pk_test_` key in `PARTNER_PUBLISHABLE_KEY`, and
+   `VITE_HANA_ENV=sandbox-dev`. The build copies them into the page and the Worker; they are never committed.
+2. `npm install`, then `npm run build`.
+3. `npx wrangler deploy`. At the end it prints the address your Worker gets (ending in `workers.dev`).
+4. In Journear's partner console, open the test app's **Origins** tab and add that address exactly: `https://` and the
+   host, with no path and no `/` at the end. Only an on-chain owner of the app's scope can add it (the main sample's
+   README, "Get a publishable key", step 4). It starts working a few minutes later.
+5. Open the address, with popups allowed for it. Google sign-in works only for Google accounts Journear has added as
+   test users.
+
+After a change: steps 2 and 3 again. The address stays the same.
+
+To try the hosted version on your computer first: stop `npm run dev`, then `npm run build` and `npx wrangler dev`. It
+serves the Worker on `http://localhost:5173` and needs no login.
+
+Good to know:
+
+- **Nothing about the account or the address is in this repository.** `wrangler.jsonc` has no account ID: wrangler
+  uses the account you log in with. The Worker is called `journear-sodax-wallet-kit-demo` (change `name` there for
+  another). Keep the address your Worker gets out of the repository too.
+- **The free plan allows 100,000 requests a day.** Every file the page loads counts, about 10 to 15 per visit.
+- **Search engines are asked not to list it**, and browsers not to guess file types (the same headers as the local
+  servers, `server/stand-in.ts`). There is no Content Security Policy: a strict one could block Journear Passport's
+  hidden frame or its sign-in window.
+- **Only the page itself changes the switches.** A switch request from another website, or one that doesn't say where
+  it comes from, is refused.
 
 ## A two-minute demo script
 
-Before you start: `npm run dev`, Chrome with popups allowed for `localhost:5173`, a Google test account at hand, and
-the page open on **Partner B** (`http://localhost:5173/?partner=b`). Restart the dev server if you flipped switches
-in an earlier run.
+Before you start: `npm run dev` (or the hosted copy), Chrome with popups allowed for the page's address, a Google test
+account at hand, and the page open on **Partner B** (`http://localhost:5173/?partner=b`, or the address your Worker
+gets with `/?partner=b`). If you flipped switches in an earlier run, flip them back (Partner A on, Partner B off) or
+use a private window.
 
 1. **Partner B, switch off (0:00–0:20).** Point at panel 1: "This is Sodax's portal, a stand-in. Partner B has social
    login off." Point at panel 3's green box: "Nothing downloaded from Journear Passport, no requests: a partner that
@@ -115,7 +157,9 @@ button in the page instead: one more click.
 | `src/widget/shown.ts` | The widget's EVM list filter: Journear Passport's connector is left out while the switch is off (the add-on's `isJournearPassportConnector`). |
 | `src/widget/quote.ts` | The quote from Sodax (`@sodax/sdk`), and the message the wallet signs. |
 | `src/demo/` | The demo page: the portal stand-in, the log and what feeds it (`observers.tsx`), the code panel and its small highlighter. |
-| `vite.config.ts` | The dev server, with the stand-in configuration service (`/swaps/widget/config/{appId}`, two partners) and the portal's two routes (`GET /__demo/partners`, `POST /__demo/switch?appId=…&on=true\|false`). It also reads Journear Passport's web addresses from the SDK's environment list at build time, so the page can check it made no request to them without loading the SDK. |
+| `vite.config.ts` | The dev server, with the stand-ins (below). It also reads Journear Passport's web addresses from the SDK's environment list at build time, so the page can check it made no request to them without loading the SDK. `npm run build` also writes the partners as they start, keys included, to `build/partner-defaults.json` for the Worker (not committed). |
+| `server/stand-in.ts` | The stand-ins, shared by the local servers and the hosted copy: the configuration service (`GET /swaps/widget/config/{appId}`, two partners), the portal's two routes (`GET /__demo/partners`, `POST /__demo/switch?appId=…&on=true\|false`), the switches cookie and the headers. `server/node.ts` plugs it into the dev server. |
+| `server/worker.ts`, `server/index.ts`, `wrangler.jsonc` | The hosted copy: one Cloudflare Worker that serves `dist/` and answers the stand-ins ("Hosted copy", above). |
 | `test/` | The add-on in the real kit with a stand-in SDK (`npm test`). |
 | `patches/` | The proposed Stellar change for Sodax's kit, applied to the published 2.3.0 packages (below). |
 
@@ -232,8 +276,8 @@ extra: wagmi finds no connector for a remembered Journear Passport connection, d
 own. If the switch is turned on again later, the user connects again with one click (they are still signed in).
 
 Different partners' sites keep separate browser storage, so this matters for one partner whose switch was turned
-off after its users connected. On this demo both partners share one web address (`localhost:5173`), which is how the
-case shows: connect on Partner A, then open Partner B.
+off after its users connected. On this demo both partners share one web address (`localhost:5173`, or the hosted
+copy's), which is how the case shows: connect on Partner A, then open Partner B.
 
 ## Signing out
 
@@ -277,6 +321,14 @@ EIP-6963 entry per page whose provider follows the newest live client and refuse
 - a wallet that can't start reports it once and leaves the lists;
 - unmounting removes the wallet, its frame and its listeners.
 
+`test/stand-in.test.ts`, `test/hosted.test.ts` and `test/hosted-partner-b.test.tsx` check the stand-ins and the hosted
+copy: Partner A on and Partner B off to start; a flip changes the settings for that browser only (two visitors, and a
+new one); a cookie the server didn't write (unknown partner, wrong value, a partner twice, too long, two cookies…) gives
+the starting values; each address takes only its method, and a switch flipped from another site (or without an
+`Origin`) is refused; the headers, on the stand-ins and on the page's files through the Worker; the Worker's config
+has no account ID and nothing to provision; and Partner B, as a new visitor gets it, loads none of Journear Passport's
+SDK in the real kit, while a visitor who flipped it on gets it.
+
 `test/journear-remembered.test.tsx` reloads the page (a fresh copy of every module over the same browser storage)
 after connecting Journear Passport on both chains, and checks:
 
@@ -303,6 +355,12 @@ The tests read wagmi's EIP-6963 store (`config._internal.mipd`) to count its ent
 - **By the automated tests only** (a sign-in needs a person with a Google test account): connecting, the connection
   ending when the switch turns off and coming back by itself, an explicit Disconnect kept across off/on, connecting
   through the hidden connector failing, and the remembered connections. The signature step was not run end to end.
+- **The hosted copy, on 2026-12-02**, served locally the way the Worker serves it (`npx wrangler dev` on
+  `http://localhost:5173`, the production build), in headless Chromium: Partner B with the switch off, "Nothing
+  downloaded, no requests" and no request to Journear Passport, and none in its EVM list; flipping it on downloaded the
+  SDK (3 files) and the hidden frame came up and answered (the wallet joined the Stellar list); the flip was kept after
+  a reload, while a second browser still had Partner B off; Partner A listed Journear Passport in the EVM list; the
+  headers; no horizontal scrolling at 1280 and 390 px wide. Not yet on a deployed Worker.
 - The remembered-connection clearing was also checked live on 2026-11-26 (with the SDK of that day), with seeded
   storage.
 

@@ -1,0 +1,20 @@
+// The hosted copy of this demo: one Cloudflare Worker with the built page as its static assets (README, "Hosted copy").
+// Build first (`npm run build`), then `npx wrangler deploy`. No account ID here: wrangler asks you to log in and uses
+// your account. The address Cloudflare gives the Worker is kept out of this repository.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "journear-sodax-wallet-kit-demo",
+  "main": "server/index.ts",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    // Every request goes through the Worker first: it answers the stand-ins and adds the same headers to the page's
+    // files as the local servers do (server/stand-in.ts).
+    "run_worker_first": true
+  },
+  "workers_dev": true,
+  "preview_urls": false,
+  // `npx wrangler dev` (on this computer only): the address the test app allows.
+  "dev": { "port": 5173 }
+}

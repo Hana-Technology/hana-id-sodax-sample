@@ -1,69 +1,38 @@
 import react from '@vitejs/plugin-react';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { defineConfig, loadEnv, type Connect, type Plugin } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
+import { standInMiddleware } from './server/node.ts';
+import { SECURITY_HEADERS, partnerDefaults } from './server/stand-in.ts';
 
 // http://localhost:5173 must be one of the partner app's allowed web addresses (README). strictPort: fail rather than
 // move to an address Journear Passport doesn't know. The main sample uses 5173 too: run one at a time.
 const PORT = 5173;
 
-type Partner = { appId: string; name: string; socialLogin: boolean; publishableKey: string };
-
 /**
- * Stands in for Sodax's partner configuration service (`GET {api}/swaps/widget/config/{appId}`), with two more fields
- * per partner: `journear: { socialLogin, publishableKey }`. It answers after a short wait, as a real fetch does after
- * the widget has mounted. Two partners: A (switch on at start) and B (off at start).
+ * The stand-ins for Sodax's partner settings (server/stand-in.ts): its configuration service
+ * (`GET /swaps/widget/config/{appId}`) and the portal's two routes (`GET /__demo/partners`, `POST /__demo/switch`).
+ * The hosted copy's Worker (server/worker.ts) answers them with the same code. Each visitor's switches are kept in a
+ * cookie, so they survive a restart of this server; the starting values come from .env.local.
  *
- * The demo's stand-in for Sodax's portal uses two more routes: `GET /__demo/partners` (every partner and its setting)
- * and `POST /__demo/switch?appId=…&on=true|false` (sets one partner's switch; without `on`, flips it).
+ * `npm run build` also writes the partners as they start, keys included, to build/partner-defaults.json for the
+ * Worker (wrangler bundles it into the Worker; it is not one of the page's files and is not committed).
  */
 function partnerConfig(env: Record<string, string>): Plugin {
-  const key = env.PARTNER_PUBLISHABLE_KEY ?? '';
-  const partners = new Map<string, Partner>([
-    ['partner-a', { appId: 'partner-a', name: 'Partner A', socialLogin: (env.PARTNER_SOCIAL_LOGIN ?? 'on') !== 'off', publishableKey: key }],
-    [
-      'partner-b',
-      {
-        appId: 'partner-b',
-        name: 'Partner B',
-        socialLogin: (env.PARTNER_B_SOCIAL_LOGIN ?? 'off') === 'on',
-        publishableKey: env.PARTNER_B_PUBLISHABLE_KEY || key,
-      },
-    ],
-  ]);
-  const handle: Connect.NextHandleFunction = (req, res, next) => {
-    const url = new URL(req.url ?? '/', 'http://localhost');
-    const json = (status: number, body: unknown) => {
-      res.statusCode = status;
-      res.setHeader('content-type', 'application/json');
-      res.setHeader('cache-control', 'no-store');
-      res.end(JSON.stringify(body));
-    };
-    if (req.method === 'GET' && url.pathname === '/__demo/partners') return json(200, [...partners.values()]);
-    if (req.method === 'POST' && url.pathname === '/__demo/switch') {
-      const p = partners.get(url.searchParams.get('appId') ?? 'partner-a');
-      if (!p) return json(404, { error: 'unknown partner' });
-      const on = url.searchParams.get('on');
-      p.socialLogin = on === null ? !p.socialLogin : on === 'true';
-      return json(200, p);
-    }
-    const m = /^\/swaps\/widget\/config\/([^/]+)$/.exec(url.pathname);
-    if (req.method !== 'GET' || !m?.[1]) return next();
-    const p = partners.get(decodeURIComponent(m[1]));
-    setTimeout(() => {
-      if (!p) return json(404, { error: 'unknown partner' });
-      json(200, {
-        appId: p.appId,
-        feeBps: 10,
-        feeReceiver: '0x0000000000000000000000000000000000000001',
-        journear: { socialLogin: p.socialLogin, publishableKey: p.publishableKey },
-      });
-    }, 800);
-  };
+  const defaults = partnerDefaults(env);
+  const handle = standInMiddleware(defaults);
   return {
     name: 'partner-config',
     configureServer: server => void server.middlewares.use(handle),
     configurePreviewServer: server => void server.middlewares.use(handle),
+    writeBundle() {
+      const dir = fileURLToPath(new URL('./build/', import.meta.url));
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(`${dir}partner-defaults.json`, `${JSON.stringify(defaults, null, 2)}\n`);
+      if (defaults.some(p => !p.publishableKey))
+        this.warn('PARTNER_PUBLISHABLE_KEY is empty in .env.local: Journear Passport will not start on this build.');
+    },
   };
 }
 
@@ -113,7 +82,8 @@ export default defineConfig(async ({ mode }) => {
         },
       },
     },
-    server: { port: PORT, strictPort: true },
-    preview: { port: PORT, strictPort: true },
+    // The same headers as the hosted copy's Worker gives (server/stand-in.ts).
+    server: { port: PORT, strictPort: true, headers: { ...SECURITY_HEADERS } },
+    preview: { port: PORT, strictPort: true, headers: { ...SECURITY_HEADERS } },
   };
 });
