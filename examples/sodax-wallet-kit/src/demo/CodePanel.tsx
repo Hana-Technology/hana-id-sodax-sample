@@ -202,7 +202,8 @@ export function CodePanel() {
             ))}
             <p className="muted">
               EVM needs no new API in Sodax's kit. Where the kit draws its EVM wallet list, it leaves Journear Passport
-              out while the partner's switch is off (tab 1, note 1).
+              out while the partner's switch is off (tab 1, note 1). Disconnect on EVM already reaches the wallet
+              (through wagmi), and Journear Passport signs the user out.
             </p>
           </div>
         ) : null}
