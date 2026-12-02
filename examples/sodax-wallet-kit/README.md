@@ -228,7 +228,7 @@ this filter belongs where it renders its EVM wallet list; here it is the widget'
 When the wallet comes back with the user still signed in, wagmi connects again by itself, as it does for an unlocked
 browser extension; the page's log says "Connected again by itself". If the user had pressed Disconnect, Sodax's kit
 keeps that choice (its own "user disconnected" flag) and doesn't show the wallet as connected; connecting again is the
-user's click. The tests check both.
+user's click. The tests check both. (With SDK 0.5.1, Disconnect also signs the user out: "Signing out", below.)
 
 The add-on needs no queue between starts and stops: turning off happens at once when the switch flips (the Stellar
 module is removed and the client destroyed before anything else can start), and a start checks it is still wanted
@@ -244,18 +244,28 @@ after each wait, so React StrictMode's double mount and quick flips leave one wa
 ## The Stellar change this needs
 
 Sodax's kit 2.3.0 builds its Stellar Wallets Kit once, with its built-in wallets only, and looks for Stellar wallets
-only when it mounts. The proposed change (not in a Sodax release yet) adds:
+only when it mounts. The proposed change (not in a Sodax release yet) is three small things:
 
-- `config.STELLAR.modules`: extra Stellar Wallets Kit modules;
-- `addStellarWalletModules` / `removeStellarWalletModules` from `@sodax/wallet-sdk-react/xchains/stellar`, to add or
-  remove one after mount. `removeStellarWalletModules(ids)` also forgets a stored Stellar connection to any of `ids`,
-  even when that wallet was never registered on this page load (below, "A connection remembered from an earlier
-  visit");
-- the wallet's own error, as `cause`, when a Stellar signature fails (until now only "Failed to sign transaction").
+1. **Extra Stellar wallets.** `config.STELLAR.modules` adds Stellar Wallets Kit modules at start, and
+   `addStellarWalletModules` / `removeStellarWalletModules` from `@sodax/wallet-sdk-react/xchains/stellar` add or remove
+   one after mount. `removeStellarWalletModules(ids)` also forgets a stored Stellar connection to any of `ids`, even
+   when that wallet was never registered on this page load (below, "A connection remembered from an earlier visit").
+2. **The wallet's own error.** When a Stellar signature fails, the wallet's error is kept as `cause` (until now only
+   "Failed to sign transaction").
+3. **Disconnect tells the wallet.** On Stellar, the kit's Disconnect now calls the wallet's own `disconnect()` when it
+   has one, and waits at most one second for it. Until now it called nothing, so the wallet never heard of it. None of
+   the kit's built-in Stellar wallets has a `disconnect()`, so nothing changes for them ("Signing out", below).
 
 The source change is on the branch `feat/stellar-wallet-modules` of `Hana-Technology/sodax-sdks` (a fork of Sodax's
-repository). Here, `patches/` applies the same change to the published 2.3.0 build output with `patch-package` on every
-`npm install`. Once Sodax publishes it, drop `patches/` and `patch-package` and move to that release.
+repository); the third part is on `feat/stellar-disconnect-module`, which builds on it. Here, `patches/` applies the
+same change to the published 2.3.0 build output with `patch-package` on every `npm install`. Once Sodax publishes it,
+drop `patches/` and `patch-package` and move to that release.
+
+Not in the change: after a Disconnect on EVM only, Sodax's kit still shows Stellar as connected ("Signing out", below).
+A small change can't fix that in general, so we describe it to Sodax with some options instead: disconnect every chain
+of a wallet together (what this widget does), clear the Stellar connection when a signature fails because the user is
+signed out, or ask the Stellar Wallets Kit's authors for a way for a wallet to say the user signed out (neither 1.9 nor
+2.x has one).
 
 ## What Journear Passport's SDK needs from the page
 
@@ -297,9 +307,34 @@ copy's), which is how the case shows: connect on Partner A, then open Partner B.
 
 ## Signing out
 
+**Disconnect signs the user out.** Pressing Disconnect in the widget signs the user out of Journear Passport on this
+device for this partner. Journear Passport has one sign-in for all its chains, so this ends it on EVM and Stellar
+alike. The next Connect opens the Journear Passport sign-in window, where Google shows its account chooser: the user
+can pick the same account or another one. (Before, Disconnect only made the kit forget the wallet, and the next
+Connect came straight back with the same account, without asking.)
+
+How each chain gets there:
+
+- **EVM** (Base, Ethereum and the others): the kit's Disconnect asks the wallet to give up its access (through wagmi,
+  as for any browser wallet), and Journear Passport answers by signing the user out. This needs Journear Passport's
+  SDK 0.5.1. This folder still uses 0.5.0, where a Disconnect on EVM only makes the kit forget the wallet.
+- **Stellar**: the kit's Disconnect calls the wallet's own sign-out. This is the third part of the Stellar change
+  (above); Sodax's kit 2.3.0 as published calls nothing here. It works with SDK 0.5.0 too.
+
+**Disconnecting one chain only.** One sign-in covers every chain, so signing out on one chain ends the other too:
+
+- After a Disconnect on Stellar only, the wallet tells the kit's EVM side that the user has gone (as a browser wallet
+  does when it locks), and the kit shows EVM as disconnected too.
+- After a Disconnect on EVM only, Sodax's kit still shows Stellar as connected: nothing in its Stellar side hears that
+  the user signed out. A Stellar signature then fails with "Not logged in", and no sign-in window opens. After a
+  reload, the kit asks the wallet for its Stellar address by itself, outside a click; the browser blocks the sign-in
+  window, so the wallet shows its "Sign in with Journear Passport" button in the page instead. This widget's Disconnect
+  ends every chain at once, so it never gets there; a page that offers Disconnect per chain would. We describe this to
+  Sodax rather than change it (above, "Not in the change").
+
 Turning the switch off doesn't sign anyone out: as after closing the tab, the user stays signed in on that device for
-that partner. Suspending the partner's app on Journear Passport's side ends its sign-ins. A user signs out themselves
-from the wallet (the kit's disconnect), or on Passport Home.
+that partner. Suspending the partner's app on Journear Passport's side ends its sign-ins. A user can also sign out on
+Passport Home.
 
 ## Cost when the switch is off
 
@@ -322,7 +357,8 @@ list them.
 patch, real wagmi and its EIP-6963 store) with Journear Passport's SDK replaced by `test/fake-hana.ts` (through an
 alias in `vitest.config.ts`). The stand-in behaves like the SDK where the kit can tell: a hidden frame, `ready`, one
 EIP-6963 entry per page whose provider follows the newest live client and refuses with 4900 while none is on, and a
-`destroy()` that ends the client's connection. `test/journear-cycle.test.tsx` checks:
+`destroy()` that ends the client's connection, and a `logout()` (what the Stellar module's `disconnect()` calls) after
+which the client's EVM provider says the account is gone. `test/journear-cycle.test.tsx` checks:
 
 - off and on three times: one Journear Passport connector in wagmi and one entry in its EIP-6963 store throughout,
   the Stellar list has it once while on and not while off, the widget's filter hides the EVM connector while off,
@@ -330,6 +366,9 @@ EIP-6963 entry per page whose provider follows the newest live client and refuse
 - a connection ends when the switch turns off and comes back by itself when it is on again (the user is still signed
   in), three times;
 - after the user pressed Disconnect, the wallet coming back doesn't show as connected; their next click connects;
+- Disconnect on Stellar reaches the wallet (its Stellar module's `disconnect()`, which signs the user out) once;
+  connected on both chains, it ends the EVM connection too; the widget's Disconnect (every chain at once) leaves
+  nothing connected and the user signed out;
 - while off, connecting through the kept connector fails with "Journear Passport is turned off on this page.";
 - quick flips (back on before anything finished) leave one wallet and nothing behind;
 - another wallet announcing itself while the switch is off adds no second entry;

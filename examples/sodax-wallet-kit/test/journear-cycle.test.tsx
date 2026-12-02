@@ -34,6 +34,7 @@ type Probe = {
   evm: IXConnector[];
   stellar: IXConnector[];
   evmAddress: string | undefined;
+  stellarAddress: string | undefined;
   connect?: (c: IXConnector) => Promise<unknown>;
   disconnect?: ReturnType<typeof useXDisconnect>;
   wagmi?: ReturnType<typeof useConfig>;
@@ -41,12 +42,13 @@ type Probe = {
   errors: unknown[];
   ended: number;
 };
-const probe: Probe = { evm: [], stellar: [], evmAddress: undefined, errors: [], ended: 0 };
+const probe: Probe = { evm: [], stellar: [], evmAddress: undefined, stellarAddress: undefined, errors: [], ended: 0 };
 
 function Probe() {
   probe.evm = useXConnectors({ xChainType: 'EVM' });
   probe.stellar = useXConnectors({ xChainType: 'STELLAR' });
   probe.evmAddress = useXAccount({ xChainType: 'EVM' }).address;
+  probe.stellarAddress = useXAccount({ xChainType: 'STELLAR' }).address;
   probe.connect = useXConnect().mutateAsync;
   probe.disconnect = useXDisconnect();
   probe.wagmi = useConfig();
@@ -277,5 +279,59 @@ describe('JournearPassport in the kit: the partner switch', () => {
     root = undefined;
     await until('torn down', () => fake.live().length === 0 && frames() === 0);
     expect(fake.clients.every(c => c.ethereum.listenerCount() === 0)).toBe(true);
+  }, 30_000);
+});
+
+// Disconnect on Stellar reaches the wallet's Stellar Wallets Kit module (the patched kit calls its `disconnect()`,
+// which is `hana.logout()`), so the user is signed out rather than only forgotten by the kit.
+describe('JournearPassport in the kit: Disconnect on Stellar', () => {
+  const connectStellar = async () => {
+    await probe.connect?.(probe.stellar.find(c => c.name === fake.NAME) as IXConnector);
+    await until('connected on Stellar', () => probe.stellarAddress === fake.STELLAR_ADDRESS);
+  };
+  const connectEvm = async () => {
+    await probe.connect?.(probe.evm.find(c => c.name === fake.NAME) as IXConnector);
+    await until('connected on EVM', () => probe.evmAddress === fake.ADDRESS);
+  };
+
+  it('signs the user out of Journear Passport, once', async () => {
+    mount(ON);
+    await listedOnce();
+    await connectStellar();
+    expect(fake.isSignedIn()).toBe(true);
+
+    await probe.disconnect?.({ xChainType: 'STELLAR' });
+
+    expect(probe.stellarAddress).toBeUndefined();
+    expect(fake.live()[0]?.logouts, 'the module was told').toBe(1);
+    expect(fake.isSignedIn(), 'signed out on this device').toBe(false);
+  }, 30_000);
+
+  it('connected on both chains, also ends the EVM connection (one sign-in for every chain)', async () => {
+    mount(ON);
+    await listedOnce();
+    await connectEvm();
+    await connectStellar();
+
+    await probe.disconnect?.({ xChainType: 'STELLAR' });
+
+    await until('EVM ended too', () => probe.evmAddress === undefined);
+    expect(probe.stellarAddress).toBeUndefined();
+    expect(fake.isSignedIn()).toBe(false);
+    await settle();
+    expect(probe.evmAddress, 'and it stays ended').toBeUndefined();
+  }, 30_000);
+
+  it("the widget's Disconnect (every chain at once) leaves nothing connected and the user signed out", async () => {
+    mount(ON);
+    await listedOnce();
+    await connectEvm();
+    await connectStellar();
+
+    await Promise.all([probe.disconnect?.({ xChainType: 'EVM' }), probe.disconnect?.({ xChainType: 'STELLAR' })]);
+
+    await until('both ended', () => probe.evmAddress === undefined && probe.stellarAddress === undefined);
+    expect(fake.isSignedIn()).toBe(false);
+    expect(ours(probe.stellar), 'still listed, ready for the next Connect').toBe(1);
   }, 30_000);
 });

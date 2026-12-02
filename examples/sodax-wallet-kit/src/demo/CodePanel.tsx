@@ -176,7 +176,11 @@ export function CodePanel() {
                 <code>addStellarWalletModules</code> and <code>removeStellarWalletModules</code>: add or remove one
                 later;
               </li>
-              <li>the wallet's own error, as the error's cause, when a Stellar signature fails.</li>
+              <li>the wallet's own error, as the error's cause, when a Stellar signature fails;</li>
+              <li>
+                Disconnect tells the wallet: it calls the wallet's own <code>disconnect()</code> (Journear Passport
+                signs the user out), waiting at most one second.
+              </li>
             </ul>
             <p>
               The source change:{' '}

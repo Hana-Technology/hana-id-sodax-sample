@@ -9,7 +9,9 @@
 //   `connect` or `disconnect`), and with no live client rejects with 4900 "Journear Passport is turned off on this
 //   page.";
 // - `destroy()`: the entry moves on (or goes quiet), then the client's own `hana.ethereum` refuses everything with
-//   4900, says `accountsChanged []` and `disconnect`, and drops its listeners; the frame goes; `destroyed` is true.
+//   4900, says `accountsChanged []` and `disconnect`, and drops its listeners; the frame goes; `destroyed` is true;
+// - `logout()` signs the user out on this device, and the client's `hana.ethereum` says `accountsChanged []`; the
+//   Stellar Wallets Kit module's `disconnect()` is `hana.logout()`.
 // Every client the test creates is kept in `clients`, so a test can count the live ones.
 
 export const RDNS = 'dev.workers.tingtc.hana-id-auth-sandbox-dev';
@@ -182,6 +184,19 @@ export class FakeClient {
     return entry as Detail;
   }
 
+  /** How often `logout()` ran. */
+  logouts = 0;
+
+  /** Signs the user out on this device; the client's `hana.ethereum` then says `accountsChanged []`, as wallets do. */
+  async logout() {
+    this.logouts++;
+    localStorage.removeItem(SIGNED_IN);
+    if (this.ethereum.accounts.length) {
+      this.ethereum.accounts = [];
+      this.ethereum.say('accountsChanged', []);
+    }
+  }
+
   destroy() {
     if (this.destroyed) return;
     this.destroyed = true;
@@ -238,5 +253,11 @@ export class HanaIdModule {
   async getNetwork() {
     return { network: 'TESTNET', networkPassphrase: 'Test SDF Network ; September 2015' };
   }
-  async disconnect() {}
+  /** As the SDK's module: `hana.logout()`. */
+  disconnect() {
+    return this.client.logout();
+  }
 }
+
+/** True while the user is signed in on this device (what the real vault keeps in its own storage). */
+export const isSignedIn = signedIn;
