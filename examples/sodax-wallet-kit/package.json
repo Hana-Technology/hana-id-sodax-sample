@@ -37,11 +37,23 @@
     "@types/react-dom": "19.2.2",
     "@vitejs/plugin-react": "5.2.0",
     "es-module-lexer": "2.3.2",
-    "happy-dom": "21.0.3",
-    "patch-package": "8.0.0",
+    "happy-dom": "21.0.4",
+    "patch-package": "8.0.1",
     "typescript": "5.9.3",
     "vite": "7.3.7",
     "vitest": "4.1.12",
     "wrangler": "4.165.0"
+  },
+  "overrides": {
+    "axios@^1.0.0": "1.21.1",
+    "axios@<1.0.0": "0.35.0",
+    "bn.js@^5.0.0": "5.2.5",
+    "cross-spawn@^7.0.0": "7.1.0",
+    "protobufjs@^7.0.0": "7.6.6",
+    "toml": "5.0.1",
+    "valibot@^1.0.0": "1.5.0",
+    "ws@^7.0.0": "7.5.14",
+    "ws@^8.0.0": "8.23.0",
+    "zod": "4.6.7"
   }
 }

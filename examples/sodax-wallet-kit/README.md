@@ -278,6 +278,30 @@ another tab ended) writes that connection back, and the next page load of any ta
 every wallet in the kit, MetaMask included, not only Journear Passport. Our suggestion: have each tab read the entry
 again when another tab changes it (the browser's `storage` event, and the store's own `rehydrate()`).
 
+## Dependency warnings
+
+Almost everything GitHub's dependency warnings list for this folder comes in through Sodax's wallet kit and SDK, not
+through code this example chose. `package.json` raises the ones that have a fixed release in the same major version,
+with `overrides` (checked 2026-12-03; `npm ci`, the patches, the tests and the type check pass with them):
+
+| Override | Why |
+| --- | --- |
+| `axios@^1.0.0` → 1.21.1, `axios@<1.0.0` → 0.35.0 | proxy, redirect and prototype-pollution advisories (most only affect Node); 0.x is the Injective wallet's old JSON-RPC helper |
+| `bn.js@^5.0.0` → 5.2.5 | an infinite loop |
+| `cross-spawn@^7.0.0` → 7.1.0 | command injection on Windows (install-time only: `patch-package`, React Native's tools) |
+| `protobufjs@^7.0.0` → 7.6.6 | code injection and denial of service (the Trezor packages; not in the built page) |
+| `toml` → 5.0.1 | prototype pollution and denial of service; same `parse()`, stricter about huge integers (nothing here parses TOML) |
+| `valibot@^1.0.0` → 1.5.0 | a slow emoji check (`sats-connect`) |
+| `ws@^7.0.0` → 7.5.14, `ws@^8.0.0` → 8.23.0 | memory exhaustion (Node only: browsers use their own WebSocket) |
+| `zod` → 4.6.7 | memory exhaustion; only an optional peer of `abitype`, not in the built page |
+
+`happy-dom` (tests) and `patch-package` (whose `tmp` had a path traversal) were raised directly. Two packages have no
+fixed release that fits, and are for Sodax's team: `bigint-buffer` (no fixed release at all; in the browser the kit uses
+its plain-JavaScript fallback, not the native code the advisory is about) and `decode-uri-component` 0.2.2 (the fix,
+0.5.1, is ESM-only, and WalletConnect 2.11's `query-string` loads it with `require`). One more limit: the Stellar SDK's
+browser build carries its own copy of axios 1.15.0 and toml 3.0.0 inside its file, so the overrides change the lockfile
+but not that copy; a newer Stellar SDK is the fix.
+
 ## What Journear Passport's SDK needs from the page
 
 - **A registered web address.** The publishable key works only on the web addresses registered for the partner's app.

@@ -341,6 +341,18 @@ nothing in an app written for 0.3.0 has to change. 0.3.0 added email sharing (`u
 After replacing the tarballs, run `npm install` and restart `npm run dev` with `--force` (or delete
 `node_modules/.vite`): Vite's pre-bundled copy of the old SDK otherwise keeps being served.
 
+### Dependency warnings
+
+GitHub's dependency warnings for this folder all come through `@sodax/sdk` (its Solana, Injective, PancakeSwap and
+Stellar libraries), not through the Journear SDK, which needs only four small libraries. `package.json` raises the ones
+with a fixed release in the same major version, with `overrides` (checked 2026-12-03; `npm ci`, the tests, the type
+check and the build pass with them): `axios@^1.0.0` → 1.21.1 (proxy, redirect and prototype-pollution advisories, most
+only in Node), `bn.js@^5.0.0` → 5.2.5 (an infinite loop), `ws@^7.0.0` → 7.5.14 and `ws@^8.0.0` → 8.23.0 (memory
+exhaustion; Node only, browsers use their own WebSocket), and `toml` → 5.0.1 (prototype pollution and denial of service;
+same `parse()`, and nothing here parses TOML). Left for Sodax's team: `bigint-buffer` (no fixed release; the browser
+uses its plain-JavaScript fallback, not the native code the advisory is about), and the Stellar SDK's browser build,
+which carries its own copies of axios 1.15.0 and toml 3.0.0 that no override reaches.
+
 ## How the pages map to Journear's partner guide
 
 | Page | `docs/integration.md` |
