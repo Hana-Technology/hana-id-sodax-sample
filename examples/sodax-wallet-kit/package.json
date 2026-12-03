@@ -17,8 +17,8 @@
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "5.3.0",
     "@fontsource-variable/schibsted-grotesk": "5.3.0",
-    "@hana-id/core": "file:../../vendor/hana-id-core-0.5.1.tgz",
-    "@hana-id/web": "file:../../vendor/hana-id-web-0.5.1.tgz",
+    "@hana-id/core": "file:../../vendor/hana-id-core-0.5.2.tgz",
+    "@hana-id/web": "file:../../vendor/hana-id-web-0.5.2.tgz",
     "@sodax/sdk": "2.3.0",
     "@sodax/types": "2.3.0",
     "@sodax/wallet-sdk-core": "2.3.0",

@@ -1,6 +1,7 @@
-// A stand-in for Journear Passport's SDK (`@hana-id/web` 0.5.1, hana-id `next` @ ebaff575) in tests: no network, no
+// A stand-in for Journear Passport's SDK (`@hana-id/web` 0.5.2, hana-id @ 86a01236) in tests: no network, no
 // real sign-in window. It keeps what the add-on and the kit rely on, as the real SDK does it (dist/lib/client/client.js,
-// ethereum.js, stellar-wallets-kit.js; the partner guide's "Turning the wallet off and on" and 0.5.1's release notes):
+// ethereum.js, stellar-wallets-kit.js; the partner guide's "Turning the wallet off and on" and the 0.5.1 and 0.5.2
+// release notes):
 // - construction adds a hidden iframe; `ready` resolves once it is up, and the client's `hana.ethereum` then says
 //   `connect`, and `accountsChanged` with the account when the user is still signed in on this device;
 // - ONE EIP-6963 entry per page (`hana.eip6963`, frozen `{ info, provider }`, one uuid for the page's lifetime),

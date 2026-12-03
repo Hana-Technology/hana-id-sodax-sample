@@ -30,7 +30,7 @@ Each browser has its own switches ("Where the switches are kept", below).
 |---|---|
 | Sodax's wallet kit `@sodax/wallet-sdk-react` 2.3.0 (with the proposed Stellar change applied, below): the provider, the wallet lists, the connect flow, signing | Sodax's portal: the real one is private. Here: two routes, answered by `server/stand-in.ts` (on the dev server, or the hosted copy's Worker). |
 | Sodax's public SDK `@sodax/sdk` 2.3.0 for the quote (`sodax.swaps.getQuote`) | Sodax's swap widget: the real one is private. Here: `src/widget/`, built on the real kit. |
-| Journear Passport's SDK `@hana-id/web` 0.5.1 against its hosted test environment (`sandbox-dev`) | Sodax's partner configuration service (`/swaps/widget/config/{appId}`): `server/stand-in.ts` answers for it. |
+| Journear Passport's SDK `@hana-id/web` 0.5.2 against its hosted test environment (`sandbox-dev`) | Sodax's partner configuration service (`/swaps/widget/config/{appId}`): `server/stand-in.ts` answers for it. |
 | The log's events: the browser's download records (Performance API), the page's elements, the kit's lists, the wallets' answers | The partner's site: a generic page with a made-up name. |
 
 No Sodax logo or brand asset is used; wallet names and icons are the ones the wallets give the kit.
@@ -71,7 +71,7 @@ npm run build                   # then `npx vite preview` serves the build on 51
 After pulling a change to `patches/`: `rm -rf node_modules/@sodax/wallet-sdk-react && npm install` (so the new patch
 applies to a clean copy), then `npm run dev -- --force`. Vite keeps its own pre-built copy of the kit and doesn't
 notice a change inside `node_modules` by itself. The same after the Journear SDK tarballs in `../../vendor/` change
-(as from 0.5.0 to 0.5.1): `npm install`, then `npm run dev -- --force`.
+(as from 0.5.1 to 0.5.2): `npm install`, then `npm run dev -- --force`.
 
 ### Where the switches are kept
 
@@ -212,7 +212,7 @@ would be caught by them.
 
 ## The EVM list while the switch is off
 
-Journear Passport's SDK (0.5.1, from hana-id commit `ebaff575`) keeps one EIP-6963 announcement per page,
+Journear Passport's SDK (0.5.2, from hana-id commit `86a01236`) keeps one EIP-6963 announcement per page,
 `hana.eip6963`, whose provider follows the wallet however often it is turned off and on: wagmi lists it once, through
 one connector, and the add-on needs no access to wagmi at all. While the wallet is off, wagmi keeps that connector and
 connecting through it fails with "Journear Passport is turned off on this page.". A partner that has the switch off
@@ -319,7 +319,7 @@ copy's), which is how the case shows: connect on Partner A, then open Partner B.
 ## Signing out
 
 Journear Passport has one sign-in for all its chains, so signing out on one chain ends it on the others too. With
-Journear Passport's SDK 0.5.1 (the one in this folder) and Sodax's kit with the patches, **Disconnect signs the user
+Journear Passport's SDK 0.5.2 (the one in this folder; the sign-out came in 0.5.1) and Sodax's kit with the patches, **Disconnect signs the user
 out, on EVM and on Stellar**:
 
 - **Disconnect on EVM signs the user out.** The kit asks the wallet to give up its access (through wagmi, as for any

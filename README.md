@@ -146,7 +146,7 @@ npm run build                   # production build into dist/
 | Variable | Used by | What |
 |---|---|---|
 | `VITE_HANA_PUBLISHABLE_KEY` | page | Your `pk_test_…` key |
-| `VITE_HANA_ENVIRONMENT` | page | `sandbox-dev` (NEAR testnet), the environment this sample uses (`HANA_ENVIRONMENTS` lists what SDK 0.5.1 ships: `sandbox-dev` only) |
+| `VITE_HANA_ENVIRONMENT` | page | `sandbox-dev` (NEAR testnet), the environment this sample uses (`HANA_ENVIRONMENTS` lists what SDK 0.5.2 ships: `sandbox-dev` only) |
 | `VITE_BASE_SEPOLIA_RPC` | page | Optional: your own Base Sepolia RPC (default `https://sepolia.base.org`) |
 | `VITE_BASE_RPC` | page | Optional: your own Base mainnet RPC (default `https://mainnet.base.org`) |
 | `VITE_STELLAR_HORIZON` | page | Optional: your own Stellar mainnet Horizon (default `https://horizon.stellar.org`) |
@@ -240,26 +240,50 @@ same (`src/hana/errors.ts`, `4900:signed_out`). A `disconnect` without a reason 
 The `@hana-id/*` packages aren't on a registry yet, so Journear sends tarballs of one release and you commit them:
 
 ```
-vendor/hana-id-core-0.5.1.tgz     always (the others depend on it); @hana-id/core/near: the NEAR borsh codec, nearDelegateNonce
-vendor/hana-id-web-0.5.1.tgz      createHana, the EIP-1193 provider, the Stellar signer, the NEAR signer (hana.near), gas-free EVM actions (hana.evm)
-vendor/hana-id-react-0.5.1.tgz    HanaProvider, useHana, useWallet, useIdentityToken, useEmailSharing, useMainnetDemo
-vendor/hana-id-sodax-0.5.1.tgz    the Sodax wallet providers
+vendor/hana-id-core-0.5.2.tgz     always (the others depend on it); @hana-id/core/near: the NEAR borsh codec, nearDelegateNonce
+vendor/hana-id-web-0.5.2.tgz      createHana, the EIP-1193 provider, the Stellar signer, the NEAR signer (hana.near), gas-free EVM actions (hana.evm)
+vendor/hana-id-react-0.5.2.tgz    HanaProvider, useHana, useWallet, useIdentityToken, useEmailSharing, useMainnetDemo
+vendor/hana-id-sodax-0.5.2.tgz    the Sodax wallet providers
 vendor/SHA256SUMS                 check with: (cd vendor && shasum -a 256 -c SHA256SUMS)
 ```
 
 Check them against Journear's checksums before you commit them (the guide's section 2: `shasum -a 256 *.tgz`).
-`package.json` depends on them by path (`"@hana-id/web": "file:vendor/hana-id-web-0.5.1.tgz"`), so every install gets
-the same bytes, and plain `npm install` installs all four (the guide's `npm install ./hana-id-core-0.5.1.tgz …` lines
+`package.json` depends on them by path (`"@hana-id/web": "file:vendor/hana-id-web-0.5.2.tgz"`), so every install gets
+the same bytes, and plain `npm install` installs all four (the guide's `npm install ./hana-id-core-0.5.2.tgz …` lines
 are how you add them to your own app). Install all four together: `@hana-id/web` and `@hana-id/sodax` depend on
 `@hana-id/core`, and npm would otherwise look for it on the registry. `@hana-id/sodax` also needs the `@sodax/types`
 your `@sodax/sdk` pins (2.2.0 here).
 
-These are SDK **0.5.1**, packed from Journear's hana-id repository at commit `ebaff575` (2026-12-02) with the partner
-guide's steps (`pnpm run pack:check` passing, then `pnpm pack` for each package). 0.5.1 isn't on a registry yet: until
-it is, the files in `vendor/` are the ones to use. There are no SDK release tags yet, so the commit identifies them;
-`vendor/SHA256SUMS` holds the checksums (core `1beeaa0a…`, web `92d08b4d…`, react `aed1faaa…`, sodax `993e2bb9…`).
-Each package has the same files as in 0.5.0; only `@hana-id/web`'s code changed (core, react and sodax differ only in
-their version number).
+These are SDK **0.5.2**, packed from Journear's hana-id repository at commit `86a01236` (2026-12-03, branch
+`fix/two-tab-sign-out`, PR 190, not merged yet) with the partner guide's steps (`pnpm run pack:check` passing, then
+`pnpm pack` for each package). 0.5.2 isn't on a registry yet: until it is, the files in `vendor/` are the ones to use.
+There are no SDK release tags yet, so the commit identifies them; `vendor/SHA256SUMS` holds the checksums (core
+`a713a616…`, web `c974119e…`, react `572055a7…`, sodax `40a7861a…`). Each package has the same files as in 0.5.1; only
+`@hana-id/web`'s code changed (core, react and sodax differ only in their version number).
+
+0.5.2 over 0.5.1 (the guide's 0.5.2 release notes): **one behaviour changed**, and code written for 0.5.1 builds as
+it is.
+
+- A Journear Passport window opens only in the user's click. `login()`, `linkAccount()`, `eth_requestAccounts`, the
+  Stellar Wallets Kit module's `getAddress()` and `requestEmailSharing()`, called outside a click (a wallet library
+  restoring a connection when the page loads, for example), open no window even where the browser allows popups for
+  the site: Journear Passport shows its "Sign in with Journear Passport" button on the page instead. Signed in, those
+  calls answer at once, as before.
+- A sign-in window that has lost its link to the page (the tab was closed or reloaded before it loaded) now says "This
+  window lost its link to the app" and "Close this window and start again from the app." The error the page gets is
+  the same (`coop_blocks_popup`); that window page is served by Journear's hosted side, so it shows there once that
+  side is updated.
+
+**Upgrading from 0.5.1 to 0.5.2** (the guide's steps, in short):
+
+1. Replace the four tarballs together, check them against the new `SHA256SUMS`, run `npm install`, and clear Vite's
+   cache (delete `node_modules/.vite`, or start `npm run dev -- --force`), or it keeps serving the old SDK.
+2. If you start a sign-in, a link or email sharing from anything other than a click (an effect on page load, a timer),
+   move it into the click, or, for a connection restored on page load, check `hana.addresses` first. This sample calls
+   them only in clicks, so nothing changes in it; `examples/sodax-wallet-kit/`'s add-on checks `hana.addresses` (its
+   README, "Signing out").
+3. Nothing else: everything else behaves as in 0.5.1. This sample built and passed its tests on 0.5.2 before any other
+   change.
 
 0.5.1 over 0.5.0 (the guide's 0.5.1 release notes): **one behaviour changed**, and code written for 0.5.0 builds as
 it is.
@@ -363,7 +387,7 @@ tomorrow."
 
 ### Running against hana-id's local stack
 
-Not with these tarballs. The 0.5.1 `@hana-id/web` knows one environment, `sandbox-dev` (`HANA_ENVIRONMENTS`), and
+Not with these tarballs. The 0.5.2 `@hana-id/web` knows one environment, `sandbox-dev` (`HANA_ENVIRONMENTS`), and
 `createHana` throws for any other name. hana-id's local stack (`apps/e2e`, env `local-e2e`, the only place gas-free
 actions run today, on a mocked chain 31337) deliberately keeps its env out of the packed SDK and builds its own pages for
 its Playwright suite. Running this sample against it would need a `@hana-id/web` tarball built with that env, the stack
