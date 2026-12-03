@@ -25,7 +25,7 @@ export const SODAX_TOO_LOW_CODE = '-23';
 /**
  * Gas kept back by the max helper, and the most the page assumes a transaction's fee can cost when it values one the
  * way Hana does: ample for an approval and a swap on Base, a Soroban call on Stellar. The SDK fills gas and fees when
- * it sends, so the exact fee isn't known before the click (FRICTION.md 29).
+ * it sends, so the exact fee isn't known before the click.
  */
 export const GAS_RESERVE: Record<DemoChain, bigint> = {
   base: 50_000_000_000_000n, // 0.00005 ETH
