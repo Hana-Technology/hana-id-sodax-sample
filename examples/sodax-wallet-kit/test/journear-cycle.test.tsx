@@ -4,7 +4,9 @@
 // twice), wagmi keeps exactly one Journear Passport connector and its EIP-6963 store one entry, the Stellar list has
 // it exactly once while on and not while off, the widget's filter hides the EVM connector while off (and connecting
 // through it fails), the connection ends on "off" and comes back by itself on "on" (the user is still signed in), an
-// explicit Disconnect is respected across off/on, and nothing is left behind (hidden frames, live clients).
+// explicit Disconnect is respected across off/on, and nothing is left behind (hidden frames, live clients). And what
+// Disconnect does, chain by chain: it signs the user out (Stellar through the patched kit, EVM through wagmi and SDK
+// 0.5.1), and the next Connect is a new sign-in, where the user can pick another account.
 // The test reads wagmi's EIP-6963 store (`config._internal.mipd`) to count entries; the add-on itself doesn't.
 import '../src/polyfills.ts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -15,13 +17,14 @@ import {
   useXConnect,
   useXConnectors,
   useXDisconnect,
+  useXSignMessage,
   type IXConnector,
   type SodaxWalletConfig,
 } from '@sodax/wallet-sdk-react';
 import { StrictMode, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { useConfig } from 'wagmi';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { JournearPassport, isJournearPassportConnector, type JournearPassportSetting } from '../src/journear/index.tsx';
 import * as fake from './fake-hana.ts';
 
@@ -34,21 +37,25 @@ type Probe = {
   evm: IXConnector[];
   stellar: IXConnector[];
   evmAddress: string | undefined;
+  stellarAddress: string | undefined;
   connect?: (c: IXConnector) => Promise<unknown>;
   disconnect?: ReturnType<typeof useXDisconnect>;
+  sign?: ReturnType<typeof useXSignMessage>['mutateAsync'];
   wagmi?: ReturnType<typeof useConfig>;
   setSetting?: (s: JournearPassportSetting) => void;
   errors: unknown[];
   ended: number;
 };
-const probe: Probe = { evm: [], stellar: [], evmAddress: undefined, errors: [], ended: 0 };
+const probe: Probe = { evm: [], stellar: [], evmAddress: undefined, stellarAddress: undefined, errors: [], ended: 0 };
 
 function Probe() {
   probe.evm = useXConnectors({ xChainType: 'EVM' });
   probe.stellar = useXConnectors({ xChainType: 'STELLAR' });
   probe.evmAddress = useXAccount({ xChainType: 'EVM' }).address;
+  probe.stellarAddress = useXAccount({ xChainType: 'STELLAR' }).address;
   probe.connect = useXConnect().mutateAsync;
   probe.disconnect = useXDisconnect();
+  probe.sign = useXSignMessage().mutateAsync;
   probe.wagmi = useConfig();
   return null;
 }
@@ -109,6 +116,8 @@ async function until(what: string, ok: () => boolean, ms = 4000) {
   }
 }
 const settle = (ms = 700) => new Promise(r => setTimeout(r, ms)); // past the kit's Stellar discovery (0, 100, 500 ms)
+/** Every message along an error's `cause` chain (the patched kit keeps the wallet's own error as `cause`). */
+const said = (e: unknown): string => (e ? `${String((e as Error).message)} ${said((e as { cause?: unknown }).cause)}` : '');
 
 async function listedOnce() {
   await until('listed in both lists', () => ours(probe.evm) >= 1 && ours(probe.stellar) >= 1 && fake.live().length === 1);
@@ -137,6 +146,11 @@ beforeEach(() => {
   localStorage.clear();
   fake.clients.length = 0;
   fake.failNextStart.value = false;
+  fake.chooser.pick = 'a';
+  fake.signIns.count = 0;
+  fake.signIns.via.length = 0;
+  fake.logoutDelay.ms = 0;
+  fake.logoutFails.value = false;
   probe.errors = [];
   probe.ended = 0;
 });
@@ -201,9 +215,10 @@ describe('JournearPassport in the kit: the partner switch', () => {
     await listedOnce();
     await settle();
     expect(probe.evmAddress, "the kit keeps the user's choice").toBeUndefined();
-    // Connecting again is the user's click, and it works.
+    // Connecting again is the user's click, and it works: a new sign-in, since Disconnect signed the user out.
     await probe.connect?.(probe.evm.find(c => c.name === fake.NAME) as IXConnector);
     await until('connected on request', () => probe.evmAddress === fake.ADDRESS);
+    expect(fake.signIns.count, 'the first Connect, then the one after Disconnect').toBe(2);
   }, 30_000);
 
   it('while off, the kept connector cannot be connected (the widget hides it; a kit that shows it gets the SDK error)', async () => {
@@ -217,7 +232,6 @@ describe('JournearPassport in the kit: the partner switch', () => {
       () => undefined,
       (e: unknown) => e,
     );
-    const said = (e: unknown): string => (e ? `${String((e as Error).message)} ${said((e as { cause?: unknown }).cause)}` : '');
     expect(said(error)).toContain(fake.TURNED_OFF);
     expect(probe.evmAddress).toBeUndefined();
   }, 30_000);
@@ -278,4 +292,232 @@ describe('JournearPassport in the kit: the partner switch', () => {
     await until('torn down', () => fake.live().length === 0 && frames() === 0);
     expect(fake.clients.every(c => c.ethereum.listenerCount() === 0)).toBe(true);
   }, 30_000);
+});
+
+// Disconnect on Stellar reaches the wallet's Stellar Wallets Kit module (the patched kit calls its `disconnect()`,
+// which is `hana.logout()`), so the user is signed out rather than only forgotten by the kit.
+describe('JournearPassport in the kit: Disconnect on Stellar', () => {
+  const connectStellar = async () => {
+    await probe.connect?.(probe.stellar.find(c => c.name === fake.NAME) as IXConnector);
+    await until('connected on Stellar', () => probe.stellarAddress === fake.STELLAR_ADDRESS);
+  };
+  const connectEvm = async () => {
+    await probe.connect?.(probe.evm.find(c => c.name === fake.NAME) as IXConnector);
+    await until('connected on EVM', () => probe.evmAddress === fake.ADDRESS);
+  };
+
+  it('signs the user out of Journear Passport, once', async () => {
+    mount(ON);
+    await listedOnce();
+    await connectStellar();
+    expect(fake.isSignedIn()).toBe(true);
+
+    await probe.disconnect?.({ xChainType: 'STELLAR' });
+
+    expect(probe.stellarAddress).toBeUndefined();
+    expect(fake.live()[0]?.logouts, 'the module was told').toBe(1);
+    expect(fake.isSignedIn(), 'signed out on this device').toBe(false);
+  }, 30_000);
+
+  it('connected on both chains, also ends the EVM connection (one sign-in for every chain)', async () => {
+    mount(ON);
+    await listedOnce();
+    await connectEvm();
+    await connectStellar();
+
+    await probe.disconnect?.({ xChainType: 'STELLAR' });
+
+    await until('EVM ended too', () => probe.evmAddress === undefined);
+    expect(probe.stellarAddress).toBeUndefined();
+    expect(fake.isSignedIn()).toBe(false);
+    await settle();
+    expect(probe.evmAddress, 'and it stays ended').toBeUndefined();
+  }, 30_000);
+
+  it("when the wallet's sign-out fails, the kit still ends the Stellar connection, with one warning", async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      mount(ON);
+      await listedOnce();
+      await connectStellar();
+      fake.logoutFails.value = true;
+
+      await probe.disconnect?.({ xChainType: 'STELLAR' });
+
+      expect(probe.stellarAddress, 'the kit forgot the connection').toBeUndefined();
+      expect(fake.live()[0]?.logouts, 'the module was told').toBe(1);
+      expect(fake.isSignedIn(), 'the wallet could not sign out').toBe(true);
+      expect(warn.mock.calls.filter(c => String(c[0]).includes('Stellar wallet disconnect failed'))).toHaveLength(1);
+    } finally {
+      warn.mockRestore();
+    }
+  }, 30_000);
+
+  it("a sign-out slower than the kit's one second: the kit ends the connection at one second, the sign-out still finishes", async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      mount(ON);
+      await listedOnce();
+      await connectStellar();
+      fake.logoutDelay.ms = 1_800;
+
+      const started = Date.now();
+      await probe.disconnect?.({ xChainType: 'STELLAR' });
+      const took = Date.now() - started;
+
+      expect(took, 'the kit waited about one second, not for the whole sign-out').toBeGreaterThanOrEqual(900);
+      expect(took).toBeLessThan(1_700);
+      expect(probe.stellarAddress).toBeUndefined();
+      expect(fake.isSignedIn(), 'still signing out').toBe(true);
+      expect(warn.mock.calls.filter(c => String(c[0]).includes('Stellar wallet disconnect failed'))).toHaveLength(1);
+      await until('the sign-out finished', () => !fake.isSignedIn(), 3_000);
+    } finally {
+      warn.mockRestore();
+    }
+  }, 30_000);
+
+  it("the widget's Disconnect (every chain at once) leaves nothing connected and the user signed out", async () => {
+    mount(ON);
+    await listedOnce();
+    await connectEvm();
+    await connectStellar();
+
+    await Promise.all([probe.disconnect?.({ xChainType: 'EVM' }), probe.disconnect?.({ xChainType: 'STELLAR' })]);
+
+    await until('both ended', () => probe.evmAddress === undefined && probe.stellarAddress === undefined);
+    expect(fake.isSignedIn()).toBe(false);
+    expect(ours(probe.stellar), 'still listed, ready for the next Connect').toBe(1);
+  }, 30_000);
+});
+
+// Disconnect on EVM: wagmi's disconnect asks the wallet to give up its access (`wallet_revokePermissions`), and
+// Journear Passport's SDK 0.5.1 answers by signing the user out (`hana.logout()`), so the next Connect is a new sign-in.
+// Nothing tells the kit's Stellar part, so after an EVM-only Disconnect it still shows Stellar as connected.
+describe('JournearPassport in the kit: Disconnect on EVM (SDK 0.5.1)', () => {
+  const connectEvm = async (address = fake.ADDRESS) => {
+    await probe.connect?.(probe.evm.find(c => c.name === fake.NAME) as IXConnector);
+    await until('connected on EVM', () => probe.evmAddress === address);
+  };
+  const connectStellar = async (address = fake.STELLAR_ADDRESS) => {
+    await probe.connect?.(probe.stellar.find(c => c.name === fake.NAME) as IXConnector);
+    await until('connected on Stellar', () => probe.stellarAddress === address);
+  };
+
+  it('signs the user out, and the next Connect goes through sign-in', async () => {
+    mount(ON);
+    await listedOnce();
+    await connectEvm();
+    expect(fake.signIns.count).toBe(1);
+
+    await probe.disconnect?.({ xChainType: 'EVM' });
+
+    await until('disconnected', () => probe.evmAddress === undefined);
+    expect(fake.live()[0]?.logouts, 'the wallet was told').toBe(1);
+    expect(fake.isSignedIn(), 'signed out on this device').toBe(false);
+    expect(fake.live()[0]?.ethereum.calls).toContain('wallet_revokePermissions');
+
+    await connectEvm();
+    expect(fake.signIns.count, 'a new sign-in, not the old session').toBe(2);
+    expect(fake.isSignedIn()).toBe(true);
+  }, 30_000);
+
+  it('connected on both chains, ends the session; the kit still shows Stellar as connected, and it can no longer sign', async () => {
+    mount(ON);
+    await listedOnce();
+    await connectEvm();
+    await connectStellar();
+    expect(fake.signIns.count, 'one sign-in for both chains').toBe(1);
+
+    await probe.disconnect?.({ xChainType: 'EVM' });
+
+    await until('EVM ended', () => probe.evmAddress === undefined);
+    expect(fake.isSignedIn(), 'the session has ended, for every chain').toBe(false);
+    await settle();
+    // Nothing tells the kit's Stellar part: it still shows the Stellar address...
+    expect(probe.stellarAddress, 'the kit still shows Stellar as connected').toBe(fake.STELLAR_ADDRESS);
+    // ...and a Stellar signature fails with the wallet's "Not logged in" (no sign-in window opens).
+    const error = await probe.sign?.({ xChainType: 'STELLAR', message: 'hello' }).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(said(error)).toContain(fake.NOT_LOGGED_IN);
+    expect(fake.signIns.count).toBe(1);
+
+    // What this widget's Disconnect does (every chain at once) clears it: Stellar's Disconnect ends it in the kit too.
+    await probe.disconnect?.({ xChainType: 'STELLAR' });
+    expect(probe.stellarAddress).toBeUndefined();
+  }, 30_000);
+
+  it('the next Connect can pick up a different account', async () => {
+    mount(ON);
+    await listedOnce();
+    await connectEvm(fake.ACCOUNT_A.evm);
+    await probe.disconnect?.({ xChainType: 'EVM' });
+    await until('disconnected', () => probe.evmAddress === undefined);
+
+    fake.chooser.pick = 'b'; // in Google's account chooser, the user picks another account
+    await connectEvm(fake.ACCOUNT_B.evm);
+    await connectStellar(fake.ACCOUNT_B.stellar);
+    expect(fake.signIns.count).toBe(2);
+  }, 30_000);
+
+  it('a Connect while the sign-out is still running waits for it, then asks for a new sign-in through the in-page button', async () => {
+    fake.logoutDelay.ms = 400; // longer than wagmi waits (100 ms) before it calls the Disconnect done
+    mount(ON);
+    await listedOnce();
+    await connectEvm();
+
+    await probe.disconnect?.({ xChainType: 'EVM' });
+    await until('disconnected', () => probe.evmAddress === undefined);
+    expect(fake.isSignedIn(), 'the sign-out is still running').toBe(true);
+
+    await connectEvm();
+    expect(fake.signIns.count, 'a new sign-in, not the session being signed out').toBe(2);
+    // After the wait the browser no longer lets the window open from the click: Journear Passport's in-page button.
+    expect(fake.signIns.via).toEqual(['window', 'button']);
+    expect(fake.live()[0]?.logouts).toBe(1);
+  }, 30_000);
+});
+
+// The stand-in answers `wallet_revokePermissions` as SDK 0.5.1's `hana.ethereum` does (hana-id
+// packages/web/src/client/ethereum.ts), so the tests above use the same answers wagmi gets from the real SDK.
+describe('the stand-in SDK: wallet_revokePermissions as in 0.5.1', () => {
+  const client = () => {
+    const hana = fake.createHana({ publishableKey: 'pk_test_fake' });
+    localStorage.setItem('fake-hana.signed-in', 'a');
+    return hana;
+  };
+  afterEach(() => {
+    for (const c of fake.live()) c.destroy();
+  });
+
+  it('[{ eth_accounts: {} }]: signs out (hana.logout()) and answers null; twice at once is one sign-out', async () => {
+    const hana = client();
+    const revoke = () => hana.ethereum.request({ method: 'wallet_revokePermissions', params: [{ eth_accounts: {} }] });
+    await expect(Promise.all([revoke(), revoke()])).resolves.toEqual([null, null]);
+    expect(hana.logouts).toBe(1);
+    expect(fake.isSignedIn()).toBe(false);
+  });
+
+  it('other permission names only: revokes nothing, null', async () => {
+    const hana = client();
+    await expect(hana.ethereum.request({ method: 'wallet_revokePermissions', params: [{ other: {} }] })).resolves.toBeNull();
+    expect(hana.logouts).toBe(0);
+    expect(fake.isSignedIn()).toBe(true);
+  });
+
+  it.each([[undefined], [[]], [[{}]], [[{ eth_accounts: true }]], [[{ '': {} }]], [[{ eth_accounts: {} }, {}]], [{ eth_accounts: {} }]])(
+    'malformed params %j: -32602, nothing signed out',
+    async params => {
+      const hana = client();
+      await expect(hana.ethereum.request({ method: 'wallet_revokePermissions', params })).rejects.toMatchObject({ code: -32602 });
+      expect(hana.logouts).toBe(0);
+      expect(fake.isSignedIn()).toBe(true);
+    },
+  );
+
+  it('wallet_requestPermissions stays 4200, as in the real SDK', async () => {
+    const hana = client();
+    await expect(hana.ethereum.request({ method: 'wallet_requestPermissions', params: [{ eth_accounts: {} }] })).rejects.toMatchObject({ code: 4200 });
+  });
 });

@@ -146,7 +146,7 @@ npm run build                   # production build into dist/
 | Variable | Used by | What |
 |---|---|---|
 | `VITE_HANA_PUBLISHABLE_KEY` | page | Your `pk_test_…` key |
-| `VITE_HANA_ENVIRONMENT` | page | `sandbox-dev` (NEAR testnet), the environment this sample uses (`HANA_ENVIRONMENTS` lists what SDK 0.5.0 ships: `sandbox-dev` only) |
+| `VITE_HANA_ENVIRONMENT` | page | `sandbox-dev` (NEAR testnet), the environment this sample uses (`HANA_ENVIRONMENTS` lists what SDK 0.5.1 ships: `sandbox-dev` only) |
 | `VITE_BASE_SEPOLIA_RPC` | page | Optional: your own Base Sepolia RPC (default `https://sepolia.base.org`) |
 | `VITE_BASE_RPC` | page | Optional: your own Base mainnet RPC (default `https://mainnet.base.org`) |
 | `VITE_STELLAR_HORIZON` | page | Optional: your own Stellar mainnet Horizon (default `https://horizon.stellar.org`) |
@@ -240,34 +240,60 @@ same (`src/hana/errors.ts`, `4900:signed_out`). A `disconnect` without a reason 
 The `@hana-id/*` packages aren't on a registry yet, so Journear sends tarballs of one release and you commit them:
 
 ```
-vendor/hana-id-core-0.5.0.tgz     always (the others depend on it); @hana-id/core/near: the NEAR borsh codec, nearDelegateNonce
-vendor/hana-id-web-0.5.0.tgz      createHana, the EIP-1193 provider, the Stellar signer, the NEAR signer (hana.near), gas-free EVM actions (hana.evm)
-vendor/hana-id-react-0.5.0.tgz    HanaProvider, useHana, useWallet, useIdentityToken, useEmailSharing, useMainnetDemo
-vendor/hana-id-sodax-0.5.0.tgz    the Sodax wallet providers
+vendor/hana-id-core-0.5.1.tgz     always (the others depend on it); @hana-id/core/near: the NEAR borsh codec, nearDelegateNonce
+vendor/hana-id-web-0.5.1.tgz      createHana, the EIP-1193 provider, the Stellar signer, the NEAR signer (hana.near), gas-free EVM actions (hana.evm)
+vendor/hana-id-react-0.5.1.tgz    HanaProvider, useHana, useWallet, useIdentityToken, useEmailSharing, useMainnetDemo
+vendor/hana-id-sodax-0.5.1.tgz    the Sodax wallet providers
 vendor/SHA256SUMS                 check with: (cd vendor && shasum -a 256 -c SHA256SUMS)
 ```
 
 Check them against Journear's checksums before you commit them (the guide's section 2: `shasum -a 256 *.tgz`).
-`package.json` depends on them by path (`"@hana-id/web": "file:vendor/hana-id-web-0.5.0.tgz"`), so every install gets
-the same bytes, and plain `npm install` installs all four (the guide's `npm install ./hana-id-core-0.5.0.tgz …` lines
+`package.json` depends on them by path (`"@hana-id/web": "file:vendor/hana-id-web-0.5.1.tgz"`), so every install gets
+the same bytes, and plain `npm install` installs all four (the guide's `npm install ./hana-id-core-0.5.1.tgz …` lines
 are how you add them to your own app). Install all four together: `@hana-id/web` and `@hana-id/sodax` depend on
 `@hana-id/core`, and npm would otherwise look for it on the registry. `@hana-id/sodax` also needs the `@sodax/types`
 your `@sodax/sdk` pins (2.2.0 here).
 
-These are SDK **0.5.0**, packed from Journear's hana-id repository at `next` @ `27d5ac45` (2026-12-01, the code the
-hosted test environment was redeployed with that day; not on `develop`) with the guide's steps (`pnpm run pack:check`
-passing on that commit, then the tarballs it packed). That is not `develop`: 0.5.0 is not published yet and Journear
-hasn't sent it to partners, so a partner app stays on 0.4.1 until it does. hana-id has no release tags yet, so the
-commit identifies them; `vendor/SHA256SUMS` holds their checksums (core `0edb2343…`, web `9a67ec51…`, react
-`07bf9fd2…`, sodax `ab5c3e0a…`, the same bytes as before): check it against what Journear sends. Over the
-2026-11-25 pack (`next` @ `287ec88e`) it changes how the wallet is turned off and on in one page (decision D936 in
-hana-id): one EIP-6963 announcement per page and environment (`hana.eip6963`, which follows the newest live client),
-`hana.destroy()` retiring `hana.ethereum` for good (4900, then `accountsChanged []` and `disconnect`), the `destroyed`
-event and `hana.destroyed`; nothing this sample uses changed, and its tests pass unchanged. Over the earlier 0.5.0
-packs (`next` @ `6d0c6800`, then PR 94 @ `64e8f542`) the 0.5.0 line adds the Stellar Wallets Kit module's `productId` option and `JOURNEAR_PASSPORT_MODULE_ID`
-(`examples/sodax-wallet-kit/` uses them), typed
-reasons (`SponsorReason`, `SPONSOR_REASONS`), `sponsorship()` waiting for `hana.ready` itself, and closer plain
-sentences in `userMessage` (the NEAR relay's reasons among them).
+These are SDK **0.5.1**, packed from Journear's hana-id repository at commit `ebaff575` (2026-12-02) with the partner
+guide's steps (`pnpm run pack:check` passing, then `pnpm pack` for each package). 0.5.1 isn't on a registry yet: until
+it is, the files in `vendor/` are the ones to use. There are no SDK release tags yet, so the commit identifies them;
+`vendor/SHA256SUMS` holds the checksums (core `1beeaa0a…`, web `92d08b4d…`, react `aed1faaa…`, sodax `993e2bb9…`).
+Each package has the same files as in 0.5.0; only `@hana-id/web`'s code changed (core, react and sodax differ only in
+their version number).
+
+0.5.1 over 0.5.0 (the guide's 0.5.1 release notes): **one behaviour changed**, and code written for 0.5.0 builds as
+it is.
+
+- A disconnect on EVM now signs the user out. `hana.ethereum` answers `wallet_revokePermissions` naming `eth_accounts`
+  (what wagmi's `disconnect` sends) by doing what `hana.logout()` does, and returns `null` (0.5.0 answered 4200, so a
+  disconnect only forgot the connection on the page, and the next connect came back at once with the same account).
+  The user has one sign-in for every chain, so it signs them out of Stellar and NEAR on your site too, in every tab.
+  The next connect opens the sign-in window, where Google shows its account chooser.
+- `eth_accounts` and `eth_requestAccounts` asked while a sign-out is running wait for it (5 seconds at most), so a
+  connect right after a disconnect normally asks for a new sign-in. After that wait the sign-in window can't open from
+  the click, so Journear Passport shows its sign-in button in the page instead.
+- From Journear's side, with every SDK version, once Journear's hosted side is updated (on the hosted test environment,
+  from 2026-12-03): `await hana.logout()` finishes as soon as this device is signed out, and Journear's servers are
+  told right after; before that update a sign-out also waits for the servers. Rarely, `logout()` rejects with
+  `storage_unavailable` and `data.reason: 'logout_incomplete'` (the browser kept the saved sign-in and Journear
+  couldn't be reached): the user is signed out in that tab, and the Connect page's "Log out" shows the SDK's sentence
+  (`userMessage`) like any other error.
+
+**Upgrading from 0.5.0 to 0.5.1** (the guide's steps, in short):
+
+1. Replace the four tarballs together, check them against the new `SHA256SUMS`, run `npm install`, and clear Vite's
+   cache (delete `node_modules/.vite`, or start `npm run dev -- --force`), or it keeps serving the old SDK.
+2. If your "Disconnect" calls wagmi's `disconnect` (or anything else that sends `wallet_revokePermissions` for
+   `eth_accounts`): it now signs the user out of your site, in every tab and on every chain, and the next "Connect"
+   asks them to sign in again. To keep them signed in, don't call wagmi's `disconnect`: hide the wallet on your side
+   instead. This sample's main app doesn't use wagmi, so nothing changes in it; `examples/sodax-wallet-kit/` does (its
+   README, "Signing out").
+3. Nothing else: everything else behaves as in 0.5.0. This sample built and passed its tests on 0.5.1 before any other
+   change.
+
+0.5.0's later builds added one EIP-6963 announcement per page (`hana.eip6963`), `hana.destroy()` and
+`hana.destroyed`, the Stellar Wallets Kit module's `productId` option and `JOURNEAR_PASSPORT_MODULE_ID`, typed sponsor
+reasons, and closer plain sentences in `userMessage`.
 0.5.0 over 0.4.1: **nothing breaks** (this sample built and passed its tests on 0.5.0 before any other change).
 New: gas-free EVM actions, `hana.evm.sendSponsored({ chainId, calls })`, `hana.evm.sponsorship(chainId)` and
 `hana.evm.sponsoredChains` (Journear pays the network fee for calls it has allowed for the app; off until Journear
@@ -337,7 +363,7 @@ tomorrow."
 
 ### Running against hana-id's local stack
 
-Not with these tarballs. The 0.5.0 `@hana-id/web` knows one environment, `sandbox-dev` (`HANA_ENVIRONMENTS`), and
+Not with these tarballs. The 0.5.1 `@hana-id/web` knows one environment, `sandbox-dev` (`HANA_ENVIRONMENTS`), and
 `createHana` throws for any other name. hana-id's local stack (`apps/e2e`, env `local-e2e`, the only place gas-free
 actions run today, on a mocked chain 31337) deliberately keeps its env out of the packed SDK and builds its own pages for
 its Playwright suite. Running this sample against it would need a `@hana-id/web` tarball built with that env, the stack
@@ -647,8 +673,8 @@ The colours are derived from Sodax's public palette: the CSS custom properties s
 <https://sodax.com> (cherry-soda `#a55c55`, cherry-dark `#964d48`, cherry-brighter `#e3bebb`, yellow-soda `#ffd92f`,
 espresso `#483434`, charcoal `#1d1414`, almost-white `#f8f3f3`, clay `#6b5c5b`), adjusted where needed for WCAG AA
 contrast, with light and dark themes following the system setting (the header's switch overrides it). This is a
-Journear Passport sample, not a Sodax product: it uses no Sodax logo or wordmark (TODO for the Sodax team: supply logo
-assets and usage terms if you want them shown). Type is Schibsted Grotesk and JetBrains Mono, icons are Phosphor, all
+Journear Passport sample, not a Sodax product: it uses no Sodax logo or wordmark. If you want Sodax's logo shown, send us the
+assets and usage terms. Type is Schibsted Grotesk and JetBrains Mono, icons are Phosphor, all
 installed from npm (no CDN).
 
 ### Journear Passport's own elements

@@ -176,7 +176,11 @@ export function CodePanel() {
                 <code>addStellarWalletModules</code> and <code>removeStellarWalletModules</code>: add or remove one
                 later;
               </li>
-              <li>the wallet's own error, as the error's cause, when a Stellar signature fails.</li>
+              <li>the wallet's own error, as the error's cause, when a Stellar signature fails;</li>
+              <li>
+                Disconnect tells the wallet: it calls the wallet's own <code>disconnect()</code> (Journear Passport
+                signs the user out), waiting at most one second.
+              </li>
             </ul>
             <p>
               The source change:{' '}
@@ -198,7 +202,8 @@ export function CodePanel() {
             ))}
             <p className="muted">
               EVM needs no new API in Sodax's kit. Where the kit draws its EVM wallet list, it leaves Journear Passport
-              out while the partner's switch is off (tab 1, note 1).
+              out while the partner's switch is off (tab 1, note 1). Disconnect on EVM already reaches the wallet
+              (through wagmi), and Journear Passport signs the user out.
             </p>
           </div>
         ) : null}

@@ -1,8 +1,15 @@
 diff --git a/node_modules/@sodax/wallet-sdk-react/dist/chunk-4L24R6KS.mjs b/node_modules/@sodax/wallet-sdk-react/dist/chunk-4L24R6KS.mjs
-index ebca2ea..b448fd3 100644
+index ebca2ea..9a03166 100644
 --- a/node_modules/@sodax/wallet-sdk-react/dist/chunk-4L24R6KS.mjs
 +++ b/node_modules/@sodax/wallet-sdk-react/dist/chunk-4L24R6KS.mjs
-@@ -139,14 +139,15 @@ var StellarXService = class _StellarXService extends XService {
+@@ -1,4 +1,5 @@
+-import { STELLAR_DEFAULT_HORIZON_RPC_URL, STELLAR_DEFAULT_SOROBAN_RPC_URL } from './chunk-CBCUGPGP.mjs';
++import { STELLAR_DEFAULT_HORIZON_RPC_URL, STELLAR_DEFAULT_SOROBAN_RPC_URL, STELLAR_DISCONNECT_TIMEOUT_MS } from './chunk-CBCUGPGP.mjs';
++import { withDeadline } from './chunk-LAEOJTOX.mjs';
+ import { isNativeToken } from './chunk-7V7O3Q7Y.mjs';
+ import { XConnector } from './chunk-FDYGUJGI.mjs';
+ import { XService } from './chunk-E52DQJN3.mjs';
+@@ -139,14 +140,15 @@ var StellarXService = class _StellarXService extends XService {
    sorobanServer;
    constructor(horizonRpcUrl, sorobanRpcUrl) {
      super("STELLAR");
@@ -20,7 +27,7 @@ index ebca2ea..b448fd3 100644
      if (!_StellarXService.instance) {
        _StellarXService.instance = new _StellarXService(horizonRpcUrl, sorobanRpcUrl);
      } else {
-@@ -157,8 +158,28 @@ var StellarXService = class _StellarXService extends XService {
+@@ -157,8 +159,31 @@ var StellarXService = class _StellarXService extends XService {
          _StellarXService.instance.sorobanServer = new CustomSorobanServer_default(sorobanRpcUrl, {});
        }
      }
@@ -46,9 +53,49 @@ index ebca2ea..b448fd3 100644
 +    }
 +    return removed;
 +  }
++  getModule(productId) {
++    return this.modules.find((mod) => mod.productId === productId);
++  }
    /**
     * Reads every balance from one Horizon account load: XLM and classic-asset tokens come from the account's
     * balance lines, and only custom Soroban tokens are simulated. Rejects when a request fails, so a failed
+@@ -224,6 +249,18 @@ var StellarWalletsKitXConnector = class extends XConnector {
+     };
+   }
+   async disconnect() {
++    const walletModule = this.getXService().getModule(this._wallet.id);
++    if (!walletModule?.disconnect) return;
++    try {
++      await withDeadline(
++        // Wrapped: a plain-JS module may throw or return a non-promise despite the type.
++        Promise.resolve().then(() => walletModule.disconnect?.()),
++        STELLAR_DISCONNECT_TIMEOUT_MS,
++        () => new Error(`${this._wallet.name} disconnect did not finish within ${STELLAR_DISCONNECT_TIMEOUT_MS} ms`)
++      );
++    } catch (error) {
++      console.warn("[wallet-sdk-react] Stellar wallet disconnect failed:", error);
++    }
+   }
+   get icon() {
+     return this._wallet.icon;
+diff --git a/node_modules/@sodax/wallet-sdk-react/dist/chunk-CBCUGPGP.mjs b/node_modules/@sodax/wallet-sdk-react/dist/chunk-CBCUGPGP.mjs
+index 302d767..e1f98b0 100644
+--- a/node_modules/@sodax/wallet-sdk-react/dist/chunk-CBCUGPGP.mjs
++++ b/node_modules/@sodax/wallet-sdk-react/dist/chunk-CBCUGPGP.mjs
+@@ -15,6 +15,7 @@ var SOLANA_METAMASK_CONNECT_TIMEOUT_MS = 3e4;
+ var BITCOIN_DEFAULT_RPC_URL = "https://mempool.space/api";
+ var STELLAR_DEFAULT_HORIZON_RPC_URL = "https://horizon.stellar.org";
+ var STELLAR_DEFAULT_SOROBAN_RPC_URL = "https://rpc.ankr.com/stellar_soroban";
++var STELLAR_DISCONNECT_TIMEOUT_MS = 1e3;
+ var NEAR_DEFAULT_RPC_URL = "https://free.rpc.fastnear.com";
+ var WALLET_METADATA = {
+   unisat: {
+@@ -35,4 +36,4 @@ var WALLET_METADATA = {
+   }
+ };
+ 
+-export { BITCOIN_DEFAULT_RPC_URL, EVM_DEFAULT_PERSIST_KEY, EVM_DEFAULT_RECONNECT_ON_MOUNT, EVM_DEFAULT_SSR, EVM_DISCONNECT_TIMEOUT_MS, NEAR_DEFAULT_RPC_URL, SOLANA_DEFAULT_AUTO_CONNECT, SOLANA_DEFAULT_RPC_URL, SOLANA_METAMASK_CONNECT_TIMEOUT_MS, STELLAR_DEFAULT_HORIZON_RPC_URL, STELLAR_DEFAULT_SOROBAN_RPC_URL, SUI_DEFAULT_AUTO_CONNECT, SUI_DEFAULT_GRPC_URLS, SUI_DEFAULT_NETWORK, WALLET_METADATA };
++export { BITCOIN_DEFAULT_RPC_URL, EVM_DEFAULT_PERSIST_KEY, EVM_DEFAULT_RECONNECT_ON_MOUNT, EVM_DEFAULT_SSR, EVM_DISCONNECT_TIMEOUT_MS, NEAR_DEFAULT_RPC_URL, SOLANA_DEFAULT_AUTO_CONNECT, SOLANA_DEFAULT_RPC_URL, SOLANA_METAMASK_CONNECT_TIMEOUT_MS, STELLAR_DEFAULT_HORIZON_RPC_URL, STELLAR_DEFAULT_SOROBAN_RPC_URL, STELLAR_DISCONNECT_TIMEOUT_MS, SUI_DEFAULT_AUTO_CONNECT, SUI_DEFAULT_GRPC_URLS, SUI_DEFAULT_NETWORK, WALLET_METADATA };
 diff --git a/node_modules/@sodax/wallet-sdk-react/dist/chunk-JGK5EFKA.mjs b/node_modules/@sodax/wallet-sdk-react/dist/chunk-JGK5EFKA.mjs
 index c581b78..2c12018 100644
 --- a/node_modules/@sodax/wallet-sdk-react/dist/chunk-JGK5EFKA.mjs
@@ -139,7 +186,7 @@ index 0000000..7833ba7
 +
 +export { addStellarWalletModules, removeStellarWalletModules };
 diff --git a/node_modules/@sodax/wallet-sdk-react/dist/xchains/stellar/index.d.ts b/node_modules/@sodax/wallet-sdk-react/dist/xchains/stellar/index.d.ts
-index a701e63..2768f4e 100644
+index a701e63..a216ec6 100644
 --- a/node_modules/@sodax/wallet-sdk-react/dist/xchains/stellar/index.d.ts
 +++ b/node_modules/@sodax/wallet-sdk-react/dist/xchains/stellar/index.d.ts
 @@ -1,5 +1,5 @@
@@ -149,7 +196,7 @@ index a701e63..2768f4e 100644
  import * as StellarSdk from '@stellar/stellar-sdk';
  import { rpc, Transaction, Memo, MemoType, Operation, FeeBumpTransaction } from '@stellar/stellar-sdk';
  import { XToken } from '@sodax/types';
-@@ -18,7 +18,9 @@ declare class StellarXService extends XService {
+@@ -18,7 +18,10 @@ declare class StellarXService extends XService {
      server: StellarSdk.Horizon.Server;
      sorobanServer: CustomSorobanServer;
      private constructor();
@@ -157,10 +204,11 @@ index a701e63..2768f4e 100644
 +    static getInstance(horizonRpcUrl?: string, sorobanRpcUrl?: string, modules?: readonly ModuleInterface[]): StellarXService;
 +    addModules(modules: readonly ModuleInterface[]): string[];
 +    removeModules(productIds: readonly string[]): string[];
++    getModule(productId: string): ModuleInterface | undefined;
      /**
       * Reads every balance from one Horizon account load: XLM and classic-asset tokens come from the account's
       * balance lines, and only custom Soroban tokens are simulated. Rejects when a request fails, so a failed
-@@ -48,4 +50,7 @@ declare class StellarWalletsKitXConnector extends XConnector {
+@@ -48,4 +51,7 @@ declare class StellarWalletsKitXConnector extends XConnector {
      get installUrl(): string | undefined;
  }
  
