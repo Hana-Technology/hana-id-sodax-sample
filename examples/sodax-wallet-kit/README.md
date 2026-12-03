@@ -281,26 +281,39 @@ again when another tab changes it (the browser's `storage` event, and the store'
 ## Dependency warnings
 
 Almost everything GitHub's dependency warnings list for this folder comes in through Sodax's wallet kit and SDK, not
-through code this example chose. `package.json` raises the ones that have a fixed release in the same major version,
-with `overrides` (checked 2026-12-03; `npm ci`, the patches, the tests and the type check pass with them):
+through code this example chose. `package.json` raises the ones that have a fixed release the packages using them can
+take, with `overrides` (checked 2026-12-03; `npm ci`, the patches, the tests and the type check pass with them). Each
+stays in the major version its users ask for, except two, checked by hand: `toml` 3 → 5 (`parse()` works the same; the
+new one refuses integers too large for JavaScript) and axios 0.21.4 → 0.35.0 (0.x releases may break; its only user,
+`@json-rpc-tools/provider`, connected to and called a local JSON-RPC server with it, as it does with 0.21.4).
 
 | Override | Why |
 | --- | --- |
-| `axios@^1.0.0` → 1.21.1, `axios@<1.0.0` → 0.35.0 | proxy, redirect and prototype-pollution advisories (most only affect Node); 0.x is the Injective wallet's old JSON-RPC helper |
+| `axios@^1.0.0` → 1.21.1 | proxy, redirect and prototype-pollution advisories (most only affect Node) |
+| `axios@<1.0.0` → 0.35.0 | the same advisories, for the Injective wallet's old JSON-RPC helper; that code is not in the built page |
 | `bn.js@^5.0.0` → 5.2.5 | an infinite loop |
-| `cross-spawn@^7.0.0` → 7.1.0 | command injection on Windows (install-time only: `patch-package`, React Native's tools) |
+| `cross-spawn@^7.0.0` → 7.1.2 | command injection on Windows (install-time only: `patch-package`, React Native's tools); 7.1.2, not 7.1.0, because it closes gaps in 7.1.0's Windows escaping |
 | `protobufjs@^7.0.0` → 7.6.6 | code injection and denial of service (the Trezor packages; not in the built page) |
-| `toml` → 5.0.1 | prototype pollution and denial of service; same `parse()`, stricter about huge integers (nothing here parses TOML) |
-| `valibot@^1.0.0` → 1.5.0 | a slow emoji check (`sats-connect`) |
+| `toml` → 5.0.1 | prototype pollution and denial of service; a new major version (above), and nothing here parses TOML |
+| `valibot@<1.2.0` → 1.5.0 | a slow emoji check, in the 1.1.0 that `sats-connect` and `@sats-connect/core` pin; this code ships in the page. Sodax's own 1.4.2 (`@sodax/sdk`, `@sodax/bridge-api`, `@sodax/swaps-api`) is not affected and stays |
 | `ws@^7.0.0` → 7.5.14, `ws@^8.0.0` → 8.23.0 | memory exhaustion (Node only: browsers use their own WebSocket) |
-| `zod` → 4.6.7 | memory exhaustion; only an optional peer of `abitype`, not in the built page |
 
-`happy-dom` (tests) and `patch-package` (whose `tmp` had a path traversal) were raised directly. Two packages have no
-fixed release that fits, and are for Sodax's team: `bigint-buffer` (no fixed release at all; in the browser the kit uses
-its plain-JavaScript fallback, not the native code the advisory is about) and `decode-uri-component` 0.2.2 (the fix,
-0.5.1, is ESM-only, and WalletConnect 2.11's `query-string` loads it with `require`). One more limit: the Stellar SDK's
-browser build carries its own copy of axios 1.15.0 and toml 3.0.0 inside its file, so the overrides change the lockfile
-but not that copy; a newer Stellar SDK is the fix.
+`happy-dom` (tests) and `patch-package` (whose `tmp` had a path traversal) were raised directly.
+
+Code that ships in the page and changes with these overrides, so re-test what uses it (Bitcoin wallets through
+`sats-connect`, and PancakeSwap amounts in Sodax's SDK):
+
+- `valibot` 1.1.0 → 1.5.0 and `axios` 1.12.0 → 1.21.1 for `sats-connect` and `@sats-connect/core`
+- `bn.js` 5.2.1 → 5.2.5 for `@pancakeswap/swap-sdk-core`
+- in the root sample: `axios` 1.21.0 → 1.21.1 (the Injective and Cosmos libraries) and `bn.js` 5.2.1 → 5.2.5 for
+  `@pancakeswap/swap-sdk-core`
+
+These need a change upstream, as no fixed release fits here: `bigint-buffer` (no fixed release at all; in the browser
+the kit uses its plain-JavaScript fallback, not the native code the advisory is about), `decode-uri-component` 0.2.2
+(the fix, 0.5.1, is ESM-only, and WalletConnect 2.11's `query-string` loads it with `require`) and `zod` 3.22.4 (the fix
+is 4.6.6, a new major version, and `@reown/appkit-wallet` pins 3.22.4; zod is not in the built page). Also: the Stellar
+SDK's browser build carries its own copy of axios 1.15.0 and toml 3.0.0 inside its file, so the overrides change the
+lockfile but not that copy; Stellar SDK 16 or later (axios 1.20.0, no toml) is the fix.
 
 ## What Journear Passport's SDK needs from the page
 

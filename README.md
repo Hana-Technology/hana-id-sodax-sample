@@ -345,13 +345,19 @@ After replacing the tarballs, run `npm install` and restart `npm run dev` with `
 
 GitHub's dependency warnings for this folder all come through `@sodax/sdk` (its Solana, Injective, PancakeSwap and
 Stellar libraries), not through the Journear SDK, which needs only four small libraries. `package.json` raises the ones
-with a fixed release in the same major version, with `overrides` (checked 2026-12-03; `npm ci`, the tests, the type
-check and the build pass with them): `axios@^1.0.0` → 1.21.1 (proxy, redirect and prototype-pollution advisories, most
-only in Node), `bn.js@^5.0.0` → 5.2.5 (an infinite loop), `ws@^7.0.0` → 7.5.14 and `ws@^8.0.0` → 8.23.0 (memory
-exhaustion; Node only, browsers use their own WebSocket), and `toml` → 5.0.1 (prototype pollution and denial of service;
-same `parse()`, and nothing here parses TOML). Left for Sodax's team: `bigint-buffer` (no fixed release; the browser
-uses its plain-JavaScript fallback, not the native code the advisory is about), and the Stellar SDK's browser build,
-which carries its own copies of axios 1.15.0 and toml 3.0.0 that no override reaches.
+that have a fixed release the packages using them can take, with `overrides` (checked 2026-12-03; `npm ci`, the tests,
+the type check and the build pass with them): `axios@^1.0.0` → 1.21.1 (proxy, redirect and prototype-pollution
+advisories, most only in Node), `bn.js@^5.0.0` → 5.2.5 (an infinite loop), `ws@^7.0.0` → 7.5.14 and `ws@^8.0.0` →
+8.23.0 (memory exhaustion; Node only, browsers use their own WebSocket), all in the same major version, and `toml` →
+5.0.1 (prototype pollution and denial of service). `toml` moves from 3 to 5, a new major version: `parse()` works the
+same (the new one refuses integers too large for JavaScript), and nothing here parses TOML.
+
+Code that ships in the page and changes with these overrides, so re-test Sodax's swaps and PancakeSwap amounts: `axios`
+1.21.0 → 1.21.1 (the Injective and Cosmos libraries) and `bn.js` 5.2.1 → 5.2.5 (`@pancakeswap/swap-sdk-core`).
+
+These need a change upstream: `bigint-buffer` (no fixed release; the browser uses its plain-JavaScript fallback, not the
+native code the advisory is about), and the Stellar SDK's browser build, which carries its own copies of axios 1.15.0
+and toml 3.0.0 that no override reaches (Stellar SDK 16 or later is the fix).
 
 ## How the pages map to Journear's partner guide
 
