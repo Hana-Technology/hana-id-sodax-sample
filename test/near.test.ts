@@ -239,10 +239,10 @@ describe('NEAR errors in plain words', () => {
 
   it('names the relayer’s refusals and keeps the request ID', () => {
     const info = describeError(relayError(4100, 409, 'near_account_unrecorded'));
-    expect(info.hint).toMatch(/still setting up your NEAR account/);
+    expect(info.hint).toBe('Journear is still setting up your account for this app. Try again in a few seconds.');
     expect(info.requestId).toBe('req_123');
-    expect(describeError(relayError(4100, 400, 'receiver_not_allowed')).hint).toMatch(/pays only for calls to the contracts Journear allows/);
-    expect(describeError(new HanaError(4100, 'x', { reason: 'near_key_unknown' })).hint).toMatch(/isn’t on testnet yet/);
+    expect(describeError(relayError(4100, 400, 'receiver_not_allowed')).hint).toBe('Journear doesn’t pay the fee for this kind of request. Nothing was sent.');
+    expect(describeError(new HanaError(4100, 'x', { reason: 'near_key_unknown' })).hint).toBe('Your account isn’t set up yet, so nothing was signed. Try again in a moment.');
     expect(describeError(relayError('api_unavailable', 503, 'relay_budget_exhausted')).hint).toMatch(/tomorrow/);
   });
 

@@ -13,7 +13,7 @@ the tarballs Journear hands over, and only what Journear's partner documentation
 |---|---|---|
 | 1 | Connect | `HanaProvider`, sign in with Google or email, sign-in progress and cancel, session restore on reload, log out |
 | 2 | Wallet | The user's EVM and Stellar addresses, testnet balances, the same wallets' mainnet balances, the Support ID |
-| 3 | Sign | `personal_sign`, a Base Sepolia transaction (`eth_signTransaction`, optional broadcast), a Stellar message, each through Journear's approval window |
+| 3 | Sign | `personal_sign`, a Base Sepolia transaction (`eth_signTransaction`, optional broadcast), a Stellar message, each through Journear's approval window; "Check in with no network fee" (`hana.evm`, SDK 0.5.0) only when Journear offers it ([below](#check-in-with-no-network-fee)) |
 | 4 | Identity token | `useIdentityToken()`, its claims (decoded for display), "Share my email" (`useEmailSharing()`, the `email` claim), and a backend (`server/`) that verifies it (a build with no backend shows a note instead) |
 | 5 | NEAR | The user's NEAR testnet account (`hana.near`, SDK 0.4.0); "Write with no NEAR" to a guestbook (`hana.near.activate`, a NEP-366 delegate action, `signDelegateAction`, `relay`) and its latest messages; a NEP-413 message (`signMessage`), checked locally. Testnet only ([below](#near-step-5)) |
 | 6 | Balances | ETH, USDC, EURC on Base and XLM, USDC, EURC on Stellar (mainnet), USD values, Stellar trustlines and "Add USDC trustline" |
@@ -22,6 +22,11 @@ the tarballs Journear hands over, and only what Journear's partner documentation
 Every action sits next to the code that runs it, and the SDK calls live in small modules you can lift into your own
 app: `src/hana/` (Journear, NEAR in `src/hana/near.ts`), `src/identity/` and `server/` (identity token),
 `src/sodax/` (Sodax), `src/balances/` (balances and prices).
+
+A separate example, for Sodax's own developers, lives in [`examples/sodax-wallet-kit/`](examples/sodax-wallet-kit/):
+Journear Passport offered as one more wallet inside Sodax's wallet kit (`@sodax/wallet-sdk-react`), switched on per
+partner, with its own `package.json` (the kit needs React 19) and the same tarballs from `vendor/`. Its dev server also
+uses `http://localhost:5173` (the address the test app allows), so run one of the two at a time.
 
 > **Journear Passport was called Hana ID.** The page, this README and the error texts use the new names ("Journear
 > Passport", "Journear" for the company, "Passport Home"). The SDK packages and their symbols keep their old names:
@@ -130,7 +135,9 @@ npm test                        # unit tests (no network): config, errors, which
                                 # and passes WCAG AA, and NEAR: its config, the guestbook text rule, untrusted
                                 # messages (made safe, rendered as text), key and guestbook reads against a fake RPC,
                                 # the delegate action's bytes and nonce, activation, the near_account_unrecorded
-                                # retry, NEP-413 checking, the relayer's errors
+                                # retry, NEP-413 checking, the relayer's errors; which error sentence shows (the SDK's
+                                # userMessage or the sample's), the sign-in results the user chose (login_cancelled),
+                                # and the check-in's gate (hidden unless Journear offers free network fees) and panel
 npm run build                   # production build into dist/
 ```
 
@@ -139,7 +146,7 @@ npm run build                   # production build into dist/
 | Variable | Used by | What |
 |---|---|---|
 | `VITE_HANA_PUBLISHABLE_KEY` | page | Your `pk_test_…` key |
-| `VITE_HANA_ENVIRONMENT` | page | `sandbox-dev` (NEAR testnet), the environment this sample uses (`HANA_ENVIRONMENTS` lists what SDK 0.4.1 ships) |
+| `VITE_HANA_ENVIRONMENT` | page | `sandbox-dev` (NEAR testnet), the environment this sample uses (`HANA_ENVIRONMENTS` lists what SDK 0.5.1 ships: `sandbox-dev` only) |
 | `VITE_BASE_SEPOLIA_RPC` | page | Optional: your own Base Sepolia RPC (default `https://sepolia.base.org`) |
 | `VITE_BASE_RPC` | page | Optional: your own Base mainnet RPC (default `https://mainnet.base.org`) |
 | `VITE_STELLAR_HORIZON` | page | Optional: your own Stellar mainnet Horizon (default `https://horizon.stellar.org`) |
@@ -184,8 +191,22 @@ for Journear's errors. The page never retries by itself: trying again is the use
 | Any message | "rate limit", "quota", "service unavailable", "temporarily blocked" |
 
 Everything else keeps its own message: `api_unavailable` with `mainnet_demo_unconfirmed` ("try again in a few
-seconds"), `path_disputed` or `consent_not_recorded`, `identity_unavailable` with `no_share`, Journear's own `busy` (a
-sign-in or key export is in progress), the mainnet refusals, and Sodax's solver refusals.
+seconds"), `path_disputed` or `consent_not_recorded`, `identity_unavailable` with `no_share`, Journear's own `busy`
+(another sign-in, export or action for this wallet is in progress), the mainnet refusals, and Sodax's solver refusals.
+
+**Which sentence a Journear error shows** (SDK 0.5.0, the guide's section 13 "What to show your user";
+`src/hana/errors.ts` `describeError`). Journear's errors carry `error.userMessage`, a plain sentence the SDK works out
+from the code and `data.reason` alone, and `userMessageFor(code, data)` gives the same for an error a library rebuilt
+(the Journear code in `data.code`). The notices show it, except where the sample knows more: the long limits below
+(with the wait), a mainnet demo refusal (Journear's internal demo, which the SDK has no sentence for), and a reason the
+SDK words only by its code while the sample has a closer line (some NEAR relayer reasons, email sharing being off for
+the app, the vault's load reasons). An error that isn't Journear's (Sodax, an RPC) keeps the sample's own text. The
+sample matches only codes and reasons, never either text: both may be reworded.
+
+**A sign-in the user stopped** isn't shown as an error (`src/hana/login.ts` `loginOutcome`): `login_cancelled` (the
+window closed, Cancel sign-in, `link_remove` when the user chose to remove this sign-in from the wallet it was linked
+to, or a new Google user who didn't share the email address) gets a calm note, the last one pointing at "Continue with
+email". `link_pending` keeps the error notice and says from when the sign-in can open the wallet.
 
 **Limits with a longer wait** get their own message instead, since "a few minutes" would understate them
 (`src/hana/errors.ts` `limitText`, for the call the page names):
@@ -198,7 +219,7 @@ sign-in or key export is in progress), the mainnet refusals, and Sodax's solver 
 | The same, `data.reason: 'app_budget_exhausted'` | the app's daily NEAR budget at the relayer | "This app has used up today's free NEAR writes. Please try again tomorrow (UTC)." |
 
 If the error carries a retry time (`retryAfterMs`, `retryAfterS` or `retryAtMs` in `data`), the message says "Please
-try again in about N minutes" instead. SDK 0.4.1's NEAR relay refusals carry `retryAfterS`; other `rate_limited` errors carry none. A key export's limit is normally
+try again in about N minutes" instead. Since SDK 0.4.1 the NEAR relay refusals carry `retryAfterS` (and from 0.5.0 a gas-free action's refusals can too); other `rate_limited` errors carry none. A key export's limit is normally
 shown in Journear's export window, not returned to the page (`exportKey()` has already resolved by then), so the Wallet
 page also states it up front.
 
@@ -219,23 +240,69 @@ same (`src/hana/errors.ts`, `4900:signed_out`). A `disconnect` without a reason 
 The `@hana-id/*` packages aren't on a registry yet, so Journear sends tarballs of one release and you commit them:
 
 ```
-vendor/hana-id-core-0.4.1.tgz     always (the others depend on it); @hana-id/core/near: the NEAR borsh codec, nearDelegateNonce
-vendor/hana-id-web-0.4.1.tgz      createHana, the EIP-1193 provider, the Stellar signer, the NEAR signer (hana.near)
-vendor/hana-id-react-0.4.1.tgz    HanaProvider, useHana, useWallet, useIdentityToken, useEmailSharing, useMainnetDemo
-vendor/hana-id-sodax-0.4.1.tgz    the Sodax wallet providers
+vendor/hana-id-core-0.5.1.tgz     always (the others depend on it); @hana-id/core/near: the NEAR borsh codec, nearDelegateNonce
+vendor/hana-id-web-0.5.1.tgz      createHana, the EIP-1193 provider, the Stellar signer, the NEAR signer (hana.near), gas-free EVM actions (hana.evm)
+vendor/hana-id-react-0.5.1.tgz    HanaProvider, useHana, useWallet, useIdentityToken, useEmailSharing, useMainnetDemo
+vendor/hana-id-sodax-0.5.1.tgz    the Sodax wallet providers
 vendor/SHA256SUMS                 check with: (cd vendor && shasum -a 256 -c SHA256SUMS)
 ```
 
 Check them against Journear's checksums before you commit them (the guide's section 2: `shasum -a 256 *.tgz`).
-`package.json` depends on them by path (`"@hana-id/web": "file:vendor/hana-id-web-0.4.1.tgz"`), so every install gets
-the same bytes, and plain `npm install` installs all four (the guide's `npm install ./hana-id-core-0.4.1.tgz …` lines
+`package.json` depends on them by path (`"@hana-id/web": "file:vendor/hana-id-web-0.5.1.tgz"`), so every install gets
+the same bytes, and plain `npm install` installs all four (the guide's `npm install ./hana-id-core-0.5.1.tgz …` lines
 are how you add them to your own app). Install all four together: `@hana-id/web` and `@hana-id/sodax` depend on
 `@hana-id/core`, and npm would otherwise look for it on the registry. `@hana-id/sodax` also needs the `@sodax/types`
 your `@sodax/sdk` pins (2.2.0 here).
 
-These are SDK **0.4.1**, packed from Journear's hana-id repository at `develop` @ `35bc103e` (2026-11-12: PR 55, SDK
-0.4.1, D790) with the guide's steps (`pnpm run pack:check` passing, then `pnpm pack` for each package). hana-id has no
-release tags yet, so the release commit on `develop` identifies them; check `SHA256SUMS` against what Journear sends.
+These are SDK **0.5.1**, packed from Journear's hana-id repository at commit `ebaff575` (2026-12-02) with the partner
+guide's steps (`pnpm run pack:check` passing, then `pnpm pack` for each package). 0.5.1 isn't on a registry yet: until
+it is, the files in `vendor/` are the ones to use. There are no SDK release tags yet, so the commit identifies them;
+`vendor/SHA256SUMS` holds the checksums (core `1beeaa0a…`, web `92d08b4d…`, react `aed1faaa…`, sodax `993e2bb9…`).
+Each package has the same files as in 0.5.0; only `@hana-id/web`'s code changed (core, react and sodax differ only in
+their version number).
+
+0.5.1 over 0.5.0 (the guide's 0.5.1 release notes): **one behaviour changed**, and code written for 0.5.0 builds as
+it is.
+
+- A disconnect on EVM now signs the user out. `hana.ethereum` answers `wallet_revokePermissions` naming `eth_accounts`
+  (what wagmi's `disconnect` sends) by doing what `hana.logout()` does, and returns `null` (0.5.0 answered 4200, so a
+  disconnect only forgot the connection on the page, and the next connect came back at once with the same account).
+  The user has one sign-in for every chain, so it signs them out of Stellar and NEAR on your site too, in every tab.
+  The next connect opens the sign-in window, where Google shows its account chooser.
+- `eth_accounts` and `eth_requestAccounts` asked while a sign-out is running wait for it (5 seconds at most), so a
+  connect right after a disconnect normally asks for a new sign-in. After that wait the sign-in window can't open from
+  the click, so Journear Passport shows its sign-in button in the page instead.
+- From Journear's side, with every SDK version, once Journear's hosted side is updated (on the hosted test environment,
+  from 2026-12-03): `await hana.logout()` finishes as soon as this device is signed out, and Journear's servers are
+  told right after; before that update a sign-out also waits for the servers. Rarely, `logout()` rejects with
+  `storage_unavailable` and `data.reason: 'logout_incomplete'` (the browser kept the saved sign-in and Journear
+  couldn't be reached): the user is signed out in that tab, and the Connect page's "Log out" shows the SDK's sentence
+  (`userMessage`) like any other error.
+
+**Upgrading from 0.5.0 to 0.5.1** (the guide's steps, in short):
+
+1. Replace the four tarballs together, check them against the new `SHA256SUMS`, run `npm install`, and clear Vite's
+   cache (delete `node_modules/.vite`, or start `npm run dev -- --force`), or it keeps serving the old SDK.
+2. If your "Disconnect" calls wagmi's `disconnect` (or anything else that sends `wallet_revokePermissions` for
+   `eth_accounts`): it now signs the user out of your site, in every tab and on every chain, and the next "Connect"
+   asks them to sign in again. To keep them signed in, don't call wagmi's `disconnect`: hide the wallet on your side
+   instead. This sample's main app doesn't use wagmi, so nothing changes in it; `examples/sodax-wallet-kit/` does (its
+   README, "Signing out").
+3. Nothing else: everything else behaves as in 0.5.0. This sample built and passed its tests on 0.5.1 before any other
+   change.
+
+0.5.0's later builds added one EIP-6963 announcement per page (`hana.eip6963`), `hana.destroy()` and
+`hana.destroyed`, the Stellar Wallets Kit module's `productId` option and `JOURNEAR_PASSPORT_MODULE_ID`, typed sponsor
+reasons, and closer plain sentences in `userMessage`.
+0.5.0 over 0.4.1: **nothing breaks** (this sample built and passed its tests on 0.5.0 before any other change).
+New: gas-free EVM actions, `hana.evm.sendSponsored({ chainId, calls })`, `hana.evm.sponsorship(chainId)` and
+`hana.evm.sponsoredChains` (Journear pays the network fee for calls it has allowed for the app; off until Journear
+turns it on, and no environment offers it yet), with EIP-5792 `wallet_sendCalls`, `wallet_getCallsStatus` and
+`wallet_getCapabilities` on `hana.ethereum` doing the same for viem and wagmi; every error carries `userMessage`, a
+plain sentence to show the user (`message` stays the developer's), and `userMessageFor(code, data)` gives it for a code
+read elsewhere; the packages carry licences (web, react and sodax Apache-2.0; core Journear's BSL 1.1 for now). The
+sample uses all three: its error notices show `userMessage` ([above](#when-a-service-is-busy)), and the Sign page has a
+"Check in with no network fee" example that appears only when Journear offers it ([below](#check-in-with-no-network-fee)).
 0.4.1 over 0.4.0: the Journear Passport names (the wallet pickers show "Journear Passport"; codes and symbols
 unchanged, so match on codes, never on messages, as this sample does), the user's shared name (`hana.getProfile()`,
 `useProfile()`), the NEAR relay's refusals carry `transactionHash`, `nearReason` and `retryAfterS`, and the
@@ -256,7 +323,7 @@ After replacing the tarballs, run `npm install` and restart `npm run dev` with `
 |---|---|
 | Connect | 1 "Your app and the partner portal", 3 "Create the client", 4 "Log in, log out" (email login, sessions), 10 "React" |
 | Wallet | 3 (`hana.addresses`), 4 "Support ID" and `exportKey`, 12 "Test and live keys" |
-| Sign | 8 "Signing" (EVM, Stellar), 5 (popups and clicks) |
+| Sign | 8 "Signing" (EVM, Stellar, "Gas-free actions"), 5 (popups and clicks), 13 "What to show your user" |
 | Identity token | 15 "Identity token (your backend)", "Email sharing" and "Support ID from the `sub`"; `server/verify.ts` is its "Verify it (Node, jose)" code |
 | NEAR | 8 "Signing", "NEAR" (the account, gasless with `relay` and `activate`, NEP-413), 5 (popups and clicks), 12 (a test app signs NEAR testnet only) |
 | Balances | 3 (`hana.addresses`); balances are chain reads, not Journear calls; the trustline is 8 "Signing" (Stellar) through 11 |
@@ -275,6 +342,33 @@ Three things the guide asks of every page, which this sample follows:
   `https://rpc.testnet.near.org`) and Journear's API, `https://hana-id-api-sandbox-dev.tingtc.workers.dev`
   (`hana.near.relay` and `activate` call it from your page). The dev server and this sample's `public/_headers` set no
   CSP, so nothing here blocks them.
+
+## Check in with no network fee
+
+SDK 0.5.0 adds **gas-free actions**: Journear's relayer sends contract calls for the user and Journear pays the network
+fee, after the user approves them in Journear's window (never automatically). The Sign page has a small example,
+"Check in with no network fee" (`src/pages/CheckInPanel.tsx`, its logic in `src/hana/sponsor.ts`): one button that
+calls `checkIn()` on Journear's demo CheckIn contract with `hana.evm.sendSponsored`, in the click, and links the
+transaction once it ran.
+
+**It appears only when Journear offers it**, and renders nothing otherwise: the user is signed in, `hana.ready` has
+resolved (the chains Journear pays on arrive with it), `hana.evm.sponsoredChains` includes Base Sepolia, a check-in
+contract is pinned for Base Sepolia in `@hana-id/core` (`DEMO_CHECK_IN`), and `hana.evm.sponsorship(84532)` answers
+`available: true` for this app now. Any failed check hides it. Today none of that holds on sandbox-dev (no Journear
+environment pays network fees yet, and the check-in contract is pinned only for the local test chain), so the Sign page
+looks and works exactly as before. Free network fees are off by default and only for the contracts and functions
+Journear allows for your app: ask Journear to add yours, and put it in `checkInTarget`. A refusal shows the SDK's
+sentence (`userMessage`), for example "Journear’s free network fees for this app are used up for today. Try again
+tomorrow."
+
+### Running against hana-id's local stack
+
+Not with these tarballs. The 0.5.1 `@hana-id/web` knows one environment, `sandbox-dev` (`HANA_ENVIRONMENTS`), and
+`createHana` throws for any other name. hana-id's local stack (`apps/e2e`, env `local-e2e`, the only place gas-free
+actions run today, on a mocked chain 31337) deliberately keeps its env out of the packed SDK and builds its own pages for
+its Playwright suite. Running this sample against it would need a `@hana-id/web` tarball built with that env, the stack
+up, `http://localhost:5173` allowed for a local app, and chain 31337 in this sample's `evm.chains`; hana-id's own
+end-to-end tests (`apps/e2e/tests/evm-sponsor.spec.ts`) cover that path instead.
 
 ## NEAR (step 5)
 
@@ -579,8 +673,8 @@ The colours are derived from Sodax's public palette: the CSS custom properties s
 <https://sodax.com> (cherry-soda `#a55c55`, cherry-dark `#964d48`, cherry-brighter `#e3bebb`, yellow-soda `#ffd92f`,
 espresso `#483434`, charcoal `#1d1414`, almost-white `#f8f3f3`, clay `#6b5c5b`), adjusted where needed for WCAG AA
 contrast, with light and dark themes following the system setting (the header's switch overrides it). This is a
-Journear Passport sample, not a Sodax product: it uses no Sodax logo or wordmark (TODO for the Sodax team: supply logo
-assets and usage terms if you want them shown). Type is Schibsted Grotesk and JetBrains Mono, icons are Phosphor, all
+Journear Passport sample, not a Sodax product: it uses no Sodax logo or wordmark. If you want Sodax's logo shown, send us the
+assets and usage terms. Type is Schibsted Grotesk and JetBrains Mono, icons are Phosphor, all
 installed from npm (no CDN).
 
 ### Journear Passport's own elements
@@ -612,7 +706,8 @@ src/
   tokens.ts             the demo tokens (addresses, issuers, sources) and the check against Sodax's config
   hana/                 config (key, environment, chains, mainnet endpoints, NEAR testnet), errors, the mainnet
                         demo state, EVM, Stellar and NEAR helpers (near.ts: reads, the guestbook, the delegate
-                        action, the relayer retry, NEP-413 checking)
+                        action, the relayer retry, NEP-413 checking), login.ts (a stopped sign-in), sponsor.ts (the
+                        gas-free check-in and its gate)
   identity/             token decoding for display, the call to the backend
   balances/             Base (viem) and Stellar (Horizon) balance readers, formatting, the balances hook and panel,
                         the read-only preview addresses, explorer links

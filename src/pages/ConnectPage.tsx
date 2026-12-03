@@ -2,6 +2,7 @@ import { useHana } from '@hana-id/react';
 import type { HanaError } from '@hana-id/web';
 import { ArrowClockwise, CheckCircle, Circle, CircleNotch, EnvelopeSimple, GoogleLogo, SignOut } from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
+import { loginOutcome } from '../hana/login';
 import { useHanaEvent } from '../hana/useHanaEvent';
 import { useProgress } from '../progress';
 import { href } from '../route';
@@ -68,6 +69,23 @@ export function signInSteps(stages: string[]): SignInStep[] {
 function formatTime(ms: number | null | undefined): string {
   if (!ms) return 'unknown';
   return new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+/** A rejected login(): a calm note when the user stopped it themselves, else the error notice (src/hana/login.ts). */
+function LoginErrorNotice({ error }: { error: unknown }) {
+  const outcome = loginOutcome(error, (ms) => formatTime(ms));
+  if (outcome.kind === 'note')
+    return (
+      <Notice tone="info">
+        <p>{outcome.text}</p>
+      </Notice>
+    );
+  return (
+    <>
+      <ErrorNotice error={error} title="Sign-in didn’t finish." />
+      {outcome.extra ? <p className="help">{outcome.extra}</p> : null}
+    </>
+  );
 }
 
 export function ConnectPage() {
@@ -142,7 +160,7 @@ export function ConnectPage() {
                 Continue with email
               </button>
             </div>
-            {loginError ? <ErrorNotice error={loginError} title="Sign-in didn’t finish." /> : null}
+            {loginError ? <LoginErrorNotice error={loginError} /> : null}
           </>
         ) : null}
 
