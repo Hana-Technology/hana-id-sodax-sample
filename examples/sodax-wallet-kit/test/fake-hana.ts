@@ -21,7 +21,16 @@
 //   After waiting for a sign-out, the browser no longer lets the window open from the click, so the sign-in goes
 //   through Journear Passport's in-page "Sign in with Journear Passport" button instead (`signIns.via` says which);
 //   `wallet_requestPermissions` is 4200, as in the real SDK, so wagmi goes on to `eth_requestAccounts`;
-// - a Stellar signature while signed out fails with the vault's "Not logged in" (4100).
+// - a Stellar signature while signed out fails with the vault's "Not logged in" (4100);
+// - `hana.addresses` (`{ evm, stellar }` while signed in, else null; known once `ready` has resolved) and the client's
+//   own `accountsChanged` event (`hana.on('accountsChanged', cb)`: the addresses, or null when the user is signed out,
+//   here or in another tab); `destroy()` drops its listeners;
+// - other tabs: a sign-out ends the session in every tab of the site (the real vault broadcasts it to the app's other
+//   tabs, whose clients then say `accountsChanged` null and their `hana.ethereum` `accountsChanged []`). A test that
+//   opens two "tabs" loads one copy of this module per tab (`vi.resetModules()`); the copies find each other through
+//   `globalThis`. All tabs share one window here, which real tabs don't: a tab's EIP-6963 entry answers
+//   `eip6963:requestProvider` only while `globalThis.__fakeHanaTab` names that tab (see `tab` below), so a tab loaded
+//   later doesn't pick up an earlier tab's wallet.
 // Every client the test creates is kept in `clients`, so a test can count the live ones.
 
 export const RDNS = 'dev.workers.tingtc.hana-id-auth-sandbox-dev';
@@ -52,6 +61,12 @@ export const logoutDelay = { ms: 0 };
 export const logoutFails = { value: false };
 
 type Listener = (...args: unknown[]) => void;
+
+// The tab this copy of the module belongs to (see the header): the value of `globalThis.__fakeHanaTab` when it loaded.
+const tabs = globalThis as { __fakeHanaTab?: string; __fakeHanaClients?: Set<FakeClient> };
+const tab = tabs.__fakeHanaTab;
+/** Every client of every tab, for a sign-out to reach the other tabs (as the vault's broadcast does). */
+const everyTab = (tabs.__fakeHanaClients ??= new Set<FakeClient>());
 
 // Counts how often this module is evaluated: in a test that reloads the page (`vi.resetModules()`), a load of the
 // add-on that never imports the SDK leaves it unchanged.
@@ -107,6 +122,8 @@ interface Host {
   logout(): Promise<void>;
   /** The client's sign-outs in flight, settling when they have; null when none. */
   signingOut(): Promise<void> | null;
+  /** The client takes the device's sign-in as it is now (after a sign-in). */
+  refresh(): void;
 }
 
 const disconnected = () => rpcError(4900, 'The Journear Passport vault is disconnected');
@@ -139,6 +156,7 @@ class FakeEthereum extends Emitter {
         const waited = await this.#signOutWait();
         if (this.retired) throw disconnected();
         const evm = (account() ?? signIn(waited ? 'button' : 'window')).evm;
+        this.host.refresh();
         if (this.accounts.join() !== evm) {
           this.accounts = [evm];
           this.say('accountsChanged', [evm]);
@@ -249,9 +267,13 @@ type Detail = { info: { uuid: string; name: string; icon: string; rdns: string }
 // The page's entry, in module memory: a page load (a new module) starts without one.
 let entry: Detail | undefined;
 const announce = () => window.dispatchEvent(new CustomEvent('eip6963:announceProvider', { detail: entry }));
+/** `eip6963:requestProvider`: answered by the tab being loaded only (all tabs share one window here). */
+const answer = () => {
+  if (tabs.__fakeHanaTab === tab) announce();
+};
 
 export class FakeClient {
-  readonly ethereum = new FakeEthereum({ logout: () => this.logout(), signingOut: () => this.#signingOut() });
+  readonly ethereum = new FakeEthereum({ logout: () => this.logout(), signingOut: () => this.#signingOut(), refresh: () => this.refresh() });
   readonly ready: Promise<void>;
   readonly frame: HTMLIFrameElement;
   destroyed = false;
@@ -266,16 +288,57 @@ export class FakeClient {
       info: Object.freeze({ uuid: crypto.randomUUID(), name: NAME, icon: 'data:image/svg+xml,<svg/>', rdns: RDNS }),
       provider: new EntryProvider(),
     });
-    if (live().length === 0) window.addEventListener('eip6963:requestProvider', announce);
+    if (live().length === 0) window.addEventListener('eip6963:requestProvider', answer);
     clients.push(this);
+    everyTab.add(this);
     entry.provider.bind(this.ethereum);
     announce();
     const fail = failNextStart.value;
     failNextStart.value = false;
     this.ready = fail
       ? Promise.reject(Object.assign(new Error('This web address is not registered for the app'), { code: 'origin_not_allowed' }))
-      : Promise.resolve().then(() => this.ethereum.ready());
+      : Promise.resolve().then(() => {
+          this.ethereum.ready();
+          this.refresh();
+        });
     this.ready.catch(() => undefined);
+  }
+
+  // The client's own events (`hana.on`), apart from `hana.ethereum`'s.
+  readonly #events = new (class extends Emitter {
+    say(event: string, ...args: unknown[]) {
+      this.emit(event, ...args);
+    }
+  })();
+  #addresses: Account | null = null;
+
+  /** `{ evm, stellar }` while signed in, else null (as the real client's, once `ready` has resolved). */
+  get addresses(): Account | null {
+    return this.#addresses === null ? null : { ...this.#addresses };
+  }
+  on(event: 'accountsChanged', f: (addresses: Account | null) => void): this {
+    this.#events.on(event, f as Listener);
+    return this;
+  }
+  off(event: 'accountsChanged', f: (addresses: Account | null) => void): this {
+    this.#events.removeListener(event, f as Listener);
+    return this;
+  }
+  /** Takes the device's sign-in as it is now; says `accountsChanged` if it changed. */
+  refresh() {
+    if (this.destroyed) return;
+    const now = account();
+    if (now?.evm === this.#addresses?.evm && now?.stellar === this.#addresses?.stellar) return;
+    this.#addresses = now === null ? null : { ...now };
+    this.#events.say('accountsChanged', this.addresses);
+  }
+  /** Another tab signed the user out: this tab's session ends too. */
+  signedOutElsewhere() {
+    if (this.ethereum.accounts.length) {
+      this.ethereum.accounts = [];
+      this.ethereum.say('accountsChanged', []);
+    }
+    this.refresh();
   }
 
   get eip6963(): Detail {
@@ -303,6 +366,8 @@ export class FakeClient {
       this.ethereum.accounts = [];
       this.ethereum.say('accountsChanged', []);
     }
+    this.refresh();
+    for (const other of everyTab) if (other !== this && !other.destroyed) other.signedOutElsewhere();
   }
   #signingOut(): Promise<void> | null {
     return this.#loggingOut.size === 0 ? null : Promise.allSettled([...this.#loggingOut]).then(() => undefined);
@@ -314,8 +379,10 @@ export class FakeClient {
     const others = live();
     entry?.provider.bind(others[others.length - 1]?.ethereum ?? null);
     this.ethereum.retire();
-    if (others.length === 0) window.removeEventListener('eip6963:requestProvider', announce);
+    if (others.length === 0) window.removeEventListener('eip6963:requestProvider', answer);
     this.frame.remove();
+    everyTab.delete(this);
+    this.#events.removeAllListeners();
   }
 }
 
@@ -350,7 +417,9 @@ export class HanaIdModule {
   /** Signed out: the sign-in window first, as the SDK's `hana.stellar.getAddress()`. */
   async getAddress() {
     if (this.client.destroyed) throw new Error('The Journear Passport vault is disconnected');
-    return { address: (account() ?? signIn()).stellar };
+    const address = (account() ?? signIn()).stellar;
+    this.client.refresh();
+    return { address };
   }
   async signTransaction(): Promise<never> {
     throw new Error('not in tests');

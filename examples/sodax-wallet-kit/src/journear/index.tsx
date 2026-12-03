@@ -69,6 +69,21 @@ function createWallet([{ createHana }, swk]: Sdk, props: JournearPassportProps, 
   return { client, stellarModule: new swk.HanaIdModule(client, { productId: swk.JOURNEAR_PASSPORT_MODULE_ID }) };
 }
 
+/**
+ * Ends the kit's Stellar connection to this wallet, for a user who is signed out of Journear Passport. The Stellar
+ * Wallets Kit has no way for a wallet to say so, so without this the kit would go on showing the connection, and write
+ * it back to the browser's storage on its next change of any kind, where the next page load of any tab of the site
+ * reconnects it by asking the wallet for its address: for a signed-out user, a sign-in no click started.
+ *
+ * It uses the Stellar change's own calls, without asking the wallet (whose `disconnect()` would sign out again):
+ * taking the wallet out of the Stellar list forgets a connection to it, and a wallet already in the list goes straight
+ * back in (the list refresh the second call starts replaces the first's, so the list never shows it gone).
+ */
+function endStellarConnection(wallet: Wallet, listed: boolean): void {
+  void removeStellarWalletModules([JOURNEAR_PASSPORT_STELLAR_ID]);
+  if (listed) void addStellarWalletModules([wallet.stellarModule]);
+}
+
 /** The wallet goes: out of the Stellar list (a Stellar connection to it ends), and destroyed, so its
  * EIP-6963 provider ends an EVM connection and refuses everything until it is on again; its hidden frame goes. */
 function turnOff(wallet: Wallet | undefined): void {
@@ -82,25 +97,44 @@ function turnOff(wallet: Wallet | undefined): void {
  * Passport is in the EVM and Stellar wallet lists; when it turns off (or the component unmounts) a connection to it
  * ends, it leaves the Stellar list (hide its EVM entry with `isJournearPassportConnector`), and its hidden frame is
  * removed. The user stays signed in to Journear Passport on this device for this partner (as after closing the tab).
+ * When the user signs out of Journear Passport (a Disconnect on either chain, in any tab of the site, or the session's
+ * end), the kit's Stellar connection to it ends too, and a page load finding the user signed out doesn't reconnect it.
  */
 export function JournearPassport(props: JournearPassportProps): null {
   const propsRef = useRef(props);
   propsRef.current = props;
   const on = props.setting?.socialLogin === true && props.setting.publishableKey !== '';
   const key = on ? props.setting?.publishableKey : undefined;
+  // The kit's Stellar connection, as last rendered (the kit's store is read from the browser's storage at once).
+  const stellar = useXConnection({ xChainType: 'STELLAR' });
+  const stellarIsOurs = useRef(false);
+  stellarIsOurs.current = stellar?.xConnectorId === JOURNEAR_PASSPORT_STELLAR_ID;
 
   useEffect(() => {
     if (!key) return;
     let stopped = false; // Off, unmounted, or StrictMode's first mount: a late step does nothing.
     let wallet: Wallet | undefined;
+    let listed = false; // In the kit's Stellar list.
     importSdk()
       .then(sdk => {
         if (stopped) return;
-        wallet = createWallet(sdk, propsRef.current, key); // EVM: it announces itself now.
-        return wallet.client.ready;
+        const w = (wallet = createWallet(sdk, propsRef.current, key)); // EVM: it announces itself now.
+        // Signed out, here, in another tab of the site or by the session's end, ends the Stellar connection too (EVM
+        // hears it from the wallet itself, as from a browser wallet that locks). `destroy()` drops the listener.
+        w.client.on('accountsChanged', addresses => {
+          if (addresses === null && !stopped && stellarIsOurs.current) endStellarConnection(w, listed);
+        });
+        return w.client.ready;
       })
-      // Stellar: the kit gives a wallet 500 ms to say it is available, so add it once the hidden frame is up.
-      .then(() => (stopped || !wallet ? undefined : addStellarWalletModules([wallet.stellarModule])))
+      // Stellar: the kit gives a wallet 500 ms to say it is available, so add it once the hidden frame is up. The kit
+      // then reconnects a Stellar connection it remembers by asking the wallet for its address; for a signed-out user
+      // (known once `ready` has resolved) that would be a sign-in no click started, so the connection ends first.
+      .then(() => {
+        if (stopped || !wallet) return;
+        if (wallet.client.addresses === null && stellarIsOurs.current) endStellarConnection(wallet, false);
+        listed = true;
+        return addStellarWalletModules([wallet.stellarModule]);
+      })
       .catch(error => {
         if (stopped) return;
         propsRef.current.onError?.(error);
@@ -117,7 +151,6 @@ export function JournearPassport(props: JournearPassportProps): null {
   // forget it, without loading the SDK. (While the wallet is still listed, turning off does it.) EVM needs nothing:
   // wagmi finds no connector for the remembered connection, and the kit then clears its own.
   const loadedOff = props.setting !== undefined && !on;
-  const stellar = useXConnection({ xChainType: 'STELLAR' });
   const listed = useXConnectors({ xChainType: 'STELLAR' }).some(c => c.id === JOURNEAR_PASSPORT_STELLAR_ID);
   const remembered = loadedOff && !listed && stellar?.xConnectorId === JOURNEAR_PASSPORT_STELLAR_ID;
   const cleared = useRef(false); // Once, also under StrictMode's second mount.

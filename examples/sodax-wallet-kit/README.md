@@ -154,7 +154,7 @@ use a private window.
 4. **Switch it off and on (1:15–1:35).** In panel 1, flip **Partner A** off. Panel 3: "The connection ended, it left
    the Stellar list, the widget hides it from the EVM list, its hidden frame is gone." Flip it on again: "Back, once
    in each list, the same EVM entry as before, and connected again by itself: the user was still signed in."
-5. **The code (1:35–2:00).** Panel 4, tab 1: "This is all Sodax adds to its kit, one file of about 130 lines, like its
+5. **The code (1:35–2:00).** Panel 4, tab 1: "This is all Sodax adds to its kit, one file of about 160 lines, like its
    Privy add-on, and no reaching into wagmi." Click note 2 (the only place the SDK is loaded) and note 1 (what the
    kit's EVM list leaves out while the switch is off). Tab 2: "The widget writes one element." Tab 3: "A partner
    writes no code: they flip the switch; their site needs its web address registered and popups allowed." Tab 4:
@@ -265,11 +265,11 @@ repository), all three parts. Here, `patches/` applies the same change to the pu
 for another version of the kit. Once Sodax publishes the change, drop `patches/` and `patch-package` and move to that
 release.
 
-Not in the change: a Disconnect on EVM only signs the user out, but Sodax's kit still shows Stellar as connected
-("Signing out", below). A small change can't fix that in general. We propose these options to Sodax's team:
-disconnect every chain of a wallet together (what this widget does), clear the Stellar connection when a
-signature fails because the user is signed out, or ask the Stellar Wallets Kit's authors for a way for a wallet to say
-the user signed out (neither 1.9 nor 2.x has one).
+Not in the change: a way for a Stellar wallet to tell the kit that the user signed out (neither the Stellar Wallets
+Kit 1.9 nor 2.x has one). For Journear Passport the add-on does it itself ("Signing out", below), with the change's own
+calls. For other Stellar wallets a small change can't do it in general. We propose these options to Sodax's team:
+disconnect every chain of a wallet together (what this widget does), clear the Stellar connection when a signature
+fails because the user is signed out, or ask the Stellar Wallets Kit's authors for such a signal.
 
 ## What Journear Passport's SDK needs from the page
 
@@ -324,15 +324,23 @@ out, on EVM and on Stellar**:
   account chooser: the user can pick the same account or another one. A Connect pressed while a sign-out is still
   finishing waits for it (at most 5 seconds); the browser then no longer lets the sign-in window open from that click,
   so Journear Passport shows its "Sign in with Journear Passport" button in the page instead.
-- The sign-out covers this partner's site in every tab of the browser, not other sites.
+- The sign-out covers this partner's site in every tab of the browser, not other sites: the other tabs show nothing
+  connected, on every chain, as soon as Journear Passport tells them (normally within a second).
+- **A reload after a sign-out stays signed out**, in the tab that signed out and in the others, with no sign-in window
+  and no button: only the user's click starts a sign-in.
 
-**One case still shows something out of date: Disconnect on EVM only, while Stellar is connected too.** The user is
-signed out on every chain, but nothing tells the kit's Stellar part, so the kit still shows Stellar as connected. A
-Stellar signature then fails with "Not logged in", and no sign-in window opens. After a reload, the kit asks the wallet
-for its Stellar address by itself, outside a click; the browser blocks the sign-in window, so the wallet shows its
-"Sign in with Journear Passport" button in the page instead. This widget's Disconnect ends every chain at once (it
-disconnects Stellar too, which clears it), so its users never get there; a page that offers Disconnect per chain would.
-We describe this to Sodax rather than change it (above, "Not in the change").
+**How the kit's Stellar side hears of a sign-out.** The Stellar Wallets Kit gives a wallet no way to say the user has
+signed out, so without help the kit would go on showing a Stellar connection to Journear Passport after a sign-out
+that didn't start from its own Stellar Disconnect: a Disconnect on EVM only, a sign-out in another tab of the site, the
+end of the session. Worse, the kit keeps its connections in the browser's storage, which every tab of the site
+shares, and each tab writes its own copy there on every change: a tab still showing the connection writes it back, and
+the next page load of any tab reconnects it by asking the wallet for its address, which for a signed-out user is a
+sign-in no click started (the sign-in window if the browser lets it open, else the in-page button). So the add-on ends
+the kit's Stellar connection to Journear Passport itself, whenever the wallet says the user is signed out
+(`hana.on('accountsChanged')` with `null`), and on a page load where the user turns out to be signed out it forgets a
+remembered one before the kit can reconnect it (`hana.addresses`, known once the wallet is ready). It uses the Stellar
+change's own calls: `removeStellarWalletModules` forgets a connection to the wallet, and `addStellarWalletModules` puts
+it straight back in the list, without asking the wallet to sign out again.
 
 **The hosted side matters too.** The sign-out itself is done by Journear Passport's hosted side, not by the page. Once
 that side is updated (on the hosted test environment, `sandbox-dev`, from 2026-12-03), it ends the sign-out on the
@@ -389,10 +397,9 @@ the same number of times, so the stand-in can't drift from the real SDK. `test/j
   and the sign-out still finishes; the widget's Disconnect (every chain at once) leaves nothing connected and the user
   signed out;
 - Disconnect on EVM only signs the user out and the next Connect goes through sign-in; connected on both chains, it
-  ends the session, the kit still shows Stellar as connected and a Stellar signature fails with "Not logged in" (a
-  Stellar Disconnect then clears it); after it, the next Connect can pick another account (a new EVM and Stellar
-  address); a Connect pressed while the sign-out is still running waits for it, then asks for a new sign-in through
-  the in-page button;
+  ends the session and the kit's Stellar connection too (no second sign-out, no sign-in, the wallet still listed for
+  the next Connect); after it, the next Connect can pick another account (a new EVM and Stellar address); a Connect
+  pressed while the sign-out is still running waits for it, then asks for a new sign-in through the in-page button;
 - the stand-in answers `wallet_revokePermissions` as SDK 0.5.1 does (`null`, one sign-out for two calls at once,
   nothing for other permission names, -32602 for malformed requests);
 - while off, connecting through the kept connector fails with "Journear Passport is turned off on this page.";
@@ -401,6 +408,14 @@ the same number of times, so the stand-in can't drift from the real SDK. `test/j
 - with the switch off from the start, nothing of the SDK runs;
 - a wallet that can't start reports it once and leaves the lists;
 - unmounting removes the wallet, its frame and its listeners.
+
+`test/two-tabs.test.tsx` opens two tabs of the site (each its own copy of the kit, wagmi's config, the add-on and the
+stand-in, over one browser storage; the stand-in's sign-out reaches the other tab, as the real one's does) and checks:
+Disconnect in one tab ends the other tab's connections on every chain, with the wallet still in its lists and no
+sign-in started; a reload of the tab that signed out, after the other tab has written its copy of the kit's state,
+stays signed out with nothing connected, no Stellar connection stored and no sign-in started by the page load; a page
+load with a stored Stellar connection to Journear Passport while the user is signed out forgets it and starts no
+sign-in (Connect is then a click and a sign-in); signed in, it reconnects by itself as before.
 
 `test/stand-in.test.ts`, `test/hosted.test.ts` and `test/hosted-partner-b.test.tsx` check the stand-ins and the hosted
 copy: Partner A on and Partner B off to start; a flip changes the settings for that browser only (two visitors, and a

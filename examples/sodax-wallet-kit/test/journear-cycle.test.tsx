@@ -392,7 +392,7 @@ describe('JournearPassport in the kit: Disconnect on Stellar', () => {
 
 // Disconnect on EVM: wagmi's disconnect asks the wallet to give up its access (`wallet_revokePermissions`), and
 // Journear Passport's SDK 0.5.1 answers by signing the user out (`hana.logout()`), so the next Connect is a new sign-in.
-// Nothing tells the kit's Stellar part, so after an EVM-only Disconnect it still shows Stellar as connected.
+// The Stellar Wallets Kit has no way to tell the kit's Stellar part; the add-on does, from the wallet's own sign-out.
 describe('JournearPassport in the kit: Disconnect on EVM (SDK 0.5.1)', () => {
   const connectEvm = async (address = fake.ADDRESS) => {
     await probe.connect?.(probe.evm.find(c => c.name === fake.NAME) as IXConnector);
@@ -421,7 +421,7 @@ describe('JournearPassport in the kit: Disconnect on EVM (SDK 0.5.1)', () => {
     expect(fake.isSignedIn()).toBe(true);
   }, 30_000);
 
-  it('connected on both chains, ends the session; the kit still shows Stellar as connected, and it can no longer sign', async () => {
+  it('connected on both chains, ends the session, and the kit shows Stellar as ended too (the add-on tells it)', async () => {
     mount(ON);
     await listedOnce();
     await connectEvm();
@@ -432,20 +432,17 @@ describe('JournearPassport in the kit: Disconnect on EVM (SDK 0.5.1)', () => {
 
     await until('EVM ended', () => probe.evmAddress === undefined);
     expect(fake.isSignedIn(), 'the session has ended, for every chain').toBe(false);
+    // The Stellar Wallets Kit can't tell the kit; the add-on hears the wallet's sign-out and ends it there.
+    await until('Stellar ended', () => probe.stellarAddress === undefined);
     await settle();
-    // Nothing tells the kit's Stellar part: it still shows the Stellar address...
-    expect(probe.stellarAddress, 'the kit still shows Stellar as connected').toBe(fake.STELLAR_ADDRESS);
-    // ...and a Stellar signature fails with the wallet's "Not logged in" (no sign-in window opens).
-    const error = await probe.sign?.({ xChainType: 'STELLAR', message: 'hello' }).then(
-      () => undefined,
-      (e: unknown) => e,
-    );
-    expect(said(error)).toContain(fake.NOT_LOGGED_IN);
-    expect(fake.signIns.count).toBe(1);
+    expect(probe.stellarAddress, 'and it stays ended').toBeUndefined();
+    expect(ours(probe.stellar), 'still listed, ready for the next Connect').toBe(1);
+    expect(fake.signIns.count, 'no sign-in started').toBe(1);
+    expect(fake.live()[0]?.logouts, 'one sign-out: ending the Stellar connection does not sign out again').toBe(1);
 
-    // What this widget's Disconnect does (every chain at once) clears it: Stellar's Disconnect ends it in the kit too.
-    await probe.disconnect?.({ xChainType: 'STELLAR' });
-    expect(probe.stellarAddress).toBeUndefined();
+    // The next Connect on Stellar is the user's click, and a new sign-in.
+    await connectStellar();
+    expect(fake.signIns.count).toBe(2);
   }, 30_000);
 
   it('the next Connect can pick up a different account', async () => {
