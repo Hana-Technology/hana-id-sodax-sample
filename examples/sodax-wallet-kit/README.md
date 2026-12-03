@@ -154,7 +154,7 @@ use a private window.
 4. **Switch it off and on (1:15–1:35).** In panel 1, flip **Partner A** off. Panel 3: "The connection ended, it left
    the Stellar list, the widget hides it from the EVM list, its hidden frame is gone." Flip it on again: "Back, once
    in each list, the same EVM entry as before, and connected again by itself: the user was still signed in."
-5. **The code (1:35–2:00).** Panel 4, tab 1: "This is all Sodax adds to its kit, one file of about 160 lines, like its
+5. **The code (1:35–2:00).** Panel 4, tab 1: "This is all Sodax adds to its kit, one file of about 210 lines, like its
    Privy add-on, and no reaching into wagmi." Click note 2 (the only place the SDK is loaded) and note 1 (what the
    kit's EVM list leaves out while the switch is off). Tab 2: "The widget writes one element." Tab 3: "A partner
    writes no code: they flip the switch; their site needs its web address registered and popups allowed." Tab 4:
@@ -271,6 +271,13 @@ calls. For other Stellar wallets a small change can't do it in general. We propo
 disconnect every chain of a wallet together (what this widget does), clear the Stellar connection when a signature
 fails because the user is signed out, or ask the Stellar Wallets Kit's authors for such a signal.
 
+**A note for Sodax's team: the kit's storage and several tabs.** The kit keeps its connections in one entry of the
+browser's storage (`xwagmi-store`), which every tab of a site shares. Each tab writes the whole entry again on every
+change of its own state, and never reads what other tabs wrote. So a tab that is behind (it still shows a connection
+another tab ended) writes that connection back, and the next page load of any tab shows it again. This is true for
+every wallet in the kit, MetaMask included, not only Journear Passport. Our suggestion: have each tab read the entry
+again when another tab changes it (the browser's `storage` event, and the store's own `rehydrate()`).
+
 ## What Journear Passport's SDK needs from the page
 
 - **A registered web address.** The publishable key works only on the web addresses registered for the partner's app.
@@ -327,7 +334,12 @@ out, on EVM and on Stellar**:
 - The sign-out covers this partner's site in every tab of the browser, not other sites: the other tabs show nothing
   connected, on every chain, as soon as Journear Passport tells them (normally within a second).
 - **A reload after a sign-out stays signed out**, in the tab that signed out and in the others, with no sign-in window
-  and no button: only the user's click starts a sign-in.
+  and no button: only the user's click starts a sign-in. It doesn't show "Connected" first either, after a sign-out
+  the site heard of (below).
+- **Disconnect ends both chains together**, EVM and Stellar, whichever chain it was pressed on: decided by the Tech
+  Lead on 2026-12-03, since the user has one sign-in for both.
+- **Another account.** If the user signs in with another account (in another tab of the site), the kit's Stellar
+  connection to the old account ends; EVM moves to the new account by itself, as with a browser wallet.
 
 **How the kit's Stellar side hears of a sign-out.** The Stellar Wallets Kit gives a wallet no way to say the user has
 signed out, so without help the kit would go on showing a Stellar connection to Journear Passport after a sign-out
@@ -337,10 +349,22 @@ shares, and each tab writes its own copy there on every change: a tab still show
 the next page load of any tab reconnects it by asking the wallet for its address, which for a signed-out user is a
 sign-in no click started (the sign-in window if the browser lets it open, else the in-page button). So the add-on ends
 the kit's Stellar connection to Journear Passport itself, whenever the wallet says the user is signed out
-(`hana.on('accountsChanged')` with `null`), and on a page load where the user turns out to be signed out it forgets a
-remembered one before the kit can reconnect it (`hana.addresses`, known once the wallet is ready). It uses the Stellar
-change's own calls: `removeStellarWalletModules` forgets a connection to the wallet, and `addStellarWalletModules` puts
-it straight back in the list, without asking the wallet to sign out again.
+(`hana.on('accountsChanged')` with `null`), or now has another account, or has lost its connection to Journear
+Passport; and on a page load where the user turns out to be signed out it forgets a remembered one before the kit can
+reconnect it (`hana.addresses`, known once the wallet is ready). It uses the Stellar change's own calls:
+`removeStellarWalletModules` forgets a connection to the wallet, and `addStellarWalletModules` puts it straight back in
+the list, without asking the wallet to sign out again.
+
+**No "Connected" for a moment on a signed-out page load.** Whether the user is signed in is only known once Journear
+Passport's SDK has loaded, a moment after the page. Until then the kit would show the Stellar connection it remembers.
+So the add-on keeps a small note in the site's storage when the wallet says the user signed out (any tab), and removes
+it at the next sign-in. When the add-on loads and finds the note, it forgets a remembered Stellar connection to
+Journear Passport at once, before anything is drawn. A signed-in user has no note, and the kit reconnects them without
+a click, as before.
+
+Known limit: when the session ended while no page of the site was open (it timed out, or the user signed out on
+Passport Home), no note was written, so the page shows "Connected" for that moment, until the SDK has loaded; then the
+connection ends, with no sign-in started, and the note is there for the next load.
 
 **The hosted side matters too.** The sign-out itself is done by Journear Passport's hosted side, not by the page. Once
 that side is updated (on the hosted test environment, `sandbox-dev`, from 2026-12-03), it ends the sign-out on the
@@ -415,7 +439,11 @@ Disconnect in one tab ends the other tab's connections on every chain, with the 
 sign-in started; a reload of the tab that signed out, after the other tab has written its copy of the kit's state,
 stays signed out with nothing connected, no Stellar connection stored and no sign-in started by the page load; a page
 load with a stored Stellar connection to Journear Passport while the user is signed out forgets it and starts no
-sign-in (Connect is then a click and a sign-in); signed in, it reconnects by itself as before.
+sign-in (Connect is then a click and a sign-in), and, after a sign-out the site heard of, never shows "Connected" even
+for a moment; with no sign-out heard (the session ended while the site was closed) it still forgets it once the SDK has
+loaded; signed in, it reconnects by itself as before. It also checks that a wallet that fails after it started, with
+the kit holding a Stellar connection to it, leaves nothing behind in the kit's Stellar wallets, and that a sign-in with
+another account in another tab ends the kit's Stellar connection to the old one.
 
 `test/stand-in.test.ts`, `test/hosted.test.ts` and `test/hosted-partner-b.test.tsx` check the stand-ins and the hosted
 copy: Partner A on and Partner B off to start; a flip changes the settings for that browser only (two visitors, and a

@@ -151,6 +151,7 @@ beforeEach(() => {
   fake.signIns.via.length = 0;
   fake.logoutDelay.ms = 0;
   fake.logoutFails.value = false;
+  fake.isAvailableFails.value = false;
   probe.errors = [];
   probe.ended = 0;
 });

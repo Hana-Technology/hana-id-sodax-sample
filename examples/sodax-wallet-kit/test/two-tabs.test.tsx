@@ -30,6 +30,10 @@ type Probe = {
   stellarAddress?: string;
   /** What the widget's pill counts: "Connected" when above 0, "Connect wallet" at 0. */
   connectedChains: number;
+  /** What the add-on reported through `onError`. */
+  errors: unknown[];
+  /** The most chains the tab showed connected between two tasks (when a browser could paint), from its first render. */
+  peakConnected: number;
   /** Renders where the kit's Stellar list lacked Journear Passport (a test resets it). */
   stellarWithout: number;
   connect?: (c: IXConnector) => Promise<unknown>;
@@ -42,11 +46,15 @@ type Tab = {
   fake: () => Promise<Fake>;
   /** A change in the tab's kit (here a refresh of its Stellar list): the kit writes its whole copy to storage again. */
   touch: () => Promise<void>;
+  /** The modules in the tab's Stellar service (the wallets its kit can list). */
+  stellarModules: () => string[];
 };
 const open: Tab[] = [];
 
 /** Opens a tab (or reloads one: the same name again) on the partner's page with the switch on. */
-async function openTab(name: string): Promise<Tab> {
+const watches: ReturnType<typeof setInterval>[] = [];
+
+async function openTab(name: string, { listed = true } = {}): Promise<Tab> {
   (globalThis as { __fakeHanaTab?: string }).__fakeHanaTab = name;
   vi.resetModules();
   const { StrictMode } = await import('react');
@@ -56,7 +64,7 @@ async function openTab(name: string): Promise<Tab> {
   const kit = await import('@sodax/wallet-sdk-react');
   const stellarKit = await import('@sodax/wallet-sdk-react/xchains/stellar');
   const { JournearPassport } = await import('../src/journear/index.tsx');
-  const probe: Probe = { evm: [], stellar: [], connectedChains: 0, stellarWithout: 0 };
+  const probe: Probe = { evm: [], stellar: [], connectedChains: 0, stellarWithout: 0, errors: [], peakConnected: 0 };
 
   function Probe() {
     probe.evm = kit.useXConnectors({ xChainType: 'EVM' });
@@ -83,16 +91,21 @@ async function openTab(name: string): Promise<Tab> {
           environment="sandbox-dev"
           evmChains={[{ id: 84532, rpcUrl: 'https://sepolia.base.org' }]}
           stellarNetworkPassphrase="Test SDF Network ; September 2015"
-          onError={e => console.log('ADDON ERROR', e)}
+          onError={e => probe.errors.push(e)}
         />
       </kit.SodaxWalletProvider>
     </QueryClientProvider>
   );
+  // A browser paints only between tasks: sample what the tab shows there, from before its first render.
+  const watch = setInterval(() => (probe.peakConnected = Math.max(probe.peakConnected, probe.connectedChains)), 1);
+  watches.push(watch);
   root.render(<StrictMode>{tree}</StrictMode>);
-  await until(`${name}: listed in both lists`, () => probe.evm.some(c => c.name === NAME) && probe.stellar.some(c => c.name === NAME));
+  if (listed) await until(`${name}: listed in both lists`, () => probe.evm.some(c => c.name === NAME) && probe.stellar.some(c => c.name === NAME));
   // This tab's copy of the stand-in SDK: the one the add-on has imported by now (before another tab resets modules).
   const fakeModule = await import('./fake-hana.ts');
-  const tab = { name, probe, root, fake: async () => fakeModule, touch: () => stellarKit.addStellarWalletModules([]) };
+  const tab = { name, probe, root, fake: async () => fakeModule, touch: () => stellarKit.addStellarWalletModules([]),
+    stellarModules: () => (stellarKit.StellarXService.getInstance() as unknown as { modules: { productId: string }[] }).modules.map(m => m.productId),
+  };
   open.push(tab);
   return tab;
 }
@@ -147,8 +160,22 @@ async function disconnectAll(tab: Tab) {
   await until(`${tab.name}: nothing connected`, () => tab.probe.connectedChains === 0);
 }
 
-beforeEach(() => localStorage.clear());
+const storeStellarConnection = () =>
+  localStorage.setItem(
+    'xwagmi-store',
+    JSON.stringify({
+      state: { xConnections: { STELLAR: { xAccount: { address: STELLAR_ADDRESS, xChainType: 'STELLAR' }, xConnectorId: 'journear-passport' } }, userDisconnected: {} },
+      version: 0,
+    }),
+  );
+
+beforeEach(() => {
+  localStorage.clear();
+  const fails = (globalThis as { __fakeHanaIsAvailableFails?: { value: boolean } }).__fakeHanaIsAvailableFails;
+  if (fails) fails.value = false;
+});
 afterEach(async () => {
+  for (const watch of watches.splice(0)) clearInterval(watch);
   for (const tab of open.splice(0)) tab.root.unmount();
   await settle(300);
   document.body.replaceChildren();
@@ -181,6 +208,7 @@ describe('two tabs, then Disconnect in one', () => {
     const again = await reload(two);
     await settle(1200);
 
+    expect(again.probe.peakConnected, 'not even for a moment did the reloaded tab show "Connected"').toBe(0);
     expect((await again.fake()).signIns.count, 'no sign-in started by the page load').toBe(0);
     expect(signedIn(), 'still signed out').toBe(false);
     expect(again.probe.connectedChains, 'the pill says "Connect wallet"').toBe(0);
@@ -192,7 +220,8 @@ describe('two tabs, then Disconnect in one', () => {
 // The second fault on its own: whatever left it there (a tab that hadn't caught up yet, an older version of the page),
 // a stored Stellar connection to Journear Passport while the user is signed out must not start a sign-in on load.
 describe('a page load with a stored Stellar connection to Journear Passport, while signed out', () => {
-  it('forgets it, and starts no sign-in', async () => {
+  it('after a sign-out this site heard of: forgets it before it shows, and starts no sign-in', async () => {
+    localStorage.setItem('journear-passport.signed-out', '1'); // the add-on's note: a sign-out here, in any tab
     localStorage.setItem(
       'xwagmi-store',
       JSON.stringify({
@@ -203,6 +232,7 @@ describe('a page load with a stored Stellar connection to Journear Passport, whi
     const tab = await openTab('tab');
     await settle(1200);
 
+    expect(tab.probe.peakConnected, 'not even for a moment did the tab show "Connected"').toBe(0);
     expect((await tab.fake()).signIns.count, 'no sign-in started by the page load').toBe(0);
     expect(signedIn()).toBe(false);
     expect(tab.probe.stellarAddress).toBeUndefined();
@@ -212,6 +242,18 @@ describe('a page load with a stored Stellar connection to Journear Passport, whi
     await tab.probe.connect?.(tab.probe.stellar.find(c => c.name === NAME) as IXConnector);
     await until('connected on request', () => tab.probe.stellarAddress === STELLAR_ADDRESS);
     expect((await tab.fake()).signIns.count).toBe(1);
+  }, 30_000);
+
+  it('with no sign-out heard (the session ended while the site was closed): forgets it once the SDK says so, and starts no sign-in', async () => {
+    storeStellarConnection();
+    const tab = await openTab('tab');
+    await settle(1200);
+
+    // Known limit: the page can't know before the SDK has loaded, so it shows the connection until then.
+    expect((await tab.fake()).signIns.count, 'no sign-in started by the page load').toBe(0);
+    expect(tab.probe.connectedChains).toBe(0);
+    expect(storedStellar()).toBeUndefined();
+    expect(localStorage.getItem('journear-passport.signed-out'), 'noted for the next load').toBe('1');
   }, 30_000);
 
   it('signed in: reconnects by itself as before, with no sign-in', async () => {
@@ -230,3 +272,37 @@ describe('a page load with a stored Stellar connection to Journear Passport, whi
     expect(storedStellar()).toBe('journear-passport');
   }, 30_000);
 });
+
+describe('the add-on and the kit, other cases', () => {
+  it('a wallet that fails after it started, with the user signed in and the kit holding a Stellar connection to it, leaves no module behind', async () => {
+    // Its client's destroy() ends its vault connection first, which says the addresses are gone (null): that must not
+    // put the dead wallet back in the Stellar list.
+    localStorage.setItem('fake-hana.signed-in', 'a');
+    storeStellarConnection();
+    (globalThis as { __fakeHanaIsAvailableFails?: { value: boolean; ms: number } }).__fakeHanaIsAvailableFails = { value: true, ms: 300 };
+    const tab = await openTab('tab', { listed: false });
+    await until('the error is reported', () => tab.probe.errors.length > 0);
+    await settle(1200);
+    expect((await tab.fake()).live().length, 'live clients').toBe(0);
+    expect(tab.stellarModules(), "the dead wallet is out of the kit's Stellar wallets").not.toContain('journear-passport');
+    expect(tab.probe.stellar.some(c => c.name === NAME), 'Stellar list').toBe(false);
+  }, 30_000);
+
+  it('another tab signs in with another account: the kit no longer shows the old Stellar address', async () => {
+    const tab = await openTab('tab');
+    await tab.probe.connect?.(tab.probe.evm.find(c => c.name === NAME) as IXConnector);
+    await tab.probe.connect?.(tab.probe.stellar.find(c => c.name === NAME) as IXConnector);
+    await until('connected on both chains', () => tab.probe.evmAddress === EVM_ADDRESS && tab.probe.stellarAddress === STELLAR_ADDRESS);
+    const fake = await tab.fake();
+
+    fake.signInElsewhere('b');
+
+    await until('EVM moved to the new account', () => tab.probe.evmAddress === fake.ACCOUNT_B.evm);
+    await until('the old Stellar address is gone', () => tab.probe.stellarAddress !== STELLAR_ADDRESS);
+    await settle();
+    expect(tab.probe.stellarAddress, 'not the old account').not.toBe(STELLAR_ADDRESS);
+    expect(fake.signIns.count, 'no sign-in started here').toBe(1);
+    expect(tab.probe.stellar.some(c => c.name === NAME), 'still listed, for the next Connect').toBe(true);
+  }, 30_000);
+});
+

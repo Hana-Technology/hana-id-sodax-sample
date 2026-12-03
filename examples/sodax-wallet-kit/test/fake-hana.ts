@@ -24,7 +24,9 @@
 // - a Stellar signature while signed out fails with the vault's "Not logged in" (4100);
 // - `hana.addresses` (`{ evm, stellar }` while signed in, else null; known once `ready` has resolved) and the client's
 //   own `accountsChanged` event (`hana.on('accountsChanged', cb)`: the addresses, or null when the user is signed out,
-//   here or in another tab); `destroy()` drops its listeners;
+//   here or in another tab, and when the client loses its vault, which `destroy()` does before it drops its listeners,
+//   as the real client's `destroy()` ends its vault connection first); a sign-in in another tab with another account
+//   moves this tab to it with no null in between (`signInElsewhere`);
 // - other tabs: a sign-out ends the session in every tab of the site (the real vault broadcasts it to the app's other
 //   tabs, whose clients then say `accountsChanged` null and their `hana.ethereum` `accountsChanged []`). A test that
 //   opens two "tabs" loads one copy of this module per tab (`vi.resetModules()`); the copies find each other through
@@ -59,6 +61,11 @@ export const signIns = { count: 0, via: [] as ('window' | 'button')[] };
 export const logoutDelay = { ms: 0 };
 /** Set to make the next sign-outs fail (the wallet's `logout()` rejects, and the user stays signed in). */
 export const logoutFails = { value: false };
+/**
+ * Set to make the Stellar module's next `isAvailable()` reject, `ms` after it is asked (the kit's list refresh then
+ * rejects). Shared by every tab's copy of this module, so a test can set it before a tab loads.
+ */
+export const isAvailableFails: { value: boolean; ms: number } = ((globalThis as { __fakeHanaIsAvailableFails?: { value: boolean; ms: number } }).__fakeHanaIsAvailableFails ??= { value: false, ms: 0 });
 
 type Listener = (...args: unknown[]) => void;
 
@@ -375,6 +382,11 @@ export class FakeClient {
 
   destroy() {
     if (this.destroyed) return;
+    // As the real client: its vault connection ends first, and with it the addresses (`accountsChanged` null).
+    if (this.#addresses !== null) {
+      this.#addresses = null;
+      this.#events.say('accountsChanged', null);
+    }
     this.destroyed = true;
     const others = live();
     entry?.provider.bind(others[others.length - 1]?.ethereum ?? null);
@@ -412,6 +424,11 @@ export class HanaIdModule {
     this.productId = options.productId ?? 'hana-id';
   }
   async isAvailable() {
+    if (isAvailableFails.value) {
+      isAvailableFails.value = false;
+      if (isAvailableFails.ms > 0) await new Promise(r => setTimeout(r, isAvailableFails.ms));
+      throw new Error('isAvailable failed');
+    }
     return !this.client.destroyed;
   }
   /** Signed out: the sign-in window first, as the SDK's `hana.stellar.getAddress()`. */
@@ -439,6 +456,23 @@ export class HanaIdModule {
   /** As the SDK's module: `hana.logout()`. */
   disconnect() {
     return this.client.logout();
+  }
+}
+
+/**
+ * The user signs in with another account in another tab of the site: every tab moves to that session, its addresses
+ * arriving with no null in between (the real vault adopts the newer sign-in).
+ */
+export function signInElsewhere(pick: 'a' | 'b') {
+  localStorage.setItem(SIGNED_IN, pick);
+  for (const c of everyTab) {
+    if (c.destroyed) continue;
+    const evm = ACCOUNTS[pick].evm;
+    if (c.ethereum.accounts.join() !== evm) {
+      c.ethereum.accounts = [evm];
+      c.ethereum.say('accountsChanged', [evm]);
+    }
+    c.refresh();
   }
 }
 
