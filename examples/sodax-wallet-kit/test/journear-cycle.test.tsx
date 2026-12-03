@@ -24,7 +24,7 @@ import {
 import { StrictMode, useState, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { useConfig } from 'wagmi';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { JournearPassport, isJournearPassportConnector, type JournearPassportSetting } from '../src/journear/index.tsx';
 import * as fake from './fake-hana.ts';
 
@@ -148,7 +148,9 @@ beforeEach(() => {
   fake.failNextStart.value = false;
   fake.chooser.pick = 'a';
   fake.signIns.count = 0;
+  fake.signIns.via.length = 0;
   fake.logoutDelay.ms = 0;
+  fake.logoutFails.value = false;
   probe.errors = [];
   probe.ended = 0;
 });
@@ -332,6 +334,48 @@ describe('JournearPassport in the kit: Disconnect on Stellar', () => {
     expect(probe.evmAddress, 'and it stays ended').toBeUndefined();
   }, 30_000);
 
+  it("when the wallet's sign-out fails, the kit still ends the Stellar connection, with one warning", async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      mount(ON);
+      await listedOnce();
+      await connectStellar();
+      fake.logoutFails.value = true;
+
+      await probe.disconnect?.({ xChainType: 'STELLAR' });
+
+      expect(probe.stellarAddress, 'the kit forgot the connection').toBeUndefined();
+      expect(fake.live()[0]?.logouts, 'the module was told').toBe(1);
+      expect(fake.isSignedIn(), 'the wallet could not sign out').toBe(true);
+      expect(warn.mock.calls.filter(c => String(c[0]).includes('Stellar wallet disconnect failed'))).toHaveLength(1);
+    } finally {
+      warn.mockRestore();
+    }
+  }, 30_000);
+
+  it("a sign-out slower than the kit's one second: the kit ends the connection at one second, the sign-out still finishes", async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      mount(ON);
+      await listedOnce();
+      await connectStellar();
+      fake.logoutDelay.ms = 1_800;
+
+      const started = Date.now();
+      await probe.disconnect?.({ xChainType: 'STELLAR' });
+      const took = Date.now() - started;
+
+      expect(took, 'the kit waited about one second, not for the whole sign-out').toBeGreaterThanOrEqual(900);
+      expect(took).toBeLessThan(1_700);
+      expect(probe.stellarAddress).toBeUndefined();
+      expect(fake.isSignedIn(), 'still signing out').toBe(true);
+      expect(warn.mock.calls.filter(c => String(c[0]).includes('Stellar wallet disconnect failed'))).toHaveLength(1);
+      await until('the sign-out finished', () => !fake.isSignedIn(), 3_000);
+    } finally {
+      warn.mockRestore();
+    }
+  }, 30_000);
+
   it("the widget's Disconnect (every chain at once) leaves nothing connected and the user signed out", async () => {
     mount(ON);
     await listedOnce();
@@ -417,7 +461,7 @@ describe('JournearPassport in the kit: Disconnect on EVM (SDK 0.5.1)', () => {
     expect(fake.signIns.count).toBe(2);
   }, 30_000);
 
-  it('a Connect while the sign-out is still running waits for it, then signs in anew', async () => {
+  it('a Connect while the sign-out is still running waits for it, then asks for a new sign-in through the in-page button', async () => {
     fake.logoutDelay.ms = 400; // longer than wagmi waits (100 ms) before it calls the Disconnect done
     mount(ON);
     await listedOnce();
@@ -429,6 +473,8 @@ describe('JournearPassport in the kit: Disconnect on EVM (SDK 0.5.1)', () => {
 
     await connectEvm();
     expect(fake.signIns.count, 'a new sign-in, not the session being signed out').toBe(2);
+    // After the wait the browser no longer lets the window open from the click: Journear Passport's in-page button.
+    expect(fake.signIns.via).toEqual(['window', 'button']);
     expect(fake.live()[0]?.logouts).toBe(1);
   }, 30_000);
 });

@@ -212,7 +212,7 @@ would be caught by them.
 
 ## The EVM list while the switch is off
 
-Journear Passport's SDK (0.5.1, from hana-id `next` @ `ebaff575`) keeps one EIP-6963 announcement per page,
+Journear Passport's SDK (0.5.1, from hana-id commit `ebaff575`) keeps one EIP-6963 announcement per page,
 `hana.eip6963`, whose provider follows the wallet however often it is turned off and on: wagmi lists it once, through
 one connector, and the add-on needs no access to wagmi at all. While the wallet is off, wagmi keeps that connector and
 connecting through it fails with "Journear Passport is turned off on this page.". A partner that has the switch off
@@ -255,16 +255,19 @@ only when it mounts. The proposed change (not in a Sodax release yet) is three s
    "Failed to sign transaction").
 3. **Disconnect tells the wallet.** On Stellar, the kit's Disconnect now calls the wallet's own `disconnect()` when it
    has one, and waits at most one second for it. Until now it called nothing, so the wallet never heard of it. None of
-   the kit's built-in Stellar wallets has a `disconnect()`, so nothing changes for them ("Signing out", below).
+   the kit's built-in Stellar wallets has a `disconnect()`, so nothing changes for them; the Stellar Wallets Kit's
+   Ledger, Trezor and WalletConnect modules, if a partner adds them, do have one and are now called too ("Signing
+   out", below).
 
 The source change is on the branch `feat/stellar-wallet-modules` of `Hana-Technology/sodax-sdks` (a fork of Sodax's
 repository), all three parts. Here, `patches/` applies the same change to the published 2.3.0 build output with
-`patch-package` on every `npm install`. Once Sodax publishes it, drop `patches/` and `patch-package` and move to that
+`patch-package` on every `npm install`; the install stops with an error if a patch doesn't apply exactly or was made
+for another version of the kit. Once Sodax publishes the change, drop `patches/` and `patch-package` and move to that
 release.
 
 Not in the change: a Disconnect on EVM only signs the user out, but Sodax's kit still shows Stellar as connected
-("Signing out", below). A small change can't fix that in general, so we describe it to Sodax with some options
-instead: disconnect every chain of a wallet together (what this widget does), clear the Stellar connection when a
+("Signing out", below). A small change can't fix that in general. We propose these options to Sodax's team:
+disconnect every chain of a wallet together (what this widget does), clear the Stellar connection when a
 signature fails because the user is signed out, or ask the Stellar Wallets Kit's authors for a way for a wallet to say
 the user signed out (neither 1.9 nor 2.x has one).
 
@@ -319,7 +322,8 @@ out, on EVM and on Stellar**:
   user has gone (as a browser wallet does when it locks), so EVM shows as disconnected too.
 - **The next Connect asks the user to sign in again.** The Journear Passport sign-in window opens, and Google shows its
   account chooser: the user can pick the same account or another one. A Connect pressed while a sign-out is still
-  finishing waits for it (5 seconds at most), so it never brings the old sign-in back.
+  finishing waits for it (at most 5 seconds); the browser then no longer lets the sign-in window open from that click,
+  so Journear Passport shows its "Sign in with Journear Passport" button in the page instead.
 - The sign-out covers this partner's site in every tab of the browser, not other sites.
 
 **One case still shows something out of date: Disconnect on EVM only, while Stellar is connected too.** The user is
@@ -330,12 +334,12 @@ for its Stellar address by itself, outside a click; the browser blocks the sign-
 disconnects Stellar too, which clears it), so its users never get there; a page that offers Disconnect per chain would.
 We describe this to Sodax rather than change it (above, "Not in the change").
 
-**The hosted side matters too.** The sign-out itself is done by Journear Passport's hosted side, not by the page. Its
-latest version ends the sign-out on the device at once and tells Journear Passport's servers right after. As of
-2026-12-02 the hosted test environment (`sandbox-dev`) runs the version before, which waits for the servers first:
-until it is updated, a sign-out takes a moment longer, and a page reloaded or closed in that moment can leave the user
-signed in, so the next Connect comes straight back with the same account. What the hosted copy of this page shows
-depends on both: the version of this folder it was built from, and the version of Journear Passport's hosted side.
+**The hosted side matters too.** The sign-out itself is done by Journear Passport's hosted side, not by the page. Once
+that side is updated (on the hosted test environment, `sandbox-dev`, from 2026-12-03), it ends the sign-out on the
+device at once and tells Journear Passport's servers right after. Before that update, a sign-out also waits for the
+servers: it takes a moment longer, and a page reloaded or closed in that moment can leave the user signed in, so the
+next Connect comes straight back with the same account. What the hosted copy of this page shows depends on both: the
+version of this folder it was built from, and the version of Journear Passport's hosted side.
 
 Turning the switch off doesn't sign anyone out: as after closing the tab, the user stays signed in on that device for
 that partner. Suspending the partner's app on Journear Passport's side ends its sign-ins. A user can also sign out on
@@ -366,8 +370,11 @@ EIP-6963 entry per page whose provider follows the newest live client and refuse
 which the client's EVM provider says the account is gone, and, as SDK 0.5.1 does, an EVM provider that answers wagmi's
 `wallet_revokePermissions` with that same `logout()` (and `null`; malformed requests -32602) and makes account requests
 wait for a sign-out still running. A sign-in stands for the sign-in window and Google's account chooser (the test says
-which of two accounts the user picks), and a Stellar signature while signed out fails with "Not logged in", as the SDK
-does. `test/journear-cycle.test.tsx` checks:
+which of two accounts the user picks), or, after such a wait, for Journear Passport's in-page sign-in button (the
+window can no longer open from the click); a Stellar signature while signed out fails with "Not logged in", as the SDK
+does. `test/fake-matches-sdk.test.ts` sends the same requests to the stand-in and to the vendored SDK's own EVM
+provider (from `../../vendor/`, with a small stand-in for its client) and checks they get the same answers and sign out
+the same number of times, so the stand-in can't drift from the real SDK. `test/journear-cycle.test.tsx` checks:
 
 - off and on three times: one Journear Passport connector in wagmi and one entry in its EIP-6963 store throughout,
   the Stellar list has it once while on and not while off, the widget's filter hides the EVM connector while off,
@@ -377,12 +384,15 @@ does. `test/journear-cycle.test.tsx` checks:
 - after the user pressed Disconnect, the wallet coming back doesn't show as connected; their next click connects,
   through a new sign-in;
 - Disconnect on Stellar reaches the wallet (its Stellar module's `disconnect()`, which signs the user out) once;
-  connected on both chains, it ends the EVM connection too; the widget's Disconnect (every chain at once) leaves
-  nothing connected and the user signed out;
+  connected on both chains, it ends the EVM connection too; when the wallet's sign-out fails, the kit still ends the
+  connection, with one warning; a sign-out slower than the kit's one second: the kit ends the connection at one second
+  and the sign-out still finishes; the widget's Disconnect (every chain at once) leaves nothing connected and the user
+  signed out;
 - Disconnect on EVM only signs the user out and the next Connect goes through sign-in; connected on both chains, it
   ends the session, the kit still shows Stellar as connected and a Stellar signature fails with "Not logged in" (a
   Stellar Disconnect then clears it); after it, the next Connect can pick another account (a new EVM and Stellar
-  address); a Connect pressed while the sign-out is still running waits for it and signs in anew;
+  address); a Connect pressed while the sign-out is still running waits for it, then asks for a new sign-in through
+  the in-page button;
 - the stand-in answers `wallet_revokePermissions` as SDK 0.5.1 does (`null`, one sign-out for two calls at once,
   nothing for other permission names, -32602 for malformed requests);
 - while off, connecting through the kept connector fails with "Journear Passport is turned off on this page.";
@@ -439,12 +449,13 @@ The tests read wagmi's EIP-6963 store (`config._internal.mipd`) to count its ent
   headers on the page, its files and the stand-ins, with the Worker run only for the stand-ins; "not found" for
   `build/partner-defaults.json`, `.env.local`, `wrangler.jsonc` and `_headers`; both switches waiting while a flip is
   in flight; with the cookie refused, the switch stayed off and the log said the change wasn't kept; no horizontal
-  scrolling at 1280 and 390 px wide. Not yet on a deployed Worker.
+  scrolling at 1280 and 390 px wide. A hosted copy is deployed; until it is rebuilt from this version it runs SDK
+  0.5.0, where Disconnect doesn't sign the user out.
 - The remembered-connection clearing was also checked live on 2026-11-26 (with the SDK of that day), with seeded
   storage.
-- **SDK 0.5.1's Disconnect ("Signing out", above), on 2026-12-02: by the automated tests only**, with the stand-in SDK
-  answering as 0.5.1 does. Not yet live: it needs a person with a Google test account, and Journear Passport's hosted
-  test environment updated to its latest version.
+- **SDK 0.5.1's Disconnect ("Signing out", above): checked by the automated tests**, with the stand-in SDK answering
+  as 0.5.1 does (and checked against the vendored SDK's own code, below). A live check on the hosted copy follows its
+  rebuild.
 
 ## Inside an iframe (Sodax's widget on a partner's page)
 

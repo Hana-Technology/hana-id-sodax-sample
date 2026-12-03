@@ -17,7 +17,9 @@
 //   malformed params are -32602 and sign nothing out; a second call while one runs joins it. `eth_accounts` and
 //   `eth_requestAccounts` asked while a sign-out runs wait for it (at most 5 s);
 // - a sign-in (`eth_requestAccounts`, or the Stellar module's `getAddress()`, while signed out) is the sign-in window,
-//   where Google's account chooser lets the user pick an account: `chooser.pick` says which, `signIns` counts them;
+//   where Google's account chooser lets the user pick an account: `chooser.pick` says which, `signIns` counts them.
+//   After waiting for a sign-out, the browser no longer lets the window open from the click, so the sign-in goes
+//   through Journear Passport's in-page "Sign in with Journear Passport" button instead (`signIns.via` says which);
 //   `wallet_requestPermissions` is 4200, as in the real SDK, so wagmi goes on to `eth_requestAccounts`;
 // - a Stellar signature while signed out fails with the vault's "Not logged in" (4100).
 // Every client the test creates is kept in `clients`, so a test can count the live ones.
@@ -42,10 +44,12 @@ export const ACCOUNT_B: Account = {
 const ACCOUNTS: Record<'a' | 'b', Account> = { a: ACCOUNT_A, b: ACCOUNT_B };
 /** Which account the user picks in Google's account chooser at the next sign-in window. */
 export const chooser: { pick: 'a' | 'b' } = { pick: 'a' };
-/** How many sign-in windows opened (in this page load). */
-export const signIns = { count: 0 };
+/** How many sign-ins there were (in this page load), and how each began: the window, or the in-page button. */
+export const signIns = { count: 0, via: [] as ('window' | 'button')[] };
 /** How long the next sign-outs take, to test a Connect while one is still running (0: at once). */
 export const logoutDelay = { ms: 0 };
+/** Set to make the next sign-outs fail (the wallet's `logout()` rejects, and the user stays signed in). */
+export const logoutFails = { value: false };
 
 type Listener = (...args: unknown[]) => void;
 
@@ -62,9 +66,10 @@ const account = (): Account | null => {
   return k === 'a' || k === 'b' ? ACCOUNTS[k] : null;
 };
 const signedIn = () => account() !== null;
-/** The sign-in window: Google's account chooser, then the account the user picked. */
-function signIn(): Account {
+/** A sign-in: Google's account chooser, then the account the user picked. */
+function signIn(via: 'window' | 'button' = 'window'): Account {
   signIns.count++;
+  signIns.via.push(via);
   localStorage.setItem(SIGNED_IN, chooser.pick);
   return ACCOUNTS[chooser.pick];
 }
@@ -130,9 +135,10 @@ class FakeEthereum extends Emitter {
     if (this.retired) throw disconnected();
     switch (method) {
       case 'eth_requestAccounts': {
-        await this.#signOutWait();
+        // After a wait, the sign-in window can't open from the click: the in-page button instead.
+        const waited = await this.#signOutWait();
         if (this.retired) throw disconnected();
-        const evm = (account() ?? signIn()).evm;
+        const evm = (account() ?? signIn(waited ? 'button' : 'window')).evm;
         if (this.accounts.join() !== evm) {
           this.accounts = [evm];
           this.say('accountsChanged', [evm]);
@@ -173,15 +179,15 @@ class FakeEthereum extends Emitter {
     }
     return this.#signingOut.then(() => null);
   }
-  /** Settles when the sign-outs in flight have, or after SIGN_OUT_WAIT_MS. */
-  #signOutWait(): Promise<void> {
+  /** Settles when the sign-outs in flight have, or after SIGN_OUT_WAIT_MS: true if it waited. */
+  #signOutWait(): Promise<boolean> {
     const pending = [this.#signingOut, this.host.signingOut()].filter((x): x is Promise<void> => x !== null);
-    if (pending.length === 0) return Promise.resolve();
-    return new Promise<void>(resolve => {
-      const timer = setTimeout(resolve, SIGN_OUT_WAIT_MS);
+    if (pending.length === 0) return Promise.resolve(false);
+    return new Promise<boolean>(resolve => {
+      const timer = setTimeout(() => resolve(true), SIGN_OUT_WAIT_MS);
       void Promise.allSettled(pending).then(() => {
         clearTimeout(timer);
-        resolve();
+        resolve(true);
       });
     });
   }
@@ -291,6 +297,7 @@ export class FakeClient {
   }
   async #logout() {
     if (logoutDelay.ms > 0) await new Promise(r => setTimeout(r, logoutDelay.ms));
+    if (logoutFails.value) throw rpcError(-32603, 'The sign-out failed');
     localStorage.removeItem(SIGNED_IN);
     if (this.ethereum.accounts.length) {
       this.ethereum.accounts = [];

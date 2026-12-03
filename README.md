@@ -254,16 +254,15 @@ are how you add them to your own app). Install all four together: `@hana-id/web`
 `@hana-id/core`, and npm would otherwise look for it on the registry. `@hana-id/sodax` also needs the `@sodax/types`
 your `@sodax/sdk` pins (2.2.0 here).
 
-These are SDK **0.5.1**, packed from Journear's hana-id repository at `next` @ `ebaff575` (2026-12-02, the merge of
-PR 177; not on `develop`) with the guide's steps (`pnpm run pack:check` passing on that commit, then `pnpm pack` for
-each package). That is not `develop`: 0.5.1 is not published yet and Journear hasn't sent it to partners, so a partner
-app stays on 0.4.1 until it does. hana-id has no release tags yet, so the commit identifies them; `vendor/SHA256SUMS`
-holds their checksums (core `1beeaa0a…`, web `92d08b4d…`, react `aed1faaa…`, sodax `993e2bb9…`): check it against
-what Journear sends. Each package has the same files as in 0.5.0; only `@hana-id/web`'s code changed (core, react and
-sodax differ only in their version number).
+These are SDK **0.5.1**, packed from Journear's hana-id repository at commit `ebaff575` (2026-12-02) with the partner
+guide's steps (`pnpm run pack:check` passing, then `pnpm pack` for each package). 0.5.1 isn't on a registry yet: until
+it is, the files in `vendor/` are the ones to use. There are no SDK release tags yet, so the commit identifies them;
+`vendor/SHA256SUMS` holds the checksums (core `1beeaa0a…`, web `92d08b4d…`, react `aed1faaa…`, sodax `993e2bb9…`).
+Each package has the same files as in 0.5.0; only `@hana-id/web`'s code changed (core, react and sodax differ only in
+their version number).
 
-0.5.1 over 0.5.0 (decision D949 in hana-id; the guide's 0.5.1 release notes): **one behaviour changed**, and code
-written for 0.5.0 builds as it is.
+0.5.1 over 0.5.0 (the guide's 0.5.1 release notes): **one behaviour changed**, and code written for 0.5.0 builds as
+it is.
 
 - A disconnect on EVM now signs the user out. `hana.ethereum` answers `wallet_revokePermissions` naming `eth_accounts`
   (what wagmi's `disconnect` sends) by doing what `hana.logout()` does, and returns `null` (0.5.0 answered 4200, so a
@@ -271,13 +270,14 @@ written for 0.5.0 builds as it is.
   The user has one sign-in for every chain, so it signs them out of Stellar and NEAR on your site too, in every tab.
   The next connect opens the sign-in window, where Google shows its account chooser.
 - `eth_accounts` and `eth_requestAccounts` asked while a sign-out is running wait for it (5 seconds at most), so a
-  connect right after a disconnect is a new sign-in.
-- From Journear's side, with every SDK version: `await hana.logout()` finishes as soon as this device is signed out,
-  and Journear's servers are told right after. Rarely, `logout()` rejects with `storage_unavailable` and `data.reason:
-  'logout_incomplete'` (the browser kept the saved sign-in and Journear couldn't be reached): the user is signed out in
-  that tab, and the Connect page's "Log out" shows the SDK's sentence (`userMessage`) like any other error. As of
-  2026-12-02 the hosted test environment (`sandbox-dev`) runs the version before, where a sign-out also waits for the
-  servers.
+  connect right after a disconnect normally asks for a new sign-in. After that wait the sign-in window can't open from
+  the click, so Journear Passport shows its sign-in button in the page instead.
+- From Journear's side, with every SDK version, once Journear's hosted side is updated (on the hosted test environment,
+  from 2026-12-03): `await hana.logout()` finishes as soon as this device is signed out, and Journear's servers are
+  told right after; before that update a sign-out also waits for the servers. Rarely, `logout()` rejects with
+  `storage_unavailable` and `data.reason: 'logout_incomplete'` (the browser kept the saved sign-in and Journear
+  couldn't be reached): the user is signed out in that tab, and the Connect page's "Log out" shows the SDK's sentence
+  (`userMessage`) like any other error.
 
 **Upgrading from 0.5.0 to 0.5.1** (the guide's steps, in short):
 
@@ -291,13 +291,9 @@ written for 0.5.0 builds as it is.
 3. Nothing else: everything else behaves as in 0.5.0. This sample built and passed its tests on 0.5.1 before any other
    change.
 
-The 0.5.0 before it was packed from `next` @ `27d5ac45` (2026-12-01): one EIP-6963 announcement per page and
-environment (`hana.eip6963`, which follows the newest live client), `hana.destroy()` retiring `hana.ethereum` for good
-(4900, then `accountsChanged []` and `disconnect`), the `destroyed` event and `hana.destroyed` (decision D936 in
-hana-id). Earlier 0.5.0 packs (`next` @ `6d0c6800`, PR 94 @ `64e8f542`, `next` @ `287ec88e`) added the Stellar Wallets
-Kit module's `productId` option and `JOURNEAR_PASSPORT_MODULE_ID` (`examples/sodax-wallet-kit/` uses them), typed
-reasons (`SponsorReason`, `SPONSOR_REASONS`), `sponsorship()` waiting for `hana.ready` itself, and closer plain
-sentences in `userMessage` (the NEAR relay's reasons among them).
+0.5.0's later builds added one EIP-6963 announcement per page (`hana.eip6963`), `hana.destroy()` and
+`hana.destroyed`, the Stellar Wallets Kit module's `productId` option and `JOURNEAR_PASSPORT_MODULE_ID`, typed sponsor
+reasons, and closer plain sentences in `userMessage`.
 0.5.0 over 0.4.1: **nothing breaks** (this sample built and passed its tests on 0.5.0 before any other change).
 New: gas-free EVM actions, `hana.evm.sendSponsored({ chainId, calls })`, `hana.evm.sponsorship(chainId)` and
 `hana.evm.sponsoredChains` (Journear pays the network fee for calls it has allowed for the app; off until Journear
@@ -677,8 +673,8 @@ The colours are derived from Sodax's public palette: the CSS custom properties s
 <https://sodax.com> (cherry-soda `#a55c55`, cherry-dark `#964d48`, cherry-brighter `#e3bebb`, yellow-soda `#ffd92f`,
 espresso `#483434`, charcoal `#1d1414`, almost-white `#f8f3f3`, clay `#6b5c5b`), adjusted where needed for WCAG AA
 contrast, with light and dark themes following the system setting (the header's switch overrides it). This is a
-Journear Passport sample, not a Sodax product: it uses no Sodax logo or wordmark (TODO for the Sodax team: supply logo
-assets and usage terms if you want them shown). Type is Schibsted Grotesk and JetBrains Mono, icons are Phosphor, all
+Journear Passport sample, not a Sodax product: it uses no Sodax logo or wordmark. If you want Sodax's logo shown, send us the
+assets and usage terms. Type is Schibsted Grotesk and JetBrains Mono, icons are Phosphor, all
 installed from npm (no CDN).
 
 ### Journear Passport's own elements

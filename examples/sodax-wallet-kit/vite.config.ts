@@ -62,7 +62,8 @@ function partnerConfig(env: Record<string, string>, hanaEnv: string, envs: HanaE
       if (report.problems.length) this.error(`The built page loads Journear Passport by itself: ${report.problems.join(' ')}`);
       this.info(
         `checked: the page loads ${report.loaded.length} files by itself, none of Journear Passport's; its SDK only through ` +
-          `the add-on's on-demand import (${report.onDemand.filter(f => f.includes('journear-passport-sdk')).length} chunks).`,
+          `the add-on's on-demand import (${files.filter(f => f.includes('journear-passport-sdk') && f.endsWith('.js')).length} ` +
+          `SDK chunks, ${report.onDemand.filter(f => f.includes('journear-passport-sdk')).length} of them imported directly).`,
       );
     },
   };
