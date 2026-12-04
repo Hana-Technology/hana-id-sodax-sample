@@ -273,6 +273,72 @@ describe('a page load with a stored Stellar connection to Journear Passport, whi
   }, 30_000);
 });
 
+const note = () => localStorage.getItem('journear-passport.signed-out');
+
+describe("the add-on's signed-out note", () => {
+  it('a sign-out writes it, and the next sign-in removes it', async () => {
+    const [one, two] = await twoTabsSignedIn();
+    expect(note(), 'signed in: no note').toBeNull();
+
+    await disconnectAll(two);
+    await until('tab 1 shows nothing connected', () => one.probe.connectedChains === 0, 2000);
+    expect(note(), 'signed out: noted').toBe('1');
+
+    await two.probe.connect?.(two.probe.evm.find(c => c.name === NAME) as IXConnector);
+    await until('tab 2 connected again', () => two.probe.evmAddress === EVM_ADDRESS);
+    await settle(300);
+    expect(note(), 'signed in again: no note').toBeNull();
+  }, 40_000);
+});
+
+// The page loses its link to Journear Passport (its hidden frame torn down or failing) while the user stays signed in:
+// the wallet then has no addresses in that page, but that is no sign-out.
+describe('a tab loses its link to Journear Passport, the user still signed in', () => {
+  it('writes no signed-out note, and a reload keeps the Stellar connection: it reconnects with no sign-in', async () => {
+    const tab = await openTab('tab');
+    await tab.probe.connect?.(tab.probe.evm.find(c => c.name === NAME) as IXConnector);
+    await tab.probe.connect?.(tab.probe.stellar.find(c => c.name === NAME) as IXConnector);
+    await until('connected on both chains', () => tab.probe.evmAddress === EVM_ADDRESS && tab.probe.stellarAddress === STELLAR_ADDRESS);
+    const [client] = (await tab.fake()).live();
+    if (!client) throw new Error('no live wallet in the tab');
+
+    client.loseLink();
+    await settle();
+    await tab.touch(); // the kit writes what it shows
+
+    expect(client.status, 'the SDK says the link is lost').toBe('error');
+    expect(signedIn(), 'still signed in on this device').toBe(true);
+    expect(note(), 'no signed-out note').toBeNull();
+    expect(storedStellar(), 'the Stellar connection is still remembered').toBe('journear-passport');
+
+    const again = await reload(tab);
+    await until('reconnected on Stellar by itself', () => again.probe.stellarAddress === STELLAR_ADDRESS);
+    await settle();
+    expect((await again.fake()).signIns.count, 'no sign-in').toBe(0);
+    expect(again.probe.stellarAddress).toBe(STELLAR_ADDRESS);
+    expect(storedStellar()).toBe('journear-passport');
+    expect(note()).toBeNull();
+  }, 40_000);
+
+  it('a sign-out in another tab meanwhile still keeps the next load of that tab signed out', async () => {
+    const [one, two] = await twoTabsSignedIn();
+    (await one.fake()).live()[0]?.loseLink();
+    await settle(300);
+
+    await disconnectAll(two);
+    await settle();
+    await one.touch(); // tab 1 heard nothing: it still shows the Stellar connection, and writes it back
+
+    expect(note(), 'the tab that signed out noted it').toBe('1');
+    const again = await reload(one);
+    await settle(1200);
+    expect(again.probe.peakConnected, 'not even for a moment did the reloaded tab show "Connected"').toBe(0);
+    expect((await again.fake()).signIns.count, 'no sign-in started by the page load').toBe(0);
+    expect(signedIn(), 'still signed out').toBe(false);
+    expect(storedStellar(), 'no Stellar connection stored').toBeUndefined();
+  }, 40_000);
+});
+
 describe('the add-on and the kit, other cases', () => {
   it('a wallet that fails after it started, with the user signed in and the kit holding a Stellar connection to it, leaves no module behind', async () => {
     // Its client's destroy() ends its vault connection first, which says the addresses are gone (null): that must not

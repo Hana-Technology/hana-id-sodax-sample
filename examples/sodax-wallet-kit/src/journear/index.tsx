@@ -73,6 +73,12 @@ function createWallet([{ createHana }, swk]: Sdk, props: JournearPassportProps, 
  * The add-on's own note, in the site's storage: Journear Passport last said the user is signed out on this site (here
  * or in another tab), with no sign-in since. The user's session itself lives with Journear Passport, out of this page's
  * reach until the SDK has loaded; the note lets a page load forget a remembered Stellar connection before it shows.
+ * Only a sign-out writes it: a page that lost its link to Journear Passport doesn't know the user signed out (they
+ * normally haven't), so it leaves the note as it is.
+ *
+ * One note for the whole web address, not one per publishable key: it is read as this module loads, before the
+ * partner's setting (and so its key) is known, and the kit's remembered Stellar connection doesn't say which app it
+ * came from either. Two apps on one web address share the kit's storage, and with it this note.
  */
 const SIGNED_OUT_NOTE = 'journear-passport.signed-out';
 function noteSignedOut(out: boolean): void {
@@ -91,6 +97,14 @@ function notedSignedOut(): boolean {
   }
 }
 
+/**
+ * The page's link to Journear Passport (its hidden vault frame) has died: the frame was torn down or failed. The wallet
+ * then says the user has no addresses, but that isn't a sign-out: the user is still signed in, and the next page load
+ * finds them so. The SDK tells the two apart only by its status: `'error'` once the link has died (for good, on this
+ * page), `'logged_out'` after a sign-out. It sets that status just after it says `accountsChanged` null.
+ */
+const linkLost = (wallet: Wallet): boolean => wallet.client.status === 'error';
+
 /** A kit call that failed after the add-on moved on: logged, as the kit logs its own. */
 const warn = (what: string) => (error: unknown) => console.warn(`[journear-passport] ${what} failed:`, error);
 
@@ -104,11 +118,13 @@ if (notedSignedOut()) {
 }
 
 /**
- * Ends the kit's Stellar connection to this wallet when the wallet no longer has that account: the user signed out,
- * signed in with another account, or the wallet lost its connection to Journear Passport. The Stellar Wallets Kit has
- * no way for a wallet to say so, so without this the kit would go on showing the connection, and write it back to the
- * browser's storage on its next change of any kind, where the next page load of any tab of the site reconnects it by
- * asking the wallet for its address: for a signed-out user, a sign-in no click started.
+ * Ends the kit's Stellar connection to this wallet when the wallet no longer has that account: the user signed out, or
+ * signed in with another account. (Not when the page lost its link to Journear Passport: ending it there would also
+ * remove it from the browser's storage, and the user, still signed in, would have to connect again after a reload.)
+ * The Stellar Wallets Kit has no way for a wallet to say so, so without this the kit would go on showing the
+ * connection, and write it back to the browser's storage on its next change of any kind, where the next page load of
+ * any tab of the site reconnects it by asking the wallet for its address: for a signed-out user, a sign-in no click
+ * started.
  *
  * It uses the Stellar change's own calls, without asking the wallet (whose `disconnect()` would sign out again):
  * taking the wallet out of the Stellar list forgets a connection to it, and a wallet already in the list goes straight
@@ -133,8 +149,9 @@ function turnOff(wallet: Wallet | undefined): void {
  * ends, it leaves the Stellar list (hide its EVM entry with `isJournearPassportConnector`), and its hidden frame is
  * removed. The user stays signed in to Journear Passport on this device for this partner (as after closing the tab).
  * When the wallet no longer has the account the kit's Stellar connection names (the user signed out on either chain or
- * in any tab of the site, the session ended, another account signed in, or the wallet lost its connection to Journear
- * Passport), that connection ends too, and a page load finding the user signed out doesn't reconnect it.
+ * in any tab of the site, the session ended, or another account signed in), that connection ends too, and a page load
+ * finding the user signed out doesn't reconnect it. If the page loses its link to Journear Passport instead, the kit's
+ * Stellar connection is left as it is (signing fails until the page is reloaded), and the reload reconnects it.
  */
 export function JournearPassport(props: JournearPassportProps): null {
   const propsRef = useRef(props);
@@ -156,15 +173,25 @@ export function JournearPassport(props: JournearPassportProps): null {
       .then(sdk => {
         if (stopped) return;
         const w = (wallet = createWallet(sdk, propsRef.current, key)); // EVM: it announces itself now.
-        // The wallet's addresses changed (null: signed out here, in another tab of the site or by the session's end,
-        // or the wallet lost its vault; another address: another account signed in): a Stellar connection that names
-        // another address ends (EVM hears it from the wallet itself, as from a browser wallet). Not once the wallet is
-        // being turned off: `destroy()` says null, then drops the listener.
+        // The wallet's addresses changed (another address: another account signed in; null: signed out here, in
+        // another tab of the site or by the session's end, or the page lost its link to Journear Passport): a Stellar
+        // connection that names another address ends (EVM hears it from the wallet itself, as from a browser wallet).
+        // Not once the wallet is being turned off: `destroy()` says null, then drops the listener.
         w.client.on('accountsChanged', addresses => {
           if (stopped) return;
-          noteSignedOut(addresses === null);
           const kept = ourStellarAddress.current;
-          if (kept !== null && kept !== addresses?.stellar) endStellarConnection(w, listed);
+          if (addresses !== null) {
+            noteSignedOut(false);
+            if (kept !== null && kept !== addresses.stellar) endStellarConnection(w, listed);
+            return;
+          }
+          // Null: a sign-out, or a lost link (see `linkLost`), which the SDK's status tells apart once this event is
+          // over. A lost link is no sign-out: no note, and the Stellar connection stays for the next page load.
+          queueMicrotask(() => {
+            if (stopped || w.client.destroyed || linkLost(w)) return;
+            noteSignedOut(true);
+            if (kept !== null) endStellarConnection(w, listed);
+          });
         });
         return w.client.ready;
       })
@@ -173,8 +200,11 @@ export function JournearPassport(props: JournearPassportProps): null {
       // (known once `ready` has resolved) that would be a sign-in no click started, so the connection ends first.
       .then(() => {
         if (stopped || !wallet) return;
-        noteSignedOut(wallet.client.addresses === null);
-        if (wallet.client.addresses === null && ourStellarAddress.current !== null) endStellarConnection(wallet, false);
+        const signedOut = wallet.client.addresses === null;
+        if (!linkLost(wallet)) {
+          noteSignedOut(signedOut);
+          if (signedOut && ourStellarAddress.current !== null) endStellarConnection(wallet, false);
+        }
         listed = true;
         return addStellarWalletModules([wallet.stellarModule]);
       })

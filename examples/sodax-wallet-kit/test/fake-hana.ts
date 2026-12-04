@@ -28,6 +28,11 @@
 //   here or in another tab, and when the client loses its vault, which `destroy()` does before it drops its listeners,
 //   as the real client's `destroy()` ends its vault connection first); a sign-in in another tab with another account
 //   moves this tab to it with no null in between (`signInElsewhere`);
+// - `hana.status`: `'logged_in'` or `'logged_out'` once ready, set just after the `accountsChanged` that changes it
+//   (the real client's `#setAddresses`, then `#setStatus`); `'error'` once the page has lost its link to the vault
+//   (`loseLink`: the real client's `#onDisconnect`, which says `accountsChanged` null first, while the status is still
+//   `'logged_in'`, then sets `'error'`; `hana.ethereum` then says `accountsChanged []` and `disconnect` (4900) and
+//   refuses every request with 4900). The user stays signed in on the device; that page hears nothing more from it;
 // - other tabs: a sign-out ends the session in every tab of the site (the real vault broadcasts it to the app's other
 //   tabs, whose clients then say `accountsChanged` null and their `hana.ethereum` `accountsChanged []`). A test that
 //   opens two "tabs" loads one copy of this module per tab (`vi.resetModules()`); the copies find each other through
@@ -142,6 +147,8 @@ class FakeEthereum extends Emitter {
   connected = false;
   retired = false;
   readonly calls: string[] = [];
+  /** The client lost its link to the vault: every request fails with 4900 (the real provider's `disconnected()`). */
+  linkLost = false;
   /** The page's entry, told of every event before the public listeners (the real SDK's module-private sink). */
   sink: ((event: string, args: unknown[]) => void) | null = null;
   /** The sign-out a wallet_revokePermissions started, until it settles: another revoke joins it. */
@@ -157,7 +164,7 @@ class FakeEthereum extends Emitter {
   }
   async request({ method, params }: { method: string; params?: unknown }): Promise<unknown> {
     this.calls.push(method);
-    if (this.retired) throw disconnected();
+    if (this.retired || this.linkLost) throw disconnected();
     switch (method) {
       case 'eth_requestAccounts': {
         // After a wait, the sign-in window can't open from the click: the in-page button instead.
@@ -225,6 +232,19 @@ class FakeEthereum extends Emitter {
     if (signedInAs) {
       this.accounts = [signedInAs.evm];
       this.say('accountsChanged', [signedInAs.evm]);
+    }
+  }
+  /** The client lost its link to the vault, as the real provider's `disconnected()`. */
+  loseLink() {
+    if (this.retired || this.linkLost) return;
+    this.linkLost = true;
+    if (this.accounts.length) {
+      this.accounts = [];
+      this.say('accountsChanged', []);
+    }
+    if (this.connected) {
+      this.connected = false;
+      this.say('disconnect', disconnected());
     }
   }
   retire() {
@@ -319,7 +339,17 @@ export class FakeClient {
     }
   })();
   #addresses: Account | null = null;
+  #status: 'unlocking' | 'logged_out' | 'logged_in' | 'error' = 'unlocking';
+  #linkLost = false;
 
+  /** As the real client's `hana.status` (see the header). */
+  get status() {
+    return this.#status;
+  }
+  /** True once the client lost its link to the vault (`loseLink`). */
+  get linkLost() {
+    return this.#linkLost;
+  }
   /** `{ evm, stellar }` while signed in, else null (as the real client's, once `ready` has resolved). */
   get addresses(): Account | null {
     return this.#addresses === null ? null : { ...this.#addresses };
@@ -334,14 +364,34 @@ export class FakeClient {
   }
   /** Takes the device's sign-in as it is now; says `accountsChanged` if it changed. */
   refresh() {
-    if (this.destroyed) return;
+    if (this.destroyed || this.#linkLost) return;
     const now = account();
-    if (now?.evm === this.#addresses?.evm && now?.stellar === this.#addresses?.stellar) return;
-    this.#addresses = now === null ? null : { ...now };
-    this.#events.say('accountsChanged', this.addresses);
+    if (now?.evm !== this.#addresses?.evm || now?.stellar !== this.#addresses?.stellar) {
+      this.#addresses = now === null ? null : { ...now };
+      this.#events.say('accountsChanged', this.addresses);
+    }
+    // The status follows the event, as in the real client.
+    if (!this.destroyed && !this.#linkLost) this.#status = this.#addresses === null ? 'logged_out' : 'logged_in';
   }
-  /** Another tab signed the user out: this tab's session ends too. */
+  /**
+   * The page loses its link to the vault while the user stays signed in on the device (its frame torn down or failing),
+   * as the real client's `#onDisconnect`: `accountsChanged` null (the status still `'logged_in'`), then the status
+   * `'error'`, then `hana.ethereum` says `accountsChanged []` and `disconnect`. Nothing more reaches this client.
+   */
+  loseLink() {
+    if (this.destroyed || this.#linkLost) return;
+    this.#linkLost = true;
+    if (this.#addresses !== null) {
+      this.#addresses = null;
+      this.#events.say('accountsChanged', null);
+    }
+    this.#status = 'error';
+    this.ethereum.loseLink();
+    this.frame.hidden = true;
+  }
+  /** Another tab signed the user out: this tab's session ends too (unless this tab lost its link: it hears nothing). */
   signedOutElsewhere() {
+    if (this.#linkLost) return;
     if (this.ethereum.accounts.length) {
       this.ethereum.accounts = [];
       this.ethereum.say('accountsChanged', []);
@@ -367,6 +417,7 @@ export class FakeClient {
     return run;
   }
   async #logout() {
+    if (this.#linkLost) throw disconnected(); // as the real client: its request to the vault fails
     if (logoutDelay.ms > 0) await new Promise(r => setTimeout(r, logoutDelay.ms));
     if (logoutFails.value) throw rpcError(-32603, 'The sign-out failed');
     localStorage.removeItem(SIGNED_IN);
@@ -434,7 +485,7 @@ export class HanaIdModule {
   }
   /** Signed out: the sign-in window first, as the SDK's `hana.stellar.getAddress()`. */
   async getAddress() {
-    if (this.client.destroyed) throw new Error('The Journear Passport vault is disconnected');
+    if (this.client.destroyed || this.client.linkLost) throw new Error('The Journear Passport vault is disconnected');
     const address = (account() ?? signIn()).stellar;
     this.client.refresh();
     return { address };
@@ -467,7 +518,7 @@ export class HanaIdModule {
 export function signInElsewhere(pick: 'a' | 'b') {
   localStorage.setItem(SIGNED_IN, pick);
   for (const c of everyTab) {
-    if (c.destroyed) continue;
+    if (c.destroyed || c.linkLost) continue;
     const evm = ACCOUNTS[pick].evm;
     if (c.ethereum.accounts.join() !== evm) {
       c.ethereum.accounts = [evm];
