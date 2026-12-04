@@ -15,7 +15,12 @@ import {
   type SodaxWalletConfig,
 } from '@sodax/wallet-sdk-react';
 import { useEffect, useState, type ReactNode } from 'react';
-import { JournearPassport, type JournearPassportSetting } from '../journear/index.tsx';
+import {
+  JOURNEAR_PASSPORT_STELLAR_ID,
+  JournearPassport,
+  isJournearPassportConnector,
+  type JournearPassportSetting,
+} from '../journear/index.tsx';
 import { log, short, truncateKey } from '../demo/log.ts';
 import { PAIR, getQuote, quoteMessage, type Quote } from './quote.ts';
 import { setJournearShown } from './shown.ts';
@@ -44,6 +49,17 @@ export function WidgetProviders({ children }: { children: ReactNode }) {
 
 type PartnerConfig = { appId: string; feeBps: number; feeReceiver: string; journear?: JournearPassportSetting };
 
+/**
+ * What the widget says when a signature fails: Journear Passport's own sentence when the page has lost its link to it
+ * and the signer is Journear Passport (the error itself then says only "The Journear Passport vault is disconnected"),
+ * else the error's message.
+ */
+export function signFailureText(error: unknown, signer: { connectorId: string }, journearLost: string): string {
+  const journear = signer.connectorId === JOURNEAR_PASSPORT_STELLAR_ID || isJournearPassportConnector({ id: signer.connectorId });
+  if (journearLost && journear) return journearLost;
+  return String((error as Error)?.message ?? error);
+}
+
 async function fetchPartnerConfig(appId: string): Promise<PartnerConfig> {
   const r = await fetch(`/swaps/widget/config/${encodeURIComponent(appId)}`);
   if (!r.ok) throw new Error(`The partner's settings didn't load (${r.status})`);
@@ -53,6 +69,11 @@ async function fetchPartnerConfig(appId: string): Promise<PartnerConfig> {
 export function SwapWidget({ appId, partnerName, reload }: { appId: string; partnerName: string; reload: number }) {
   const [config, setConfig] = useState<PartnerConfig | undefined>();
   const [problem, setProblem] = useState('');
+  // Journear Passport's sentence after the page lost its link to it, for the wallet of this key (a new key is a new
+  // wallet, with a working link).
+  const journearKey = config?.journear?.socialLogin ? config.journear.publishableKey : undefined;
+  const [lost, setLost] = useState<{ key: string | undefined; message: string } | undefined>();
+  const journearLost = lost && lost.key === journearKey ? lost.message : '';
 
   useEffect(() => {
     let live = true;
@@ -89,8 +110,9 @@ export function SwapWidget({ appId, partnerName, reload }: { appId: string; part
         <span className="w-title">Swap</span>
         <ConnectButton />
       </div>
-      <QuoteAndSign partnerName={partnerName} />
+      <QuoteAndSign partnerName={partnerName} journearLost={journearLost} />
       {problem ? <p className="w-problem">{problem}</p> : null}
+      {journearLost ? <p className="w-problem">{journearLost}</p> : null}
       <WalletPicker />
       {/* journear-usage:start */}
       <JournearPassport
@@ -102,6 +124,10 @@ export function SwapWidget({ appId, partnerName, reload }: { appId: string; part
           setJournearShown(false);
           setProblem(`Journear Passport couldn't start: ${String((e as Error)?.message ?? e)}`);
         }}
+        onConnectionLost={message => {
+          setLost({ key: journearKey, message });
+          log('widget', 'Journear Passport lost its link to this page', { detail: message, tone: 'warn' });
+        }}
         onRememberedConnectionEnded={() =>
           log('kit', 'Social login is off for this partner: a remembered Journear Passport connection was cleared')
         }
@@ -111,7 +137,7 @@ export function SwapWidget({ appId, partnerName, reload }: { appId: string; part
   );
 }
 
-function QuoteAndSign({ partnerName }: { partnerName: string }) {
+function QuoteAndSign({ partnerName, journearLost }: { partnerName: string; journearLost: string }) {
   const [amount, setAmount] = useState('10');
   const [quote, setQuote] = useState<Quote | undefined>();
   const [quoteNote, setQuoteNote] = useState('Asking Sodax for a quote…');
@@ -157,7 +183,7 @@ function QuoteAndSign({ partnerName }: { partnerName: string }) {
       setSignature({ value: String(value), by });
       log('widget', `Signed by ${by}`, { detail: short(String(value), 10, 8), tone: 'good' });
     } catch (e) {
-      const message = String((e as Error)?.message ?? e);
+      const message = signFailureText(e, signer, journearLost);
       setSignNote(message);
       log('widget', `No signature from ${by}`, { detail: message, tone: 'warn' });
     }

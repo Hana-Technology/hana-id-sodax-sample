@@ -202,6 +202,7 @@ button in the page instead: one more click.
   evmChains={[{ id: 84532, rpcUrl: 'https://sepolia.base.org' }]}
   stellarNetworkPassphrase={Networks.TESTNET}
   onError={reportToYourLogs}
+  onConnectionLost={showToTheUser}           // Journear Passport's own sentence ("Signing out", below)
 />
 ```
 
@@ -402,13 +403,33 @@ connection to Journear Passport at once, before anything is drawn. A signed-in u
 reconnects them without a click, as before.
 
 **When a page loses its link to Journear Passport.** Journear Passport works through a small hidden frame in the
-page. If that frame stops working (something on the page removed it, or it failed), the wallet can't do anything more
-on that page until it is reloaded, but the user is still signed in: this isn't a sign-out. So the add-on writes no
-note and leaves the kit's Stellar connection as it is, and the reload connects the user again by itself, with no
-sign-in. Until then, a Stellar signature on that page fails, and EVM shows as disconnected. Journear Passport's SDK
-says "no addresses" (`accountsChanged` with `null`) in both cases; only its status tells them apart (`hana.status` is
-`'error'` after a lost link, `'logged_out'` after a sign-out), so the add-on checks it. If the user signs out in another
-tab meanwhile, that tab writes the note, so the next page load still stays signed out.
+page. If that frame stops working after the wallet started (something on the page removed it, or it failed), the
+wallet can't do anything more on that page until it is reloaded, but the user is still signed in: this isn't a
+sign-out. So the add-on writes no note and leaves the kit's Stellar connection as it is.
+
+- **The user is told at once.** The add-on calls its optional `onConnectionLost` prop once, with Journear Passport's
+  own sentence for it: "The connection to Journear Passport was lost. Reload the page and try again." This page shows
+  it under the widget, and shows it again if the user tries to sign with Journear Passport on that page (the error
+  from the signature itself only says "The Journear Passport vault is disconnected").
+- **Until the reload**, EVM shows as disconnected (the wallet tells wagmi, as a browser wallet does) and Stellar still
+  shows as connected, but a Stellar signature fails.
+- **The reload connects the user again by itself, on both chains, with no sign-in.** Stellar, because the kit still
+  remembers the connection; EVM, because wagmi only forgets a connection for good after the user's own Disconnect, not
+  after the wallet said it went away. The tests check both.
+- **How the add-on tells it from a sign-out.** Journear Passport's SDK says "no addresses" (`accountsChanged` with
+  `null`) in both cases. Only its status tells them apart: `hana.status` is `'error'` after a lost link and
+  `'logged_out'` after a sign-out, set right after "no addresses". The add-on checks for `'logged_out'`.
+  `test/fake-matches-sdk.test.ts` checks this order on the SDK's real client (0.5.2).
+- If the user signs out in another tab meanwhile, that tab writes the note, so the next page load still stays signed
+  out.
+
+If the link fails while the page is still loading (the wallet can't start), the add-on calls `onError` instead, takes
+the wallet out of the lists, and forgets a Stellar connection the kit remembered: the user connects again with a click
+next time (no sign-in window if they are still signed in). That is on purpose. The Stellar change has no way to take a
+wallet out of the list and keep a connection to it, and a wallet that can't start usually can't start the next time
+either (the page's address isn't registered, a Content Security Policy blocks it), so a kept connection would only show
+"Connected" for a wallet that can't sign. It can't bring back the two-tab problem: a forgotten connection isn't
+reconnected, and nothing is written back.
 
 Known limit: when the session ended while no page of the site was open (it timed out, or the user signed out on
 Passport Home), no note was written, so the page shows "Connected" for that moment, until the SDK has loaded; then the
@@ -493,9 +514,16 @@ loaded; signed in, it reconnects by itself as before. It also checks that a wall
 the kit holding a Stellar connection to it, leaves nothing behind in the kit's Stellar wallets, and that a sign-in with
 another account in another tab ends the kit's Stellar connection to the old one. The add-on's signed-out note: a
 sign-out writes it and the next sign-in removes it; a tab that loses its link to Journear Passport (the stand-in's
-`loseLink()`, which says "no addresses" and then the status `'error'`, in the SDK's order) writes none, and its reload
-reconnects the remembered Stellar connection with no sign-in; if another tab signs out meanwhile, the next load of the
-tab that lost its link still stays signed out and never shows "Connected".
+`loseLink()`, which says "no addresses" and then the status `'error'`, in the SDK's order) writes none, tells the page
+once with Journear Passport's sentence (and the widget says it again when a Stellar signature then fails), and its
+reload reconnects both chains with no sign-in; if another tab signs out meanwhile, the next load of the tab that lost
+its link still stays signed out and never shows "Connected".
+
+`test/fake-matches-sdk.test.ts` also drives the vendored SDK's real client (a stand-in for its vault frame and port)
+through a lost link (the frame replaced), this page's `logout()`, a sign-out the vault reports, another tab's logout
+as a `disconnect` with no reason, an expired session and `destroy()`, and checks what the add-on relies on: "no
+addresses" comes first, while the status is still `'logged_in'`, then the status `'error'` (with the plain sentence)
+or `'logged_out'`, in the same call; `destroy()` changes no status. The stand-in does the same.
 
 `test/stand-in.test.ts`, `test/hosted.test.ts` and `test/hosted-partner-b.test.tsx` check the stand-ins and the hosted
 copy: Partner A on and Partner B off to start; a flip changes the settings for that browser only (two visitors, and a

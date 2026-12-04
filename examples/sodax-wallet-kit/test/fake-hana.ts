@@ -28,11 +28,13 @@
 //   here or in another tab, and when the client loses its vault, which `destroy()` does before it drops its listeners,
 //   as the real client's `destroy()` ends its vault connection first); a sign-in in another tab with another account
 //   moves this tab to it with no null in between (`signInElsewhere`);
-// - `hana.status`: `'logged_in'` or `'logged_out'` once ready, set just after the `accountsChanged` that changes it
-//   (the real client's `#setAddresses`, then `#setStatus`); `'error'` once the page has lost its link to the vault
-//   (`loseLink`: the real client's `#onDisconnect`, which says `accountsChanged` null first, while the status is still
-//   `'logged_in'`, then sets `'error'`; `hana.ethereum` then says `accountsChanged []` and `disconnect` (4900) and
-//   refuses every request with 4900). The user stays signed in on the device; that page hears nothing more from it;
+// - `hana.status` and its `statusChanged` event: `'logged_in'` or `'logged_out'` once ready, set just after the
+//   `accountsChanged` that changes it (the real client's `#setAddresses`, then `#setStatus`); `'error'` once the page has
+//   lost its link to the vault (`loseLink`: the real client's `#onDisconnect`, which says `accountsChanged` null first,
+//   while the status is still `'logged_in'`, then sets `'error'` and `hana.error`, the SDK's own 4900 HanaError;
+//   `hana.ethereum` then says `accountsChanged []` and `disconnect` (4900) and refuses every request with 4900). The
+//   user stays signed in on the device; that page hears nothing more from it. test/fake-matches-sdk.test.ts drives the
+//   vendored SDK's real client through the same cases and checks this order;
 // - other tabs: a sign-out ends the session in every tab of the site (the real vault broadcasts it to the app's other
 //   tabs, whose clients then say `accountsChanged` null and their `hana.ethereum` `accountsChanged []`). A test that
 //   opens two "tabs" loads one copy of this module per tab (`vi.resetModules()`); the copies find each other through
@@ -40,6 +42,12 @@
 //   `eip6963:requestProvider` only while `globalThis.__fakeHanaTab` names that tab (see `tab` below), so a tab loaded
 //   later doesn't pick up an earlier tab's wallet.
 // Every client the test creates is kept in `clients`, so a test can count the live ones.
+
+// The SDK's own error (and so its own `userMessage` wording), by path: `@hana-id/web` is this file in tests.
+import { ErrorCode } from '@hana-id/core';
+import { type HanaError, hanaError } from '../node_modules/@hana-id/web/dist/lib/client/errors.js';
+
+type Status = 'unlocking' | 'logged_out' | 'logged_in' | 'error';
 
 export const RDNS = 'dev.workers.tingtc.hana-id-auth-sandbox-dev';
 export const NAME = 'Journear Passport';
@@ -339,12 +347,17 @@ export class FakeClient {
     }
   })();
   #addresses: Account | null = null;
-  #status: 'unlocking' | 'logged_out' | 'logged_in' | 'error' = 'unlocking';
+  #status: Status = 'unlocking';
   #linkLost = false;
+  #error: HanaError | null = null;
 
   /** As the real client's `hana.status` (see the header). */
   get status() {
     return this.#status;
+  }
+  /** As the real client's `hana.error`: here only the lost link's (the SDK's own HanaError, with its `userMessage`). */
+  get error(): HanaError | null {
+    return this.#error;
   }
   /** True once the client lost its link to the vault (`loseLink`). */
   get linkLost() {
@@ -354,13 +367,20 @@ export class FakeClient {
   get addresses(): Account | null {
     return this.#addresses === null ? null : { ...this.#addresses };
   }
-  on(event: 'accountsChanged', f: (addresses: Account | null) => void): this {
+  on(event: 'accountsChanged', f: (addresses: Account | null) => void): this;
+  on(event: 'statusChanged', f: (status: Status) => void): this;
+  on(event: string, f: (arg: never) => void): this {
     this.#events.on(event, f as Listener);
     return this;
   }
-  off(event: 'accountsChanged', f: (addresses: Account | null) => void): this {
+  off(event: 'accountsChanged' | 'statusChanged', f: (arg: never) => void): this {
     this.#events.removeListener(event, f as Listener);
     return this;
+  }
+  #setStatus(s: Status) {
+    if (this.#status === s) return;
+    this.#status = s;
+    this.#events.say('statusChanged', s);
   }
   /** Takes the device's sign-in as it is now; says `accountsChanged` if it changed. */
   refresh() {
@@ -371,7 +391,7 @@ export class FakeClient {
       this.#events.say('accountsChanged', this.addresses);
     }
     // The status follows the event, as in the real client.
-    if (!this.destroyed && !this.#linkLost) this.#status = this.#addresses === null ? 'logged_out' : 'logged_in';
+    if (!this.destroyed && !this.#linkLost) this.#setStatus(this.#addresses === null ? 'logged_out' : 'logged_in');
   }
   /**
    * The page loses its link to the vault while the user stays signed in on the device (its frame torn down or failing),
@@ -385,7 +405,8 @@ export class FakeClient {
       this.#addresses = null;
       this.#events.say('accountsChanged', null);
     }
-    this.#status = 'error';
+    this.#error = hanaError(ErrorCode.disconnected);
+    this.#setStatus('error');
     this.ethereum.loseLink();
     this.frame.hidden = true;
   }
@@ -498,6 +519,8 @@ export class HanaIdModule {
   }
   /** Signed out: the vault's "Not logged in" (4100), in the Stellar Wallets Kit's error shape. */
   async signMessage(message: string) {
+    // The link lost: the SDK's module turns the vault's 4900 into the Stellar Wallets Kit's shape (toSwkError).
+    if (this.client.linkLost) throw { code: 4900, message: 'The Journear Passport vault is disconnected' };
     const signedInAs = account();
     if (signedInAs === null) throw { code: 4100, message: NOT_LOGGED_IN, ext: ['unauthorized'] };
     return { signedMessage: `signed:${message}`, signerAddress: signedInAs.stellar };

@@ -10,8 +10,9 @@ import '../src/polyfills.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import type { Root } from 'react-dom/client';
-import type { IXConnector, useXDisconnect } from '@sodax/wallet-sdk-react';
+import type { IXConnector, useXDisconnect, useXSignMessage } from '@sodax/wallet-sdk-react';
 import type { JournearPassportSetting } from '../src/journear/index.tsx';
+import { signFailureText } from '../src/widget/SwapWidget.tsx';
 
 // Each tab defines the Stellar Wallets Kit's custom elements again; a second definition of a name is ignored.
 const define = customElements.define.bind(customElements);
@@ -32,12 +33,15 @@ type Probe = {
   connectedChains: number;
   /** What the add-on reported through `onError`. */
   errors: unknown[];
+  /** What the add-on reported through `onConnectionLost` (the sentence for the user). */
+  lost: string[];
   /** The most chains the tab showed connected between two tasks (when a browser could paint), from its first render. */
   peakConnected: number;
   /** Renders where the kit's Stellar list lacked Journear Passport (a test resets it). */
   stellarWithout: number;
   connect?: (c: IXConnector) => Promise<unknown>;
   disconnect?: ReturnType<typeof useXDisconnect>;
+  signMessage?: ReturnType<typeof useXSignMessage>['mutateAsync'];
 };
 type Tab = {
   name: string;
@@ -64,7 +68,7 @@ async function openTab(name: string, { listed = true } = {}): Promise<Tab> {
   const kit = await import('@sodax/wallet-sdk-react');
   const stellarKit = await import('@sodax/wallet-sdk-react/xchains/stellar');
   const { JournearPassport } = await import('../src/journear/index.tsx');
-  const probe: Probe = { evm: [], stellar: [], connectedChains: 0, stellarWithout: 0, errors: [], peakConnected: 0 };
+  const probe: Probe = { evm: [], stellar: [], connectedChains: 0, stellarWithout: 0, errors: [], lost: [], peakConnected: 0 };
 
   function Probe() {
     probe.evm = kit.useXConnectors({ xChainType: 'EVM' });
@@ -75,6 +79,7 @@ async function openTab(name: string, { listed = true } = {}): Promise<Tab> {
     probe.connectedChains = kit.useConnectedChains().chains.length;
     probe.connect = kit.useXConnect().mutateAsync;
     probe.disconnect = kit.useXDisconnect();
+    probe.signMessage = kit.useXSignMessage().mutateAsync;
     return null;
   }
   const el = document.createElement('div');
@@ -92,6 +97,7 @@ async function openTab(name: string, { listed = true } = {}): Promise<Tab> {
           evmChains={[{ id: 84532, rpcUrl: 'https://sepolia.base.org' }]}
           stellarNetworkPassphrase="Test SDF Network ; September 2015"
           onError={e => probe.errors.push(e)}
+          onConnectionLost={message => probe.lost.push(message)}
         />
       </kit.SodaxWalletProvider>
     </QueryClientProvider>
@@ -274,6 +280,8 @@ describe('a page load with a stored Stellar connection to Journear Passport, whi
 });
 
 const note = () => localStorage.getItem('journear-passport.signed-out');
+/** Journear Passport's own sentence for a lost link (SDK 0.5.2's `userMessage` for its 4900 error). */
+const LOST = 'The connection to Journear Passport was lost. Reload the page and try again.';
 
 describe("the add-on's signed-out note", () => {
   it('a sign-out writes it, and the next sign-in removes it', async () => {
@@ -294,7 +302,7 @@ describe("the add-on's signed-out note", () => {
 // The page loses its link to Journear Passport (its hidden frame torn down or failing) while the user stays signed in:
 // the wallet then has no addresses in that page, but that is no sign-out.
 describe('a tab loses its link to Journear Passport, the user still signed in', () => {
-  it('writes no signed-out note, and a reload keeps the Stellar connection: it reconnects with no sign-in', async () => {
+  it('writes no signed-out note and tells the user at once; a reload reconnects both chains by itself, with no sign-in', async () => {
     const tab = await openTab('tab');
     await tab.probe.connect?.(tab.probe.evm.find(c => c.name === NAME) as IXConnector);
     await tab.probe.connect?.(tab.probe.stellar.find(c => c.name === NAME) as IXConnector);
@@ -310,14 +318,34 @@ describe('a tab loses its link to Journear Passport, the user still signed in', 
     expect(signedIn(), 'still signed in on this device').toBe(true);
     expect(note(), 'no signed-out note').toBeNull();
     expect(storedStellar(), 'the Stellar connection is still remembered').toBe('journear-passport');
+    // The user is told at once, once, in Journear Passport's own words (the SDK's `userMessage` for its 4900).
+    expect(tab.probe.lost).toEqual([LOST]);
+    expect(tab.probe.errors, 'not a failed start').toEqual([]);
+    // EVM: wagmi hears the provider's `disconnect` and ends the connection; Stellar still shows, and signing fails.
+    expect(tab.probe.evmAddress, 'EVM disconnected').toBeUndefined();
+    expect(tab.probe.stellarAddress).toBe(STELLAR_ADDRESS);
+    const failure = await tab.probe.signMessage?.({ xChainType: 'STELLAR', message: 'quote' }).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(failure, 'the Stellar signature fails').toBeDefined();
+    // What the widget then says: Journear Passport's sentence again, not the error's own "vault is disconnected".
+    expect(signFailureText(failure, { connectorId: 'journear-passport' }, tab.probe.lost[0] ?? '')).toBe(LOST);
+    expect(signFailureText(failure, { connectorId: 'another-wallet' }, tab.probe.lost[0] ?? '')).toBe(
+      'The Journear Passport vault is disconnected',
+    );
 
     const again = await reload(tab);
     await until('reconnected on Stellar by itself', () => again.probe.stellarAddress === STELLAR_ADDRESS);
     await settle();
     expect((await again.fake()).signIns.count, 'no sign-in').toBe(0);
-    expect(again.probe.stellarAddress).toBe(STELLAR_ADDRESS);
     expect(storedStellar()).toBe('journear-passport');
     expect(note()).toBeNull();
+    expect(again.probe.lost, 'the new page has a working link').toEqual([]);
+    // EVM too: the provider's `disconnect` ended wagmi's connection on the old page, but wagmi doesn't mark it as the
+    // user's own disconnect (only its `disconnect()` does), so it reconnects as on any reload of a signed-in user.
+    await until('reconnected on EVM by itself', () => again.probe.evmAddress === EVM_ADDRESS);
+    expect((await again.fake()).signIns.count, 'still no sign-in').toBe(0);
   }, 40_000);
 
   it('a sign-out in another tab meanwhile still keeps the next load of that tab signed out', async () => {
