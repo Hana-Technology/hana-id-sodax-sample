@@ -1,7 +1,7 @@
-// A stand-in for Journear Passport's SDK (`@hana-id/web` 0.5.2, hana-id @ 86a01236) in tests: no network, no
-// real sign-in window. It keeps what the add-on and the kit rely on, as the real SDK does it (dist/lib/client/client.js,
-// ethereum.js, stellar-wallets-kit.js; the partner guide's "Turning the wallet off and on" and the 0.5.1 and 0.5.2
-// release notes):
+// A stand-in for Journear Passport's SDK (`@hana-id/web` 0.7.0, tag sdk-v0.7.0) in tests: no network, no real
+// sign-in window. It keeps what the add-on and the kit rely on, as the real SDK does it (dist/lib/client/client.js,
+// ethereum.js, stellar-wallets-kit.js, sign-out-mark.js; the partner guide's "Turning the wallet off and on", "A repeat
+// login() joins", "Your own loading state" and the 0.5.1, 0.5.2 and 0.7.0 release notes):
 // - construction adds a hidden iframe; `ready` resolves once it is up, and the client's `hana.ethereum` then says
 //   `connect`, and `accountsChanged` with the account when the user is still signed in on this device;
 // - ONE EIP-6963 entry per page (`hana.eip6963`, frozen `{ info, provider }`, one uuid for the page's lifetime),
@@ -17,11 +17,22 @@
 //   `eth_accounts` with that same `logout()`, and `null`; naming only other permissions revokes nothing (`null`);
 //   malformed params are -32602 and sign nothing out; a second call while one runs joins it. `eth_accounts` and
 //   `eth_requestAccounts` asked while a sign-out runs wait for it (at most 5 s);
-// - a sign-in (`eth_requestAccounts`, or the Stellar module's `getAddress()`, while signed out) is the sign-in window,
-//   where Google's account chooser lets the user pick an account: `chooser.pick` says which, `signIns` counts them.
-//   After waiting for a sign-out, the browser no longer lets the window open from the click, so the sign-in goes
-//   through Journear Passport's in-page "Sign in with Journear Passport" button instead (`signIns.via` says which);
-//   `wallet_requestPermissions` is 4200, as in the real SDK, so wagmi goes on to `eth_requestAccounts`;
+// - a sign-in (`hana.login()`, and so `eth_requestAccounts` or the Stellar module's `getAddress()` while signed out) is
+//   the sign-in window, where Google's account chooser lets the user pick an account: `chooser.pick` says which,
+//   `signIns` counts them. After waiting for a sign-out, the browser no longer lets the window open from the click, so
+//   the sign-in goes through Journear Passport's in-page "Sign in with Journear Passport" button instead (`signIns.via`
+//   says which); `wallet_requestPermissions` is 4200, as in the real SDK, so wagmi goes on to `eth_requestAccounts`;
+// - since 0.7.0 a sign-in has two steps, as the real one: the user in the window (status `'logging_in'`), then the
+//   wallet loading once the window has done its part (`walletLoading` true, said by `walletLoadingChanged` just before
+//   the real client's `loginProgress: chain`). It ends with `accountsChanged` (the client's, then `hana.ethereum`'s),
+//   the status `'logged_in'`, then `walletLoadingChanged` false. By default both steps pass at once; with
+//   `signInPace.hold` each waits for `signInStep()`. A repeat `login()` (or `eth_requestAccounts`, `getAddress()`)
+//   while one runs JOINS it: no second sign-in, the same addresses or the same error. `cancelLogin()` ends it for every
+//   call that joined (`login_cancelled`, the status back to `'logged_out'`). `walletReady()` as the real one;
+// - since 0.7.0, `logout()` first writes the page-side sign-out mark (`hana.signed-out.…` in the page's localStorage)
+//   and removes it once the device is signed out. A client that starts and finds one (the page went away before the
+//   sign-out finished) signs the device out before anything else and shows no restored sign-in: at `ready` only the
+//   status `'logged_out'`, no `accountsChanged`. A sign-in that finishes removes any mark;
 // - a Stellar signature while signed out fails with the vault's "Not logged in" (4100);
 // - `hana.addresses` (`{ evm, stellar }` while signed in, else null; known once `ready` has resolved) and the client's
 //   own `accountsChanged` event (`hana.on('accountsChanged', cb)`: the addresses, or null when the user is signed out,
@@ -45,9 +56,9 @@
 
 // The SDK's own error (and so its own `userMessage` wording), by path: `@hana-id/web` is this file in tests.
 import { ErrorCode } from '@hana-id/core';
-import { type HanaError, hanaError } from '../node_modules/@hana-id/web/dist/lib/client/errors.js';
+import { type HanaError, hanaError, toProviderRpcError } from '../node_modules/@hana-id/web/dist/lib/client/errors.js';
 
-type Status = 'unlocking' | 'logged_out' | 'logged_in' | 'error';
+type Status = 'unlocking' | 'logged_out' | 'logging_in' | 'logged_in' | 'error';
 
 export const RDNS = 'dev.workers.tingtc.hana-id-auth-sandbox-dev';
 export const NAME = 'Journear Passport';
@@ -56,6 +67,9 @@ export const STELLAR_ADDRESS = 'GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBN
 const CHAIN = '0x14a34'; // 84532, Base Sepolia
 export const TURNED_OFF = 'Journear Passport is turned off on this page.';
 export const NOT_LOGGED_IN = 'Not logged in';
+/** The page-side sign-out mark's key starts so (the SDK's SIGN_OUT_MARK_PREFIX); then the vault origin and the key. */
+export const SIGN_OUT_MARK_PREFIX = 'hana.signed-out.';
+const VAULT_ORIGIN = 'https://vault.fake.invalid';
 /** How long account requests wait for a sign-out in flight, at most (the SDK's SIGN_OUT_WAIT_MS). */
 const SIGN_OUT_WAIT_MS = 5_000;
 
@@ -102,13 +116,17 @@ const account = (): Account | null => {
   return k === 'a' || k === 'b' ? ACCOUNTS[k] : null;
 };
 const signedIn = () => account() !== null;
-/** A sign-in: Google's account chooser, then the account the user picked. */
-function signIn(via: 'window' | 'button' = 'window'): Account {
-  signIns.count++;
-  signIns.via.push(via);
-  localStorage.setItem(SIGNED_IN, chooser.pick);
-  return ACCOUNTS[chooser.pick];
+/**
+ * Set `hold` to keep the next sign-ins at each of their two steps (the user in the window; the wallet loading) until a
+ * `signInStep()`; otherwise they pass at once.
+ */
+export const signInPace = { hold: false };
+const stepWaiters: (() => void)[] = [];
+/** Lets the oldest held sign-in step pass. */
+export function signInStep(): void {
+  stepWaiters.shift()?.();
 }
+const nextStep = () => (signInPace.hold ? new Promise<void>(r => void stepWaiters.push(r)) : Promise.resolve());
 
 const rpcError = (code: number, message: string) => Object.assign(new Error(message), { code });
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -140,11 +158,15 @@ class Emitter {
 
 /** What a client's `hana.ethereum` needs from its client (the real SDK's EthereumHost). */
 interface Host {
+  /** The client's sign-in (`hana.login()`), through the window or, after a wait, the in-page button. */
+  login(via: 'window' | 'button'): Promise<Account>;
   logout(): Promise<void>;
   /** The client's sign-outs in flight, settling when they have; null when none. */
   signingOut(): Promise<void> | null;
   /** The client takes the device's sign-in as it is now (after a sign-in). */
   refresh(): void;
+  /** True while the client is finishing a sign-out an earlier page left (its mark): the device's sign-in isn't shown. */
+  hidesRestored(): boolean;
 }
 
 const disconnected = () => rpcError(4900, 'The Journear Passport vault is disconnected');
@@ -178,7 +200,14 @@ class FakeEthereum extends Emitter {
         // After a wait, the sign-in window can't open from the click: the in-page button instead.
         const waited = await this.#signOutWait();
         if (this.retired) throw disconnected();
-        const evm = (account() ?? signIn(waited ? 'button' : 'window')).evm;
+        if (account() === null || this.host.hidesRestored()) {
+          // A sign-in (or one already running, which this joins): the client says what changed.
+          const signedIn = await this.host.login(waited ? 'button' : 'window').catch((e: unknown) => {
+            throw toProviderRpcError(e);
+          });
+          return [signedIn.evm];
+        }
+        const evm = (account() as Account).evm;
         this.host.refresh();
         if (this.accounts.join() !== evm) {
           this.accounts = [evm];
@@ -232,11 +261,11 @@ class FakeEthereum extends Emitter {
       });
     });
   }
-  ready() {
+  /** The vault is up: `connect`, then the restored sign-in (none when a sign-out mark is being finished). */
+  ready(signedInAs: Account | null) {
     if (this.retired) return;
     this.connected = true;
     this.say('connect', { chainId: CHAIN });
-    const signedInAs = account();
     if (signedInAs) {
       this.accounts = [signedInAs.evm];
       this.say('accountsChanged', [signedInAs.evm]);
@@ -308,8 +337,16 @@ const answer = () => {
   if (tabs.__fakeHanaTab === tab) announce();
 };
 
+type SignInRun = { promise: Promise<Account>; cancel: (e: unknown) => void; loading: boolean; over: boolean };
+
 export class FakeClient {
-  readonly ethereum = new FakeEthereum({ logout: () => this.logout(), signingOut: () => this.#signingOut(), refresh: () => this.refresh() });
+  readonly ethereum = new FakeEthereum({
+    login: via => this.#login(via),
+    logout: () => this.logout(),
+    signingOut: () => this.#signingOut(),
+    refresh: () => this.refresh(),
+    hidesRestored: () => this.#hideRestored,
+  });
   readonly ready: Promise<void>;
   readonly frame: HTMLIFrameElement;
   destroyed = false;
@@ -329,15 +366,25 @@ export class FakeClient {
     everyTab.add(this);
     entry.provider.bind(this.ethereum);
     announce();
+    this.#markKey = `${SIGN_OUT_MARK_PREFIX}${VAULT_ORIGIN}|${config.publishableKey}`;
     const fail = failNextStart.value;
     failNextStart.value = false;
     this.ready = fail
       ? Promise.reject(Object.assign(new Error('This web address is not registered for the app'), { code: 'origin_not_allowed' }))
       : Promise.resolve().then(() => {
-          this.ethereum.ready();
+          this.ethereum.ready(this.#hideRestored ? null : account());
           this.refresh();
+          if (this.#status === 'unlocking') this.#setStatus(this.#addresses === null ? 'logged_out' : 'logged_in');
         });
     this.ready.catch(() => undefined);
+    // A sign-out an earlier page of this site asked for and did not see finished (its mark): finished now, before
+    // anything else, and the sign-in it ends is never shown.
+    const left = this.#readMark();
+    if (left !== null) {
+      this.#hideRestored = true;
+      const replay = this.#signOut(left);
+      replay.then(() => void (this.#hideRestored = false), () => undefined);
+    }
   }
 
   // The client's own events (`hana.on`), apart from `hana.ethereum`'s.
@@ -350,6 +397,12 @@ export class FakeClient {
   #status: Status = 'unlocking';
   #linkLost = false;
   #error: HanaError | null = null;
+  /** The sign-in running (`login()`), which a repeat call joins; null when none. */
+  #signIn: SignInRun | null = null;
+  #walletLoading = false;
+  /** Finishing an earlier page's sign-out (its mark): the device's sign-in isn't taken meanwhile. */
+  #hideRestored = false;
+  readonly #markKey: string;
 
   /** As the real client's `hana.status` (see the header). */
   get status() {
@@ -367,13 +420,18 @@ export class FakeClient {
   get addresses(): Account | null {
     return this.#addresses === null ? null : { ...this.#addresses };
   }
+  /** As the real client's: true while a sign-in is loading the wallet (after its window has done its part). */
+  get walletLoading() {
+    return this.#walletLoading;
+  }
   on(event: 'accountsChanged', f: (addresses: Account | null) => void): this;
   on(event: 'statusChanged', f: (status: Status) => void): this;
+  on(event: 'walletLoadingChanged', f: (loading: boolean) => void): this;
   on(event: string, f: (arg: never) => void): this {
     this.#events.on(event, f as Listener);
     return this;
   }
-  off(event: 'accountsChanged' | 'statusChanged', f: (arg: never) => void): this {
+  off(event: 'accountsChanged' | 'statusChanged' | 'walletLoadingChanged', f: (arg: never) => void): this {
     this.#events.removeListener(event, f as Listener);
     return this;
   }
@@ -385,13 +443,96 @@ export class FakeClient {
   /** Takes the device's sign-in as it is now; says `accountsChanged` if it changed. */
   refresh() {
     if (this.destroyed || this.#linkLost) return;
-    const now = account();
-    if (now?.evm !== this.#addresses?.evm || now?.stellar !== this.#addresses?.stellar) {
-      this.#addresses = now === null ? null : { ...now };
-      this.#events.say('accountsChanged', this.addresses);
+    this.#take(this.#hideRestored ? null : account());
+    // The status follows the event, as in the real client (which leaves 'unlocking' to `ready` and 'logging_in' to the
+    // sign-in).
+    if (this.destroyed || this.#linkLost) return;
+    if (this.#status === 'logged_in' || this.#status === 'logged_out') this.#setStatus(this.#addresses === null ? 'logged_out' : 'logged_in');
+  }
+  /** The client's addresses become `now`: `accountsChanged` if they changed, then `hana.ethereum`'s. */
+  #take(now: Account | null) {
+    if (now?.evm === this.#addresses?.evm && now?.stellar === this.#addresses?.stellar) return;
+    this.#addresses = now === null ? null : { ...now };
+    this.#events.say('accountsChanged', this.addresses);
+  }
+  #syncLoading() {
+    const next = !this.destroyed && this.#signIn !== null && !this.#signIn.over && this.#signIn.loading;
+    if (next === this.#walletLoading) return;
+    this.#walletLoading = next;
+    this.#events.say('walletLoadingChanged', next);
+  }
+
+  /**
+   * As the real client's `login()`: signed in, the addresses at once; a sign-in running, the same sign-in (joined: its
+   * addresses or its error, each call its own copy); otherwise a new sign-in (see the header).
+   */
+  login(): Promise<Account> {
+    return this.#login('window');
+  }
+  #login(via: 'window' | 'button'): Promise<Account> {
+    if (this.destroyed) return Promise.reject(hanaError(ErrorCode.disconnected));
+    if (this.#linkLost && this.#error) return Promise.reject(this.#error);
+    if (this.#status === 'logged_in' && this.#addresses) return Promise.resolve({ ...this.#addresses });
+    const running = this.#signIn;
+    if (running && !running.over) return running.promise.then(a => ({ ...a }));
+    let cancel: (e: unknown) => void = () => undefined;
+    const cancelled = new Promise<never>((_, reject) => void (cancel = reject));
+    const run = { promise: cancelled as Promise<Account>, cancel, loading: false, over: false };
+    this.#signIn = run;
+    signIns.count++;
+    signIns.via.push(via);
+    this.#setStatus('logging_in');
+    run.promise = Promise.race([this.#runSignIn(run), cancelled]).then(
+      a => a,
+      (e: unknown) => {
+        if (this.#signIn === run) {
+          run.over = true;
+          this.#signIn = null;
+          if (!this.destroyed) this.#setStatus(this.#addresses ? 'logged_in' : 'logged_out');
+          this.#syncLoading();
+        }
+        throw e;
+      },
+    );
+    run.promise.catch(() => undefined);
+    return run.promise.then(a => ({ ...a }));
+  }
+  /** The sign-in's two steps (the window, then the wallet loading), then the wallet, in the real client's order. */
+  async #runSignIn(run: SignInRun): Promise<Account> {
+    await nextStep(); // the user in the sign-in window
+    if (run.over || this.#signIn !== run) return new Promise<never>(() => undefined);
+    run.loading = true; // `loginProgress: chain`: the window closes itself, the wallet loads
+    this.#syncLoading();
+    await nextStep();
+    if (run.over || this.#signIn !== run) return new Promise<never>(() => undefined);
+    run.over = true;
+    this.#signIn = null;
+    localStorage.setItem(SIGNED_IN, chooser.pick);
+    const signedIn = ACCOUNTS[chooser.pick];
+    this.#clearMark(); // a sign-in the user just finished is newer than any sign-out mark
+    this.#hideRestored = false;
+    this.#take(signedIn);
+    if (this.ethereum.accounts.join() !== signedIn.evm) {
+      this.ethereum.accounts = [signedIn.evm];
+      this.ethereum.say('accountsChanged', [signedIn.evm]);
     }
-    // The status follows the event, as in the real client.
-    if (!this.destroyed && !this.#linkLost) this.#setStatus(this.#addresses === null ? 'logged_out' : 'logged_in');
+    this.#setStatus('logged_in');
+    this.#syncLoading(); // after the addresses and the status, as the real client
+    return { ...signedIn };
+  }
+  /** Ends a running sign-in, for every call that joined it (`login_cancelled`). */
+  cancelLogin(): void {
+    this.#signIn?.cancel(hanaError('login_cancelled'));
+  }
+  /** As the real client's: the wallet's addresses once there is one; never starts a sign-in. */
+  walletReady(): Promise<Account> {
+    if (this.destroyed) return Promise.reject(hanaError(ErrorCode.disconnected));
+    if (this.#linkLost && this.#error) return Promise.reject(this.#error);
+    if (this.#status === 'logged_in' && this.#addresses) return Promise.resolve({ ...this.#addresses });
+    const running = this.#signIn;
+    if (running && !running.over) return running.promise.then(a => ({ ...a }));
+    if (this.#status === 'unlocking') return this.ready.then(() => this.walletReady());
+    return Promise.reject(hanaError(ErrorCode.unauthorized));
   }
   /**
    * The page loses its link to the vault while the user stays signed in on the device (its frame torn down or failing),
@@ -428,18 +569,26 @@ export class FakeClient {
   logouts = 0;
   #loggingOut = new Set<Promise<void>>();
 
-  /** Signs the user out on this device; the client's `hana.ethereum` then says `accountsChanged []`, as wallets do. */
+  /**
+   * Signs the user out on this device; the client's `hana.ethereum` then says `accountsChanged []`, as wallets do. As
+   * since 0.7.0, the sign-out mark goes in the page's storage first (a destroyed client marks nothing) and is removed
+   * once the device is signed out; a sign-out that fails, or a page that goes first, leaves it for the next client.
+   */
   logout(): Promise<void> {
     this.logouts++;
-    const run = this.#logout();
+    return this.#signOut(this.destroyed ? null : this.#setMark());
+  }
+  #signOut(mark: string | null): Promise<void> {
+    const run = this.#logout(mark);
     this.#loggingOut.add(run);
     const done = () => this.#loggingOut.delete(run);
     run.then(done, done);
     return run;
   }
-  async #logout() {
-    if (this.#linkLost) throw disconnected(); // as the real client: its request to the vault fails
+  async #logout(mark: string | null) {
+    if (this.destroyed || this.#linkLost) throw disconnected(); // as the real client: its request to the vault fails
     if (logoutDelay.ms > 0) await new Promise(r => setTimeout(r, logoutDelay.ms));
+    if (this.destroyed) throw disconnected(); // the page went before the device was signed out: the mark stays
     if (logoutFails.value) throw rpcError(-32603, 'The sign-out failed');
     localStorage.removeItem(SIGNED_IN);
     if (this.ethereum.accounts.length) {
@@ -448,6 +597,30 @@ export class FakeClient {
     }
     this.refresh();
     for (const other of everyTab) if (other !== this && !other.destroyed) other.signedOutElsewhere();
+    this.#clearMarkIf(mark); // the device signed out: the mark has done its work (a later sign-out's stays)
+  }
+  /** The page-side sign-out mark (the real SDK's SignOutMark): a random token in this page's localStorage. */
+  #readMark(): string | null {
+    return localStorage.getItem(this.#markKey);
+  }
+  #setMark(): string {
+    const token = crypto.randomUUID().replaceAll('-', '');
+    localStorage.setItem(this.#markKey, token);
+    return token;
+  }
+  #clearMarkIf(token: string | null) {
+    if (token !== null && localStorage.getItem(this.#markKey) === token) localStorage.removeItem(this.#markKey);
+  }
+  #clearMark() {
+    localStorage.removeItem(this.#markKey);
+  }
+  /** True while a sign-out of this client is in flight (a vault-reported sign-in then leaves the mark alone). */
+  get signingOut() {
+    return this.#loggingOut.size > 0;
+  }
+  /** Another tab's sign-in with new addresses is newer than a mark an earlier page left (not while signing out here). */
+  clearMarkForNewSignIn() {
+    if (!this.signingOut) this.#clearMark();
   }
   #signingOut(): Promise<void> | null {
     return this.#loggingOut.size === 0 ? null : Promise.allSettled([...this.#loggingOut]).then(() => undefined);
@@ -455,6 +628,7 @@ export class FakeClient {
 
   destroy() {
     if (this.destroyed) return;
+    this.#signIn?.cancel(hanaError(ErrorCode.disconnected));
     // As the real client: its vault connection ends first, and with it the addresses (`accountsChanged` null).
     if (this.#addresses !== null) {
       this.#addresses = null;
@@ -507,9 +681,10 @@ export class HanaIdModule {
   /** Signed out: the sign-in window first, as the SDK's `hana.stellar.getAddress()`. */
   async getAddress() {
     if (this.client.destroyed || this.client.linkLost) throw new Error('The Journear Passport vault is disconnected');
-    const address = (account() ?? signIn()).stellar;
+    const signedInAs = account();
+    if (signedInAs === null) return { address: (await this.client.login()).stellar }; // a sign-in, or joins one
     this.client.refresh();
-    return { address };
+    return { address: signedInAs.stellar };
   }
   async signTransaction(): Promise<never> {
     throw new Error('not in tests');
@@ -543,6 +718,7 @@ export function signInElsewhere(pick: 'a' | 'b') {
   for (const c of everyTab) {
     if (c.destroyed || c.linkLost) continue;
     const evm = ACCOUNTS[pick].evm;
+    if (c.addresses?.evm !== evm) c.clearMarkForNewSignIn();
     if (c.ethereum.accounts.join() !== evm) {
       c.ethereum.accounts = [evm];
       c.ethereum.say('accountsChanged', [evm]);

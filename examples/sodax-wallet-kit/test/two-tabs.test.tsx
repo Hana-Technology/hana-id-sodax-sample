@@ -280,7 +280,7 @@ describe('a page load with a stored Stellar connection to Journear Passport, whi
 });
 
 const note = () => localStorage.getItem('journear-passport.signed-out');
-/** Journear Passport's own sentence for a lost link (SDK 0.5.2's `userMessage` for its 4900 error). */
+/** Journear Passport's own sentence for a lost link (the SDK's `userMessage` for its 4900 error, 0.5.2 and 0.7.0). */
 const LOST = 'The connection to Journear Passport was lost. Reload the page and try again.';
 
 describe("the add-on's signed-out note", () => {

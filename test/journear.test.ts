@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { STATUS } from '../src/App';
+import { STATUS, statusChip } from '../src/App';
 import { describeError } from '../src/hana/errors';
 import { BRAND } from '../src/journear/brand';
 import { StatusChip } from '../src/journear/StatusChip';
@@ -29,6 +29,11 @@ describe('sign-in progress steps', () => {
     ]);
   });
 
+  it('words SDK 0.7.0’s instant sign-in steps in Journear’s own words', () => {
+    expect(signInSteps(['chain', 'wallet_found']).map((s) => s.label)).toEqual(['Preparing your wallet on NEAR testnet', 'Loading your wallet']);
+    expect(signInSteps(['chain', 'wallet_new']).map((s) => s.label)).toEqual(['Preparing your wallet on NEAR testnet', 'Creating your wallet']);
+  });
+
 });
 
 describe('the session chip', () => {
@@ -45,6 +50,14 @@ describe('the session chip', () => {
     expect(STATUS.unlocking.label).toBe('Starting Journear');
     expect(STATUS.error.label).toBe('Journear unavailable');
     expect(Object.values(STATUS).map((s) => s.label).join(' ')).not.toMatch(/Hana/);
+  });
+
+  it('says signed in, still busy, while the wallet loads (SDK 0.7.0 walletLoading)', () => {
+    expect(statusChip('logging_in', false)).toEqual({ label: 'Signing in', tone: 'busy' });
+    expect(statusChip('logging_in', true)).toEqual({ label: 'Signed in', tone: 'busy' });
+    expect(statusChip('logged_in', false)).toEqual({ label: 'Signed in', tone: 'good' });
+    // walletLoading is only ever true while logging_in; any other status keeps its own chip.
+    expect(statusChip('logged_out', true)).toEqual(STATUS.logged_out);
   });
 });
 

@@ -19,18 +19,22 @@ import { HanaProvider, useHana } from '@hana-id/react';
   environment: 'sandbox-dev', // NEAR testnet
   evm: { chains: [{ id: 84532, rpcUrl: 'https://sepolia.base.org' }], defaultChainId: 84532 },
   stellar: { networkPassphrase: 'Test SDF Network ; September 2015' },
+  announce: false, // our status chip says it
 }}>
 
 // In a component
-const { status, login, client } = useHana();
+const { status, walletLoading, login, client } = useHana();
 
 // Call login() in the click itself, before any await,
 // so the browser lets Journear open its window.
+// A second click while a sign-in runs joins it (SDK 0.7.0).
 <button onClick={() => login({ method: 'google' })}>
 <button onClick={() => login({ method: 'email', emailHint })}>
 // login() with no options: Journear shows its own chooser.
 
 client.on('loginProgress', ({ stage }) => …);
+// walletLoading: Journear's window has closed and the wallet
+// loads (status is still 'logging_in'). Cancel still works.
 client.cancelLogin(); // ends a pending sign-in`;
 
 const SESSION_CODE = `
@@ -50,6 +54,9 @@ const STAGE_LABELS: Record<string, string> = {
   token: 'Checking your sign-in',
   linking: 'Joining your sign-in methods',
   chain: 'Preparing your wallet on NEAR testnet',
+  // SDK 0.7.0, when Journear has instant sign-in on: Journear's own words for the wait.
+  wallet_found: 'Loading your wallet',
+  wallet_new: 'Creating your wallet',
   key_pending: 'Google just rotated its signing key: finishing in a few seconds',
   done: 'Wallet ready',
 };
@@ -89,7 +96,7 @@ function LoginErrorNotice({ error }: { error: unknown }) {
 }
 
 export function ConnectPage() {
-  const { status, error, persistence, login, logout, client } = useHana();
+  const { status, walletLoading, error, persistence, login, logout, client } = useHana();
   const { markDone } = useProgress();
   const signIn = useAction<unknown>();
   const signOut = useAction<void>();
@@ -166,7 +173,10 @@ export function ConnectPage() {
 
         {status === 'logging_in' ? (
           <div aria-live="polite">
-            <p>Finish signing in in the Journear window. The first sign-in takes a few seconds after you choose an account.</p>
+            {/* SDK 0.7.0: once the wallet loads, Journear's window has closed itself; Cancel still ends the sign-in. */}
+            {walletLoading ? null : (
+              <p>Finish signing in in the Journear window. The first sign-in takes a few seconds after you choose an account.</p>
+            )}
             <ol className="progress">
               {signInSteps(stages).map((s) => (
                 <li key={s.key} data-state={s.state}>

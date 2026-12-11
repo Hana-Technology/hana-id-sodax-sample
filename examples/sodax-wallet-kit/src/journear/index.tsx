@@ -109,7 +109,7 @@ function notedSignedOut(): boolean {
  * page's link to Journear Passport dies instead (its hidden frame was torn down or failed), the SDK also says the user
  * has no addresses, but that isn't a sign-out: the user is still signed in, and the next page load finds them so. The
  * SDK tells the two apart only by its status: `'error'` once the link has died (for good, on this page), `'logged_out'`
- * after a sign-out. It sets that status just after it says `accountsChanged` null, in the same call (SDK 0.5.2: see
+ * after a sign-out. It sets that status just after it says `accountsChanged` null, in the same call (SDK 0.5.2 and 0.7.0: see
  * test/fake-matches-sdk.test.ts, which checks it on the SDK's real client).
  */
 const signedOut = (wallet: Wallet): boolean => wallet.client.status === 'logged_out' && wallet.client.addresses === null;

@@ -2,7 +2,8 @@
 // stopped themselves isn't a failure: it gets a calm note, with no error box and no support details.
 //
 // - `login_cancelled`: the user closed Journear Passport's window (`data.reason: 'popup_closed'`), pressed Cancel
-//   (`cancelLogin()`, no reason), or a newer sign-in replaced it; `link_remove`: the user chose, in Journear's window, to
+//   (`cancelLogin()`, no reason), or a newer sign-in with another method or email replaced it (SDK 0.7.0: a repeat
+//   login() with the same options joins the running one instead); `link_remove`: the user chose, in Journear's window, to
 //   remove this sign-in from the wallet it was linked to (the window finishes the removal; the next sign-in with it
 //   opens a wallet of its own); `email_consent_declined` / `google_account_mismatch`: a new Google user didn't let Google
 //   share the email address (or answered for another Google account) and then cancelled Journear's explanation.

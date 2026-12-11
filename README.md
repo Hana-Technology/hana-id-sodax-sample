@@ -146,7 +146,7 @@ npm run build                   # production build into dist/
 | Variable | Used by | What |
 |---|---|---|
 | `VITE_HANA_PUBLISHABLE_KEY` | page | Your `pk_test_…` key |
-| `VITE_HANA_ENVIRONMENT` | page | `sandbox-dev` (NEAR testnet), the environment this sample uses (`HANA_ENVIRONMENTS` lists what SDK 0.5.2 ships: `sandbox-dev` only) |
+| `VITE_HANA_ENVIRONMENT` | page | `sandbox-dev` (NEAR testnet), the environment this sample uses (`HANA_ENVIRONMENTS` lists what SDK 0.7.0 ships: `sandbox-dev` only) |
 | `VITE_BASE_SEPOLIA_RPC` | page | Optional: your own Base Sepolia RPC (default `https://sepolia.base.org`) |
 | `VITE_BASE_RPC` | page | Optional: your own Base mainnet RPC (default `https://mainnet.base.org`) |
 | `VITE_STELLAR_HORIZON` | page | Optional: your own Stellar mainnet Horizon (default `https://horizon.stellar.org`) |
@@ -240,26 +240,62 @@ same (`src/hana/errors.ts`, `4900:signed_out`). A `disconnect` without a reason 
 The `@hana-id/*` packages aren't on a registry yet, so Journear sends tarballs of one release and you commit them:
 
 ```
-vendor/hana-id-core-0.5.2.tgz     always (the others depend on it); @hana-id/core/near: the NEAR borsh codec, nearDelegateNonce
-vendor/hana-id-web-0.5.2.tgz      createHana, the EIP-1193 provider, the Stellar signer, the NEAR signer (hana.near), gas-free EVM actions (hana.evm)
-vendor/hana-id-react-0.5.2.tgz    HanaProvider, useHana, useWallet, useIdentityToken, useEmailSharing, useMainnetDemo
-vendor/hana-id-sodax-0.5.2.tgz    the Sodax wallet providers
+vendor/hana-id-core-0.7.0.tgz     always (the others depend on it); @hana-id/core/near: the NEAR borsh codec, nearDelegateNonce
+vendor/hana-id-web-0.7.0.tgz      createHana, the EIP-1193 provider, the Stellar signer, the NEAR signer (hana.near), gas-free EVM actions (hana.evm)
+vendor/hana-id-react-0.7.0.tgz    HanaProvider, useHana, useWallet, useIdentityToken, useEmailSharing, useMainnetDemo
+vendor/hana-id-sodax-0.7.0.tgz    the Sodax wallet providers
 vendor/SHA256SUMS                 check with: (cd vendor && shasum -a 256 -c SHA256SUMS)
 ```
 
 Check them against Journear's checksums before you commit them (the guide's section 2: `shasum -a 256 *.tgz`).
-`package.json` depends on them by path (`"@hana-id/web": "file:vendor/hana-id-web-0.5.2.tgz"`), so every install gets
-the same bytes, and plain `npm install` installs all four (the guide's `npm install ./hana-id-core-0.5.2.tgz …` lines
+`package.json` depends on them by path (`"@hana-id/web": "file:vendor/hana-id-web-0.7.0.tgz"`), so every install gets
+the same bytes, and plain `npm install` installs all four (the guide's `npm install ./hana-id-core-0.7.0.tgz …` lines
 are how you add them to your own app). Install all four together: `@hana-id/web` and `@hana-id/sodax` depend on
 `@hana-id/core`, and npm would otherwise look for it on the registry. `@hana-id/sodax` also needs the `@sodax/types`
 your `@sodax/sdk` pins (2.2.0 here).
 
-These are SDK **0.5.2**, packed from Journear's hana-id repository at commit `86a01236` (2026-12-03, branch
-`fix/two-tab-sign-out`, PR 190, not merged yet) with the partner guide's steps (`pnpm run pack:check` passing, then
-`pnpm pack` for each package). 0.5.2 isn't on a registry yet: until it is, the files in `vendor/` are the ones to use.
-There are no SDK release tags yet, so the commit identifies them; `vendor/SHA256SUMS` holds the checksums (core
-`a713a616…`, web `c974119e…`, react `572055a7…`, sodax `40a7861a…`). Each package has the same files as in 0.5.1; only
-`@hana-id/web`'s code changed (core, react and sodax differ only in their version number).
+These are SDK **0.7.0**, as Journear sent them: packed from its hana-id repository at the release tag `sdk-v0.7.0`
+(commit `e907409b`), with `vendor/SHA256SUMS` beside them (core `b177eca3…`, web `c5e0eb62…`, react `72abda1e…`, sodax
+`2f1d684e…`). 0.7.0 isn't on a registry yet: until it is, the files in `vendor/` are the ones to use. Over 0.5.2,
+`@hana-id/core` gained `dist/early-addresses.*` and `@hana-id/web` `dist/lib/client/sign-out-mark.*` and `unconfirmed.*`;
+react and sodax have the same files. This sample went from 0.5.2 straight to 0.7.0 (0.5.3 was never vendored here;
+there is no 0.6.0).
+
+0.7.0 over 0.5.2 (the guide's 0.5.3 and 0.7.0 release notes): code written for 0.5.2 builds as it is, and this
+sample's typecheck and tests passed on 0.7.0 before any other change. What changed for a page:
+
+- **Quiet sign-in.** Once Journear's sign-in window has closed itself, Journear's card at the bottom right shows
+  nothing while the wallet loads; it appears only when there is something to say (a repeat sign-in, a slow one, one
+  that failed). The page's own loading state is what the user sees: `hana.walletLoading` is true from that moment until
+  the sign-in ends (`status` stays `logging_in`), with the `walletLoadingChanged` event, `hana.walletReady()`, and
+  `useHana().walletLoading` in React. This sample uses it twice: the session chip says **Signed in** (still busy) while
+  the wallet loads (`src/App.tsx` `statusChip`), and the Connect page stops asking the user to finish in the window,
+  keeping its progress list and **Cancel sign-in** (`cancelLogin()` still ends the sign-in after the window has gone).
+  The SDK also says "Signing in…" and "Signed in." to screen readers from a hidden element it adds to the page. The
+  session chip is already a status element that says the same, so this sample turns the SDK's off (`announce: false`
+  in `src/hana/config.ts`), as the guide asks of a page that announces sign-in itself.
+- **A repeat `login()` joins the running sign-in** instead of rejecting the first with `login_cancelled` (the same for
+  `eth_requestAccounts` and `hana.stellar.getAddress()`); a call with another method or email hint still replaces it.
+  This sample shows no sign-in buttons while a sign-in runs, so a repeat click can't happen here; the wallet kit
+  example's second Connect is the common case (its README).
+- **Signing while the wallet loads waits for the wallet** instead of failing with 4100. This sample's signing pages
+  open only once the user is signed in (`status` `logged_in`), so nothing changes in them; the swap's note in
+  `src/sodax/swap.ts` still holds (a signing call made after an await opens Journear's window outside the click).
+- **Sign-out holds across a reload.** `logout()` (and a wallet library's disconnect) writes a small mark in the page's
+  own localStorage (`hana.signed-out.…`, no user data) before telling Journear, and removes it once done; a page that
+  starts and finds one finishes the sign-out before anything else and starts signed out.
+- `loginProgress` has two more steps, `wallet_found` and `wallet_new`, when Journear has switched instant sign-in on.
+  The Connect page words them with Journear's own words ("Loading your wallet", "Creating your wallet").
+- Opt-in, not used here: addresses before sign-in finishes (`unconfirmedAddresses: 'read-only'`, only once Journear
+  switches the app on). From 0.5.3: `error.userMessage` for `api_unavailable` with `share_unconfirmed` has its own
+  sentence, which this sample's notices show as they show every `userMessage`.
+
+Nothing in this sample was a workaround for the old behaviour, so nothing was removed: its sign-in buttons were
+already hidden during a sign-in (not disabled to avoid a `login_cancelled`), and no page retried a 4100.
+
+**Upgrading from 0.5.2 to 0.7.0** (the guide's steps, in short): replace the four tarballs together, check them against
+the new `SHA256SUMS` (`(cd vendor && shasum -a 256 -c SHA256SUMS)`), run `npm install`, and clear Vite's cache (delete
+`node_modules/.vite`, or start `npm run dev -- --force`). Nothing else has to change; `walletLoading` is optional.
 
 0.5.2 over 0.5.1 (the guide's 0.5.2 release notes): **one behaviour changed**, and code written for 0.5.1 builds as
 it is.
@@ -727,7 +763,7 @@ in the Journear Passport design system (v0.5), the way Journear's own pages are:
 - Journear's notices: the "Signed out" alert on every page (`src/ui/SignedOutNotice.tsx`, and `Notice`/`ErrorNotice`
   with `look="journear"`; every other box keeps the page's style);
 - the session chip in the top bar (`src/journear/StatusChip.tsx`: Starting Journear, Signed out, Signing in, Signed in,
-  Journear unavailable).
+  Journear unavailable; with SDK 0.7.0 it says Signed in, still busy, while the wallet loads).
 
 The sign-in entry on Connect (Continue with Google, Continue with email, the optional email address, the sign-in
 progress) is the partner's own UI, so it keeps the Sodax style like the rest of the page.

@@ -92,6 +92,9 @@ export function buildConfig(env: Pick<ImportMetaEnv, 'VITE_HANA_PUBLISHABLE_KEY'
       defaultChainId: BASE_SEPOLIA.id,
     },
     stellar: { networkPassphrase: STELLAR_TESTNET.networkPassphrase },
+    // SDK 0.7.0 says "Signing in…" and "Signed in." to screen readers by itself; this page's session chip
+    // (src/journear/StatusChip.tsx, role="status") already says it, so the SDK's is off: one status, not two.
+    announce: false,
   };
   let problem: ConfigProblem | null = null;
   if (!publishableKey || publishableKey === 'pk_test_replace_me') problem = { kind: 'missing_key' };

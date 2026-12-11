@@ -38,8 +38,17 @@ export const STATUS: Record<HanaStatus, { label: string; tone: ChipTone }> = {
   error: { label: 'Journear unavailable', tone: 'bad' },
 };
 
-export function Header({ status }: { status: HanaStatus | null }) {
-  const s = status ? STATUS[status] : null;
+/**
+ * The chip for a status. SDK 0.7.0: once Journear's window has closed and the wallet loads (`walletLoading`, the status
+ * still `logging_in`), the app counts as signed in, still busy until the wallet is ready.
+ */
+export function statusChip(status: HanaStatus, walletLoading: boolean): { label: string; tone: ChipTone } {
+  if (status === 'logging_in' && walletLoading) return { label: STATUS.logged_in.label, tone: 'busy' };
+  return STATUS[status];
+}
+
+export function Header({ status, walletLoading = false }: { status: HanaStatus | null; walletLoading?: boolean }) {
+  const s = status ? statusChip(status, walletLoading) : null;
   return (
     <header className="topbar">
       <div className="brand">
@@ -69,7 +78,7 @@ export function DemoWarning() {
 }
 
 export function App() {
-  const { status, supportId } = useHana();
+  const { status, supportId, walletLoading } = useHana();
   const route = useRoute();
   const { done } = useProgress();
   const Page = PAGES[route];
@@ -79,7 +88,7 @@ export function App() {
       <a className="visually-hidden" href="#main">
         Skip to content
       </a>
-      <Header status={status} />
+      <Header status={status} walletLoading={walletLoading} />
       <DemoWarning />
       <div className="layout">
         <nav className="rail" aria-label="Integration steps">

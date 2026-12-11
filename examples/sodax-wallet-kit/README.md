@@ -30,7 +30,7 @@ Each browser has its own switches ("Where the switches are kept", below).
 |---|---|
 | Sodax's wallet kit `@sodax/wallet-sdk-react` 2.3.0 (with the proposed Stellar change applied, below): the provider, the wallet lists, the connect flow, signing | Sodax's portal: the real one is private. Here: two routes, answered by `server/stand-in.ts` (on the dev server, or the hosted copy's Worker). |
 | Sodax's public SDK `@sodax/sdk` 2.3.0 for the quote (`sodax.swaps.getQuote`) | Sodax's swap widget: the real one is private. Here: `src/widget/`, built on the real kit. |
-| Journear Passport's SDK `@hana-id/web` 0.5.2 against its hosted test environment (`sandbox-dev`) | Sodax's partner configuration service (`/swaps/widget/config/{appId}`): `server/stand-in.ts` answers for it. |
+| Journear Passport's SDK `@hana-id/web` 0.7.0 against its hosted test environment (`sandbox-dev`) | Sodax's partner configuration service (`/swaps/widget/config/{appId}`): `server/stand-in.ts` answers for it. |
 | The log's events: the browser's download records (Performance API), the page's elements, the kit's lists, the wallets' answers | The partner's site: a generic page with a made-up name. |
 
 No Sodax logo or brand asset is used; wallet names and icons are the ones the wallets give the kit.
@@ -71,7 +71,7 @@ npm run build                   # then `npx vite preview` serves the build on 51
 After pulling a change to `patches/`: `rm -rf node_modules/@sodax/wallet-sdk-react && npm install` (so the new patch
 applies to a clean copy), then `npm run dev -- --force`. Vite keeps its own pre-built copy of the kit and doesn't
 notice a change inside `node_modules` by itself. The same after the Journear SDK tarballs in `../../vendor/` change
-(as from 0.5.1 to 0.5.2): `npm install`, then `npm run dev -- --force`.
+(as from 0.5.2 to 0.7.0): `npm install`, then `npm run dev -- --force`.
 
 ### Where the switches are kept
 
@@ -213,7 +213,7 @@ would be caught by them.
 
 ## The EVM list while the switch is off
 
-Journear Passport's SDK (0.5.2, from hana-id commit `86a01236`) keeps one EIP-6963 announcement per page,
+Journear Passport's SDK (0.5.2 on; 0.7.0 here, tag `sdk-v0.7.0`) keeps one EIP-6963 announcement per page,
 `hana.eip6963`, whose provider follows the wallet however often it is turned off and on: wagmi lists it once, through
 one connector, and the add-on needs no access to wagmi at all. While the wallet is off, wagmi keeps that connector and
 connecting through it fails with "Journear Passport is turned off on this page.". A partner that has the switch off
@@ -357,7 +357,7 @@ copy's), which is how the case shows: connect on Partner A, then open Partner B.
 ## Signing out
 
 Journear Passport has one sign-in for all its chains, so signing out on one chain ends it on the others too. With
-Journear Passport's SDK 0.5.2 (the one in this folder; the sign-out came in 0.5.1) and Sodax's kit with the patches, **Disconnect signs the user
+Journear Passport's SDK 0.7.0 (the one in `../../vendor/`; the sign-out came in 0.5.1) and Sodax's kit with the patches, **Disconnect signs the user
 out, on EVM and on Stellar**:
 
 - **Disconnect on EVM signs the user out.** The kit asks the wallet to give up its access (through wagmi, as for any
@@ -369,11 +369,19 @@ out, on EVM and on Stellar**:
   account chooser: the user can pick the same account or another one. A Connect pressed while a sign-out is still
   finishing waits for it (at most 5 seconds); the browser then no longer lets the sign-in window open from that click,
   so Journear Passport shows its "Sign in with Journear Passport" button in the page instead.
+- **A second Connect while a sign-in runs joins it** (SDK 0.7.0), on either chain: no second sign-in, and both
+  Connects end connected when the one sign-in finishes. With 0.5.2 the second Connect cancelled the first. Once the
+  Journear Passport window has closed itself and the wallet loads, Journear's card says "Almost ready…" at a second
+  Connect; otherwise the page shows nothing from Journear Passport while the wallet loads.
 - The sign-out covers this partner's site in every tab of the browser, not other sites: the other tabs show nothing
   connected, on every chain, as soon as Journear Passport tells them (normally within a second).
 - **A reload after a sign-out stays signed out**, in the tab that signed out and in the others, with no sign-in window
   and no button: only the user's click starts a sign-in. It doesn't show "Connected" first either, after a sign-out
-  the site heard of (below).
+  the site heard of (below). Since SDK 0.7.0 this holds even for a reload in the moment after Disconnect: the SDK
+  marks the sign-out in the page's own storage (`hana.signed-out.…`) before it tells Journear Passport, and a page
+  that starts and finds the mark finishes the sign-out first and starts signed out. The same mark is left by a
+  Disconnect on a page that had lost its link to Journear Passport (the sign-out couldn't reach it then), so that
+  page's reload signs the user out instead of reconnecting them (below).
 - **Disconnect ends both chains together**, EVM and Stellar, whichever chain it was pressed on: decided by the Tech
   Lead on 2026-12-03, since the user has one sign-in for both.
 - **Another account.** If the user signs in with another account (in another tab of the site), the kit's Stellar
@@ -419,7 +427,7 @@ sign-out. So the add-on writes no note and leaves the kit's Stellar connection a
 - **How the add-on tells it from a sign-out.** Journear Passport's SDK says "no addresses" (`accountsChanged` with
   `null`) in both cases. Only its status tells them apart: `hana.status` is `'error'` after a lost link and
   `'logged_out'` after a sign-out, set right after "no addresses". The add-on checks for `'logged_out'`.
-  `test/fake-matches-sdk.test.ts` checks this order on the SDK's real client (0.5.2).
+  `test/fake-matches-sdk.test.ts` checks this order on the SDK's real client (0.7.0, as in 0.5.2).
 - If the user signs out in another tab meanwhile, that tab writes the note, so the next page load still stays signed
   out.
 
@@ -473,7 +481,10 @@ which the client's EVM provider says the account is gone, and, as SDK 0.5.1 does
 wait for a sign-out still running. A sign-in stands for the sign-in window and Google's account chooser (the test says
 which of two accounts the user picks), or, after such a wait, for Journear Passport's in-page sign-in button (the
 window can no longer open from the click); a Stellar signature while signed out fails with "Not logged in", as the SDK
-does. `test/fake-matches-sdk.test.ts` sends the same requests to the stand-in and to the vendored SDK's own EVM
+does. As SDK 0.7.0, a sign-in has two steps (the window, then the wallet loading, `walletLoading`) that a test can
+hold (`signInPace`), a second Connect while one runs joins it, and `logout()` leaves the page-side sign-out mark until
+the device is signed out (a client that finds one finishes the sign-out first and starts signed out).
+`test/fake-matches-sdk.test.ts` sends the same requests to the stand-in and to the vendored SDK's own EVM
 provider (from `../../vendor/`, with a small stand-in for its client) and checks they get the same answers and sign out
 the same number of times, so the stand-in can't drift from the real SDK. `test/journear-cycle.test.tsx` checks:
 
@@ -493,6 +504,8 @@ the same number of times, so the stand-in can't drift from the real SDK. `test/j
   ends the session and the kit's Stellar connection too (no second sign-out, no sign-in, the wallet still listed for
   the next Connect); after it, the next Connect can pick another account (a new EVM and Stellar address); a Connect
   pressed while the sign-out is still running waits for it, then asks for a new sign-in through the in-page button;
+- a second Connect while a sign-in runs (SDK 0.7.0), on EVM, on Stellar, and on Stellar while the EVM sign-in runs:
+  both reach the wallet, one sign-in, both end connected;
 - the stand-in answers `wallet_revokePermissions` as SDK 0.5.1 does (`null`, one sign-out for two calls at once,
   nothing for other permission names, -32602 for malformed requests);
 - while off, connecting through the kept connector fails with "Journear Passport is turned off on this page.";
@@ -523,7 +536,12 @@ its link still stays signed out and never shows "Connected".
 through a lost link (the frame replaced), this page's `logout()`, a sign-out the vault reports, another tab's logout
 as a `disconnect` with no reason, an expired session and `destroy()`, and checks what the add-on relies on: "no
 addresses" comes first, while the status is still `'logged_in'`, then the status `'error'` (with the plain sentence)
-or `'logged_out'`, in the same call; `destroy()` changes no status. The stand-in does the same.
+or `'logged_out'`, in the same call; `destroy()` changes no status. The stand-in does the same. For 0.7.0 it also
+compares the two on: a repeat `login()` and an `eth_requestAccounts` while a sign-in runs (one window, the same
+addresses, and the same events in the same order: `logging_in`, `walletLoading` true, the addresses, `logged_in`,
+`walletLoading` false); `cancelLogin()` ending every call that joined; `walletReady()`; and the sign-out mark (left by
+a page that goes before its sign-out finished, or by a sign-out on a page that lost its link; the next client signs out
+before anything else and shows only `logged_out`; removed by a sign-out that finishes).
 
 `test/stand-in.test.ts`, `test/hosted.test.ts` and `test/hosted-partner-b.test.tsx` check the stand-ins and the hosted
 copy: Partner A on and Partner B off to start; a flip changes the settings for that browser only (two visitors, and a

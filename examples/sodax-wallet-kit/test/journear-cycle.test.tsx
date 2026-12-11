@@ -479,6 +479,57 @@ describe('JournearPassport in the kit: Disconnect on EVM (SDK 0.5.1)', () => {
 
 // The stand-in answers `wallet_revokePermissions` as SDK 0.5.1's `hana.ethereum` does (hana-id
 // packages/web/src/client/ethereum.ts), so the tests above use the same answers wagmi gets from the real SDK.
+// SDK 0.7.0: a repeat sign-in joins the running one (the stand-in's join is checked against the real client in
+// test/fake-matches-sdk.test.ts). With Sodax's kit the common case is a second Connect while the first sign-in runs.
+describe('JournearPassport in the kit: a second Connect while a sign-in runs (SDK 0.7.0)', () => {
+  const outcome = (p: Promise<unknown> | undefined) => (p ?? Promise.resolve()).then(() => 'connected', (e: unknown) => said(e).trim());
+  /** Lets the held sign-in through its two steps (the window, then the wallet loading). */
+  const finishSignIn = async () => {
+    fake.signInStep();
+    await until('the wallet is loading', () => fake.live()[0]?.walletLoading === true);
+    fake.signInStep();
+  };
+  beforeEach(() => {
+    fake.signInPace.hold = true;
+  });
+  afterEach(() => {
+    fake.signInPace.hold = false;
+    for (let i = 0; i < 4; i++) fake.signInStep();
+    vi.restoreAllMocks();
+  });
+
+  it.each(['EVM', 'STELLAR'] as const)('%s: the second Connect joins the first sign-in; one sign-in, connected', async chain => {
+    const getAddress = vi.spyOn(fake.HanaIdModule.prototype, 'getAddress');
+    mount(ON);
+    await listedOnce();
+    const connector = () => (chain === 'EVM' ? probe.evm : probe.stellar).find(c => c.name === fake.NAME) as IXConnector;
+    const first = outcome(probe.connect?.(connector()));
+    await until('signing in', () => fake.live()[0]?.status === 'logging_in');
+    const second = outcome(probe.connect?.(connector()));
+    await finishSignIn();
+    const address = chain === 'EVM' ? fake.ADDRESS : fake.STELLAR_ADDRESS;
+    await until('connected', () => (chain === 'EVM' ? probe.evmAddress : probe.stellarAddress) === address);
+    expect(await first).toBe('connected');
+    expect(await second).toBe('connected');
+    expect(fake.signIns.count, 'one sign-in').toBe(1);
+    // Both Connects reached the wallet (the second while the first sign-in ran): the stand-in joined them.
+    const asked = chain === 'EVM' ? fake.live()[0]?.ethereum.calls.filter(m => m === 'eth_requestAccounts').length : getAddress.mock.calls.length;
+    expect(asked, 'both Connects asked the wallet').toBe(2);
+  }, 30_000);
+
+  it('Connect on Stellar while the EVM sign-in runs: one sign-in for both chains', async () => {
+    mount(ON);
+    await listedOnce();
+    const evm = outcome(probe.connect?.(probe.evm.find(c => c.name === fake.NAME) as IXConnector));
+    await until('signing in', () => fake.live()[0]?.status === 'logging_in');
+    const stellar = outcome(probe.connect?.(probe.stellar.find(c => c.name === fake.NAME) as IXConnector));
+    await finishSignIn();
+    await until('connected on both', () => probe.evmAddress === fake.ADDRESS && probe.stellarAddress === fake.STELLAR_ADDRESS);
+    expect([await evm, await stellar]).toEqual(['connected', 'connected']);
+    expect(fake.signIns.count, 'one sign-in').toBe(1);
+  }, 30_000);
+});
+
 describe('the stand-in SDK: wallet_revokePermissions as in 0.5.1', () => {
   const client = () => {
     const hana = fake.createHana({ publishableKey: 'pk_test_fake' });
