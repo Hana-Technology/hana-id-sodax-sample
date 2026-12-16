@@ -261,6 +261,13 @@ it is, the files in `vendor/` are the ones to use. Over 0.7.0, `@hana-id/core` g
 `reviewed-programs.*`, `sodax-deposit.*`, `sodax-hub-assets.*` and `sodax-own-addresses.*`; web, react and sodax have
 the same files.
 
+**`vendor/next/`: a preview, for the wallet-kit example only.** `hana-id-core`, `hana-id-web` and `hana-id-sodax`
+packed the same way from Journear's `next` branch at commit `df2110a9` (2026-12-17, not a release), with their own
+`vendor/next/SHA256SUMS` (core `31c29820…`, web `2a1d4558…`, sodax `178c61e6…`). They add Journear Passport's Solana
+and Sui wallets for Sodax apps (`@hana-id/sodax/solana`, `/sui`) and `hana.sui.publicKey`. Inside they still say
+0.8.0, so tell them from the release by path and checksum, not by version. Only `examples/sodax-wallet-kit` uses
+them (its README, "Solana devnet and Sui testnet"); this app stays on the 0.8.0 release above.
+
 0.8.0 over 0.7.0 (the guide's 0.8.0 release notes): code written for 0.7.0 builds as it is, and this sample's
 typecheck and tests passed on 0.8.0 before any other change. The one addition is **passkey sign-in**, off until
 Journear switches it on for the app: the Connect page words the new `loginProgress` step `passkey` with the guide's
@@ -816,5 +823,5 @@ src/
   ui/                   presentational pieces (panels, code blocks, notices, copy buttons, theme switch)
 server/                 the identity token backend (Node, jose): verify.ts, app.ts, index.ts
 test/                   unit tests (vitest)
-vendor/                 the Journear SDK tarballs
+vendor/                 the Journear SDK tarballs (vendor/next/: the preview the wallet-kit example uses)
 ```

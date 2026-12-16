@@ -107,7 +107,7 @@ export default defineConfig(async ({ mode }) => {
     optimizeDeps: {
       // In development, serve Journear Passport's SDK as its own files (their paths contain "@hana-id"), so the page
       // can show what was downloaded and when. Its dependency is pre-bundled up front, as Vite would on first use.
-      exclude: ['@hana-id/web'],
+      exclude: ['@hana-id/web', '@hana-id/sodax'],
       include: ['@hana-id/core', '@sodax/sdk'],
     },
     build: {

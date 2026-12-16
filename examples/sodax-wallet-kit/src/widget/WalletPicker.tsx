@@ -14,10 +14,13 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { short } from '../demo/log.ts';
 import { shownWallets, useJournearShown } from './shown.ts';
+import { CHAIN_NAME } from './testnets.ts';
 
 const CHAIN_NOTE: Record<string, string> = {
   EVM: 'Base, Ethereum and other EVM networks',
   STELLAR: 'Stellar network',
+  SOLANA: 'Solana devnet (a test network)',
+  SUI: 'Sui testnet (a test network)',
 };
 
 function WalletIcon({ src }: { src: string | undefined }) {
@@ -28,6 +31,7 @@ function WalletIcon({ src }: { src: string | undefined }) {
 export function ConnectButton() {
   const modal = useWalletModal();
   const { chains, status } = useConnectedChains({ order: ['EVM', 'STELLAR'] });
+  const groups = useChainGroups();
   const disconnect = useXDisconnect();
   const [menu, setMenu] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -55,7 +59,7 @@ export function ConnectButton() {
       </button>
     );
   }
-  const all = chains.length >= 2;
+  const all = chains.length >= groups.length;
   return (
     <div className="w-connected" ref={box}>
       <button type="button" className="w-chip" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(m => !m)}>
@@ -67,7 +71,7 @@ export function ConnectButton() {
           <ul className="w-menu-list">
             {chains.map(c => (
               <li key={c.chainType}>
-                <span className="w-menu-chain">{c.chainType === 'EVM' ? 'EVM address' : 'Stellar address'}</span>
+                <span className="w-menu-chain">{`${CHAIN_NAME[c.chainType] ?? c.chainType} address`}</span>
                 <span className="w-menu-addr">{short(c.account.address ?? '', 6, 6)}</span>
               </li>
             ))}
@@ -144,7 +148,7 @@ export function WalletPicker() {
   } else if (state.kind === 'walletSelect') {
     const all = byChain[state.chainType] ?? [];
     const list = sortConnectors(state.chainType === 'EVM' ? shownWallets(all, showJournear) : all);
-    title = `${state.chainType === 'EVM' ? 'EVM' : 'Stellar'} wallets`;
+    title = `${CHAIN_NAME[state.chainType] ?? state.chainType} wallets`;
     body =
       list.length === 0 ? (
         <p className="w-empty">No wallet found in this browser.</p>

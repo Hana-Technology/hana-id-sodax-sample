@@ -24,6 +24,8 @@ import {
 import { log, short, truncateKey } from '../demo/log.ts';
 import { PAIR, getQuote, quoteMessage, type Quote } from './quote.ts';
 import { setJournearShown } from './shown.ts';
+import { CHAIN_NAME, journearChains, testnetSlots } from './testnets.ts';
+import { TestSends } from './TestSends.tsx';
 import { ConnectButton, WalletPicker } from './WalletPicker.tsx';
 
 // Journear Passport's environment, and the EVM chain its wallet offers (Base Sepolia: a test app signs only for test
@@ -31,10 +33,12 @@ import { ConnectButton, WalletPicker } from './WalletPicker.tsx';
 const HANA_ENVIRONMENT = import.meta.env.VITE_HANA_ENV ?? 'sandbox-dev';
 const BASE_SEPOLIA = { id: 84532, rpcUrl: 'https://sepolia.base.org' };
 
-// Fixed when the page loads, before any partner setting is known.
+// Fixed when the page loads, before any partner setting is known. Solana devnet and Sui testnet only where
+// `.env.local` turns them on (testnets.ts).
 const walletConfig: SodaxWalletConfig = {
   EVM: { chains: { [ChainKeys.BASE_MAINNET]: { rpcUrl: 'https://mainnet.base.org' } } },
   STELLAR: {},
+  ...testnetSlots,
 };
 const queryClient = new QueryClient();
 
@@ -113,6 +117,7 @@ export function SwapWidget({ appId, partnerName, reload }: { appId: string; part
       <QuoteAndSign partnerName={partnerName} journearLost={journearLost} />
       {problem ? <p className="w-problem">{problem}</p> : null}
       {journearLost ? <p className="w-problem">{journearLost}</p> : null}
+      <TestSends />
       <WalletPicker />
       {/* journear-usage:start */}
       <JournearPassport
@@ -120,6 +125,7 @@ export function SwapWidget({ appId, partnerName, reload }: { appId: string; part
         environment={HANA_ENVIRONMENT}
         evmChains={[BASE_SEPOLIA]}
         stellarNetworkPassphrase={Networks.TESTNET}
+        chains={journearChains}
         onError={e => {
           setJournearShown(false);
           setProblem(`Journear Passport couldn't start: ${String((e as Error)?.message ?? e)}`);
@@ -177,7 +183,7 @@ function QuoteAndSign({ partnerName, journearLost }: { partnerName: string; jour
   const sign = async () => {
     if (!quote || !signer) return;
     setSignNote('');
-    const by = `${signer.connectorName ?? 'the wallet'} (${signer.chainType === 'EVM' ? 'EVM' : 'Stellar'})`;
+    const by = `${signer.connectorName ?? 'the wallet'} (${CHAIN_NAME[signer.chainType] ?? signer.chainType})`;
     try {
       const value = await signMessage({ xChainType: signer.chainType, message: quoteMessage(partnerName, quote) });
       setSignature({ value: String(value), by });

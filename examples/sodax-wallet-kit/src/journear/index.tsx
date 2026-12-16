@@ -6,10 +6,15 @@
 // It depends on the Stellar change proposed to Sodax's kit (`addStellarWalletModules` / `removeStellarWalletModules`
 // from `@sodax/wallet-sdk-react/xchains/stellar`). EVM needs nothing new: the wallet announces itself (EIP-6963) and
 // the kit's wagmi lists it. The SDK keeps one announcement per page, which follows the wallet however often it is
-// turned off and on, so wagmi keeps one connector for it (see `isJournearPassportConnector`).
+// turned off and on, so wagmi keeps one connector for it (see `isJournearPassportConnector`). Solana and Sui need
+// nothing new either: where they are on, Journear Passport's Sodax add-on puts the wallet in the kit's Solana and Sui
+// lists through the Wallet Standard (`chains.ts`).
 import { useEffect, useRef } from 'react';
 import { useXConnection, useXConnectors } from '@sodax/wallet-sdk-react';
 import { addStellarWalletModules, removeStellarWalletModules } from '@sodax/wallet-sdk-react/xchains/stellar';
+import { type JournearChains, listOnSolanaAndSui } from './chains.ts';
+
+export type { JournearChains } from './chains.ts';
 
 /** The per-partner setting, as the partner configuration service returns it. */
 export type JournearPassportSetting = {
@@ -29,6 +34,12 @@ export type JournearPassportProps = {
   evmChains: ReadonlyArray<{ id: number; rpcUrl: string }>;
   /** The Stellar network passphrase the wallet signs for by default. */
   stellarNetworkPassphrase: string;
+  /**
+   * Also list the wallet on Solana devnet and Sui testnet (`chains.ts`), only where Journear has told you those
+   * chains are on for your environment. Leave it out (the default) for EVM and Stellar only. Read once, when the wallet
+   * starts.
+   */
+  chains?: JournearChains;
   /** Called when the wallet can't start (for example the page's address isn't registered for the key). */
   onError?: (error: unknown) => void;
   /**
@@ -73,7 +84,12 @@ function createWallet([{ createHana }, swk]: Sdk, props: JournearPassportProps, 
     stellar: { networkPassphrase: props.stellarNetworkPassphrase },
   });
   evmConnectorId = client.eip6963?.info.rdns;
-  return { client, stellarModule: new swk.HanaIdModule(client, { productId: swk.JOURNEAR_PASSPORT_MODULE_ID }) };
+  return {
+    client,
+    stellarModule: new swk.HanaIdModule(client, { productId: swk.JOURNEAR_PASSPORT_MODULE_ID }),
+    /** Takes the wallet out of the Solana and Sui lists, once it is in them. */
+    unlistChains: () => {},
+  };
 }
 
 /**
@@ -158,6 +174,7 @@ function endStellarConnection(wallet: Wallet, listed: boolean): void {
 function turnOff(wallet: Wallet | undefined): void {
   if (!wallet) return;
   removeStellarWalletModules([JOURNEAR_PASSPORT_STELLAR_ID]).catch(warn('Removing Journear Passport from the Stellar list'));
+  wallet.unlistChains();
   wallet.client.destroy();
 }
 
@@ -240,7 +257,20 @@ export function JournearPassport(props: JournearPassportProps): null {
           noteSignedOut(false);
         }
         listed = true;
-        return addStellarWalletModules([wallet.stellarModule]);
+        const w = wallet;
+        // Solana and Sui, where configured: their own lists, through the Wallet Standard. A chain that can't be listed
+        // is logged and leaves the wallet on the others.
+        const chains = propsRef.current.chains;
+        const onChains =
+          chains && (chains.solana || chains.sui)
+            ? listOnSolanaAndSui(w.client, chains, () => stopped, (chain, e) => warn(`Listing Journear Passport on ${chain}`)(e)).then(
+                unlist => {
+                  if (stopped) unlist();
+                  else w.unlistChains = unlist;
+                },
+              )
+            : undefined;
+        return Promise.all([addStellarWalletModules([w.stellarModule]), onChains]);
       })
       .catch(error => {
         if (stopped) return;

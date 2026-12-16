@@ -6,7 +6,9 @@ partner, the way the kit already offers Privy email login as an opt-in. It is wr
 decision makers: a page to watch, and a sample to read and copy from, not a package.
 
 It is separate from the main sample app (which uses `@sodax/sdk` directly, also with React 19 since 2026-12-17): Sodax's wallet kit needs
-React 19, so this folder has its own `package.json`. It uses the same Journear SDK tarballs, from `../../vendor/`.
+React 19, so this folder has its own `package.json`. It uses Journear's SDK tarballs from `../../vendor/next/`: a
+preview of the next release, with Journear Passport's Solana and Sui wallets for Sodax apps ("Solana devnet and Sui
+testnet", below). The main sample stays on the 0.8.0 release in `../../vendor/`.
 
 ## What the page shows
 
@@ -30,7 +32,7 @@ Each browser has its own switches ("Where the switches are kept", below).
 |---|---|
 | Sodax's wallet kit `@sodax/wallet-sdk-react` 2.4.0 (with the proposed Stellar change applied, below): the provider, the wallet lists, the connect flow, signing | Sodax's portal: the real one is private. Here: two routes, answered by `server/stand-in.ts` (on the dev server, or the hosted copy's Worker). |
 | Sodax's public SDK `@sodax/sdk` 2.4.0 for the quote (`sodax.swaps.getQuote`) | Sodax's swap widget: the real one is private. Here: `src/widget/`, built on the real kit. |
-| Journear Passport's SDK `@hana-id/web` 0.8.0 against its hosted test environment (`sandbox-dev`) | Sodax's partner configuration service (`/swaps/widget/config/{appId}`): `server/stand-in.ts` answers for it. |
+| Journear Passport's SDK `@hana-id/web` (the preview in `vendor/next/`, which still says 0.8.0) against its hosted test environment (`sandbox-dev`); on Solana and Sui, its Sodax add-on `@hana-id/sodax` | Sodax's partner configuration service (`/swaps/widget/config/{appId}`): `server/stand-in.ts` answers for it. |
 | The log's events: the browser's download records (Performance API), the page's elements, the kit's lists, the wallets' answers | The partner's site: a generic page with a made-up name. |
 
 No Sodax logo or brand asset is used; wallet names and icons are the ones the wallets give the kit.
@@ -168,6 +170,8 @@ button in the page instead: one more click.
 | File | What it is |
 |---|---|
 | `src/journear/index.tsx` | The add-on: what the kit would ship as `@sodax/wallet-sdk-react/journear`. 133 lines, half of them comments and types; no wagmi import. |
+| `src/journear/chains.ts` | The add-on's Solana and Sui part: lists the wallet in the kit's Solana and Sui lists through Journear's `@hana-id/sodax/solana` and `/sui` (on-demand imports), only where configured. |
+| `src/widget/testnets.ts`, `src/widget/TestSends.tsx`, `src/widget/sends.ts` | Solana devnet and Sui testnet in the widget, off unless `.env.local` turns them on: the kit's two slots, and a plain send on each from whichever wallet is connected there. |
 | `src/widget/SwapWidget.tsx` | The stand-in widget: the kit's provider (set up when the page loads), the partner's settings fetched afterwards, the quote and the signature, and the one `<JournearPassport … />` element (between `journear-usage` marker comments, which the code panel reads). |
 | `src/widget/WalletPicker.tsx` | "Connect wallet" and the picker, drawn around the kit's `useWalletModal`. |
 | `src/widget/shown.ts` | The widget's EVM list filter: Journear Passport's connector is left out while the switch is off (the add-on's `isJournearPassportConnector`). |
@@ -454,6 +458,72 @@ Turning the switch off doesn't sign anyone out: as after closing the tab, the us
 that partner. Suspending the partner's app on Journear Passport's side ends its sign-ins. A user can also sign out on
 Passport Home.
 
+## Solana devnet and Sui testnet
+
+Journear Passport can also be a Solana and a Sui wallet in Sodax's kit. The kit fills its Solana list
+(`@solana/wallet-adapter-react`) and its Sui list (`@mysten/dapp-kit-react`) from the Wallet Standard, so the kit needs
+no change for them: Journear's Sodax add-on registers the wallet with the page (`registerSodaxSolanaWallet`,
+`registerSodaxSuiWallet`, from `@hana-id/sodax/solana` and `/sui`), and the add-on here does that once the wallet has
+started (`src/journear/chains.ts`). The widget then has a plain send on each chain, built as any app builds one
+(`src/widget/sends.ts`): the kit's Solana wallet adapter signs and sends it, and on Sui dapp-kit signs it and the
+widget executes it through the kit's own Sui client.
+
+What Journear Passport does there (its add-on's README, "Solana and Sui"):
+
+- **Test networks only.** Journear signs Solana devnet and Sui testnet. Sodax itself runs on mainnet, so the widget
+  points the kit's two slots at the test networks (`src/widget/testnets.ts`): Solana through the kit's one Solana RPC
+  setting (`SOLANA.chains[ChainKeys.SOLANA_MAINNET].rpcUrl`, a devnet URL), Sui with `SUI: { network: 'testnet' }`.
+- **Plain sends and token sends only.** A SOL or SUI send to another address (a send to your own address is refused),
+  or a token send. Everything else is refused before Journear's window opens (or the window closes at once), every
+  Sodax swap, deposit or message on these chains among them. Messages ("Sign to confirm") are signed as on the other
+  chains.
+- **Off in every environment for now.** Journear tells you when Solana or Sui is on for yours. Until then this
+  example keeps them off, so the widget is the EVM and Stellar one above, with no Solana or Sui slot in the kit.
+
+### Turning them on
+
+In `.env.local`, once Journear has told you the chain is on for the environment in `VITE_HANA_ENV`:
+
+```sh
+VITE_JOURNEAR_SOLANA=on        # Solana devnet
+VITE_JOURNEAR_SUI=on           # Sui testnet
+# optional, your own nodes:
+VITE_SOLANA_DEVNET_RPC=        # its URL must contain "devnet": the wallet adapter reads the network from it
+VITE_SUI_TESTNET_GRPC=         # a Sui testnet gRPC-Web node (default https://fullnode.testnet.sui.io:443)
+```
+
+Then `npm run dev -- --force`. With either on, the picker's networks gain **Solana** and/or **Sui**, and the widget
+shows a send box for each under the quote. With Sui on, the kit's dapp-kit also fetches the Slush wallet's details
+from Mysten as it starts (its own behaviour, not Journear's).
+
+### Trying it end to end (a person, once an environment has the chains on)
+
+You need what "Run it" needs (the test app's key in `.env.local`, a Google test account), the two lines above, and a
+second address on each chain to send to (any devnet or testnet wallet you control, or a friend's).
+
+1. `npm install`, then `npm run dev -- --force`, and open `http://localhost:5173` (Partner A, switch on). Panel 3
+   says Journear Passport's SDK was downloaded.
+2. **Connect wallet → Solana → Journear Passport.** Sign in with the Google test account in Journear's window. The
+   chip says Connected; its menu shows a Solana address.
+3. Copy that address and get devnet SOL for it from a faucet (`https://faucet.solana.com`, devnet).
+4. In **Send 0.001 SOL on Solana devnet to**, paste the other address and press **Send on Solana devnet**. Journear's
+   approval window shows the send: approve it. The widget shows the signature and a **View it** link (Solana
+   Explorer, devnet), where the transfer shows as confirmed.
+5. Optional: put your own Solana address as the recipient and press Send: it is refused ("This Solana transaction
+   sends SOL to your own address"), and nothing is sent.
+6. **Connect another chain → Sui → Journear Passport.** No second sign-in: the chip's menu adds a Sui address.
+7. Get testnet SUI for it (`https://faucet.sui.io`, testnet).
+8. In **Send 0.001 SUI on Sui testnet to**, paste the other Sui address and press **Send on Sui testnet**, approve in
+   Journear's window, and follow **View it** (Suiscan, testnet).
+9. **Sign to confirm** with Solana or Sui as the first connected chain signs the quote's message, as on EVM and
+   Stellar.
+10. In panel 1 flip Partner A's switch off: Journear Passport leaves the Solana and Sui lists, and refuses anything
+    still asked of it there. (How the kit shows a connection to a wallet that left its list wasn't checked: note what
+    the chip says.)
+
+What to note for Journear: the time from each click to the window, whether each window says what moves in plain
+words, and anything that didn't match these steps.
+
 ## Cost when the switch is off
 
 Measured on this example's production build (`npm run build`, Vite, minified), 2026-12-02 (SDK 0.5.1):
@@ -568,6 +638,15 @@ after connecting Journear Passport on both chains, and checks:
 - a remembered connection to another Stellar wallet is not touched.
 
 The tests read wagmi's EIP-6963 store (`config._internal.mipd`) to count its entries; the add-on doesn't touch it.
+
+`test/solana-sui.test.tsx` checks the Solana and Sui part with Journear's real `@hana-id/sodax` (from `vendor/next/`)
+and a stand-in for the `createHana` client (no network, no window): the add-on lists Journear Passport on
+`solana:devnet` and `sui:testnet` only, only on the chains configured, nothing once the wallet has stopped, and one
+chain that can't be listed leaves the other; in the real kit with a Solana devnet slot and a Sui testnet slot, the
+wallet is in both lists, connects through the kit, signs the kit's message on each, and leaves both lists when
+unlisted; the widget's Solana send reaches the vault as it is, on devnet, a send to the user's own address is refused
+before it (`solana_send_to_self`), and the Sui send is one split of the gas coin and one transfer. The Sui send's
+signing needs a Sui node, so it is checked only end to end ("Trying it end to end", above).
 
 ## What was verified, and how (2026-12-01 and 2026-12-02)
 
