@@ -1,4 +1,4 @@
-// One Sodax instance for the page. In @sodax/sdk 2.2.0 `initialize()` does nothing (Sodax turned dynamic fetching off),
+// One Sodax instance for the page. In @sodax/sdk 2.2.0 to 2.4.0 `initialize()` does nothing (Sodax turned dynamic fetching off),
 // so the chain and token config is the one packaged with the SDK; it stays called because it is the SDK's documented
 // start-up step. Sodax is mainnet-only: everything here reads mainnet data; nothing in this file signs.
 //

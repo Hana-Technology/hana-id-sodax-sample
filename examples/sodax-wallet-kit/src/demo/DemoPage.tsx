@@ -40,7 +40,7 @@ export function DemoPage() {
           <p className="eyebrow">Working demo</p>
           <h1>Journear Passport as one more wallet in Sodax's wallet kit</h1>
           <p className="lede">
-            Sodax switches it on per partner. The wallet kit (<code>@sodax/wallet-sdk-react</code> 2.3.0) and Journear
+            Sodax switches it on per partner. The wallet kit (<code>@sodax/wallet-sdk-react</code> 2.4.0) and Journear
             Passport are the real ones. Sodax's portal and swap widget are private, so this page uses stand-ins for
             both.
           </p>

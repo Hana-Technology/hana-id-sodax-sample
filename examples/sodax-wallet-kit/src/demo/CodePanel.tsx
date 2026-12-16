@@ -165,7 +165,7 @@ export function CodePanel() {
         {tab === 'stellar' ? (
           <div className="prose">
             <p>
-              Sodax's kit 2.3.0 builds its Stellar wallet list once, with its built-in wallets, when the page starts. A
+              Sodax's kit 2.4.0 builds its Stellar wallet list once, with its built-in wallets, when the page starts. A
               wallet that arrives later (after the partner's settings) has no way in. The proposed change adds:
             </p>
             <ul>
@@ -189,7 +189,7 @@ export function CodePanel() {
               </a>{' '}
               (a fork of Sodax's repository). It is a proposal: not in a Sodax release yet.
             </p>
-            <p>This page applies the same change to the published 2.3.0 packages when it installs (patch-package):</p>
+            <p>This page applies the same change to the published 2.4.0 packages when it installs (patch-package):</p>
             {Object.entries(patches).map(([path, text]) => (
               <details key={path} className="patch">
                 <summary>

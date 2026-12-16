@@ -34,6 +34,10 @@ describe('sign-in progress steps', () => {
     expect(signInSteps(['chain', 'wallet_new']).map((s) => s.label)).toEqual(['Preparing your wallet on NEAR testnet', 'Creating your wallet']);
   });
 
+  it('words SDK 0.8.0’s passkey step as the guide suggests', () => {
+    expect(signInSteps(['popup_connected', 'passkey']).map((s) => s.label)).toEqual(['Journear window open', 'Use your passkey']);
+  });
+
 });
 
 describe('the session chip', () => {

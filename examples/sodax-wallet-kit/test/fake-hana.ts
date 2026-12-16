@@ -1,4 +1,4 @@
-// A stand-in for Journear Passport's SDK (`@hana-id/web` 0.7.0, tag sdk-v0.7.0) in tests: no network, no real
+// A stand-in for Journear Passport's SDK (`@hana-id/web` 0.8.0, tag sdk-v0.8.0) in tests: no network, no real
 // sign-in window. It keeps what the add-on and the kit rely on, as the real SDK does it (dist/lib/client/client.js,
 // ethereum.js, stellar-wallets-kit.js, sign-out-mark.js; the partner guide's "Turning the wallet off and on", "A repeat
 // login() joins", "Your own loading state" and the 0.5.1, 0.5.2 and 0.7.0 release notes):

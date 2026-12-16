@@ -239,6 +239,12 @@ const BACKEND_STAGES: Record<string, BridgeStage> = {
 /** Sodax's status in the page's terms. An unknown backend status reads as still relaying. */
 export function bridgeProgress(status: DetailedBridgeStatus): BridgeProgress {
   if (status.source === 'relay') return { stage: 'settled', source: 'relay', raw: status.data.status, hubTxHash: status.data.dst_tx_hash };
+  // Sodax 2.4.0: a chain behind its MPC relay (Cardano and others) answers with its deposit record, settled once it is
+  // minted on the hub. The demo's chains (Base, Stellar) never answer this way.
+  if (status.source === 'mpcRelay') {
+    const m = status.data;
+    return { stage: m.status === 'minted' || m.status === 'swept' ? 'settled' : 'relaying', source: 'relay', raw: m.status, hubTxHash: m.txs.hubMint?.hash };
+  }
   const d = status.data;
   return { stage: BACKEND_STAGES[d.status] ?? 'relaying', source: 'backend', raw: d.status, hubTxHash: d.result?.dstIntentTxHash, detail: d.userMessage ?? d.failureReason };
 }

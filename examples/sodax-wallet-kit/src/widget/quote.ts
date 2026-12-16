@@ -1,5 +1,5 @@
 // A real quote from Sodax for the stand-in widget: `sodax.swaps.getQuote` from Sodax's public SDK (`@sodax/sdk`
-// 2.3.0). A quote is a read: it needs no wallet, no funds and no backend of ours. Sodax has no testnet, so the quote
+// 2.4.0). A quote is a read: it needs no wallet, no funds and no backend of ours. Sodax has no testnet, so the quote
 // is for Base and Stellar mainnet at live prices. This demo never builds or sends a swap: the widget stops at a
 // signature that moves nothing.
 import { ChainKeys } from '@sodax/types';

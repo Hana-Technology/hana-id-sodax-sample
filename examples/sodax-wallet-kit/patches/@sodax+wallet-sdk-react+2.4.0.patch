@@ -1,14 +1,15 @@
-diff --git a/node_modules/@sodax/wallet-sdk-react/dist/chunk-4L24R6KS.mjs b/node_modules/@sodax/wallet-sdk-react/dist/chunk-4L24R6KS.mjs
-index ebca2ea..9a03166 100644
---- a/node_modules/@sodax/wallet-sdk-react/dist/chunk-4L24R6KS.mjs
-+++ b/node_modules/@sodax/wallet-sdk-react/dist/chunk-4L24R6KS.mjs
-@@ -1,4 +1,5 @@
--import { STELLAR_DEFAULT_HORIZON_RPC_URL, STELLAR_DEFAULT_SOROBAN_RPC_URL } from './chunk-CBCUGPGP.mjs';
-+import { STELLAR_DEFAULT_HORIZON_RPC_URL, STELLAR_DEFAULT_SOROBAN_RPC_URL, STELLAR_DISCONNECT_TIMEOUT_MS } from './chunk-CBCUGPGP.mjs';
-+import { withDeadline } from './chunk-LAEOJTOX.mjs';
+diff --git a/node_modules/@sodax/wallet-sdk-react/dist/chunk-H66R4Y52.mjs b/node_modules/@sodax/wallet-sdk-react/dist/chunk-H66R4Y52.mjs
+index 4c06c2f..17499cd 100644
+--- a/node_modules/@sodax/wallet-sdk-react/dist/chunk-H66R4Y52.mjs
++++ b/node_modules/@sodax/wallet-sdk-react/dist/chunk-H66R4Y52.mjs
+@@ -1,5 +1,6 @@
  import { isNativeToken } from './chunk-7V7O3Q7Y.mjs';
+-import { STELLAR_DEFAULT_HORIZON_RPC_URL, STELLAR_DEFAULT_SOROBAN_RPC_URL } from './chunk-YUUJQWZI.mjs';
++import { STELLAR_DEFAULT_HORIZON_RPC_URL, STELLAR_DEFAULT_SOROBAN_RPC_URL, STELLAR_DISCONNECT_TIMEOUT_MS } from './chunk-YUUJQWZI.mjs';
++import { withDeadline } from './chunk-LAEOJTOX.mjs';
  import { XConnector } from './chunk-FDYGUJGI.mjs';
  import { XService } from './chunk-E52DQJN3.mjs';
+ import { StellarWalletsKit, WalletNetwork, allowAllModules } from '@creit.tech/stellar-wallets-kit';
 @@ -139,14 +140,15 @@ var StellarXService = class _StellarXService extends XService {
    sorobanServer;
    constructor(horizonRpcUrl, sorobanRpcUrl) {
@@ -78,29 +79,11 @@ index ebca2ea..9a03166 100644
    }
    get icon() {
      return this._wallet.icon;
-diff --git a/node_modules/@sodax/wallet-sdk-react/dist/chunk-CBCUGPGP.mjs b/node_modules/@sodax/wallet-sdk-react/dist/chunk-CBCUGPGP.mjs
-index 302d767..e1f98b0 100644
---- a/node_modules/@sodax/wallet-sdk-react/dist/chunk-CBCUGPGP.mjs
-+++ b/node_modules/@sodax/wallet-sdk-react/dist/chunk-CBCUGPGP.mjs
-@@ -15,6 +15,7 @@ var SOLANA_METAMASK_CONNECT_TIMEOUT_MS = 3e4;
- var BITCOIN_DEFAULT_RPC_URL = "https://mempool.space/api";
- var STELLAR_DEFAULT_HORIZON_RPC_URL = "https://horizon.stellar.org";
- var STELLAR_DEFAULT_SOROBAN_RPC_URL = "https://rpc.ankr.com/stellar_soroban";
-+var STELLAR_DISCONNECT_TIMEOUT_MS = 1e3;
- var NEAR_DEFAULT_RPC_URL = "https://free.rpc.fastnear.com";
- var WALLET_METADATA = {
-   unisat: {
-@@ -35,4 +36,4 @@ var WALLET_METADATA = {
-   }
- };
- 
--export { BITCOIN_DEFAULT_RPC_URL, EVM_DEFAULT_PERSIST_KEY, EVM_DEFAULT_RECONNECT_ON_MOUNT, EVM_DEFAULT_SSR, EVM_DISCONNECT_TIMEOUT_MS, NEAR_DEFAULT_RPC_URL, SOLANA_DEFAULT_AUTO_CONNECT, SOLANA_DEFAULT_RPC_URL, SOLANA_METAMASK_CONNECT_TIMEOUT_MS, STELLAR_DEFAULT_HORIZON_RPC_URL, STELLAR_DEFAULT_SOROBAN_RPC_URL, SUI_DEFAULT_AUTO_CONNECT, SUI_DEFAULT_GRPC_URLS, SUI_DEFAULT_NETWORK, WALLET_METADATA };
-+export { BITCOIN_DEFAULT_RPC_URL, EVM_DEFAULT_PERSIST_KEY, EVM_DEFAULT_RECONNECT_ON_MOUNT, EVM_DEFAULT_SSR, EVM_DISCONNECT_TIMEOUT_MS, NEAR_DEFAULT_RPC_URL, SOLANA_DEFAULT_AUTO_CONNECT, SOLANA_DEFAULT_RPC_URL, SOLANA_METAMASK_CONNECT_TIMEOUT_MS, STELLAR_DEFAULT_HORIZON_RPC_URL, STELLAR_DEFAULT_SOROBAN_RPC_URL, STELLAR_DISCONNECT_TIMEOUT_MS, SUI_DEFAULT_AUTO_CONNECT, SUI_DEFAULT_GRPC_URLS, SUI_DEFAULT_NETWORK, WALLET_METADATA };
-diff --git a/node_modules/@sodax/wallet-sdk-react/dist/chunk-JGK5EFKA.mjs b/node_modules/@sodax/wallet-sdk-react/dist/chunk-JGK5EFKA.mjs
-index c581b78..2c12018 100644
---- a/node_modules/@sodax/wallet-sdk-react/dist/chunk-JGK5EFKA.mjs
-+++ b/node_modules/@sodax/wallet-sdk-react/dist/chunk-JGK5EFKA.mjs
-@@ -655,6 +655,7 @@ var createDefaultActions = (chainType, service, getStore) => ({
+diff --git a/node_modules/@sodax/wallet-sdk-react/dist/chunk-MN3DWVYM.mjs b/node_modules/@sodax/wallet-sdk-react/dist/chunk-MN3DWVYM.mjs
+index cd740b2..05b9942 100644
+--- a/node_modules/@sodax/wallet-sdk-react/dist/chunk-MN3DWVYM.mjs
++++ b/node_modules/@sodax/wallet-sdk-react/dist/chunk-MN3DWVYM.mjs
+@@ -660,6 +660,7 @@ var createDefaultActions = (chainType, service, getStore) => ({
    getConnectors: () => getStore().xConnectorsByChain[chainType] ?? [],
    getConnection: () => getStore().xConnections[chainType]
  });
@@ -108,7 +91,7 @@ index c581b78..2c12018 100644
  var chainRegistry = {
    EVM: defineChain({
      createService: () => EvmXService.getInstance(),
-@@ -761,17 +762,23 @@ var chainRegistry = {
+@@ -766,17 +767,23 @@ var chainRegistry = {
    STELLAR: defineChain({
      createService: (walletConfig) => {
        const stellarRpc = walletConfig?.STELLAR?.chains?.[ChainKeys.STELLAR_MAINNET];
@@ -133,15 +116,33 @@ index c581b78..2c12018 100644
          const connectors = wallets.filter((w) => w.isAvailable).map((w) => new StellarWalletsKitXConnector(w));
          const ids = connectors.map((c) => c.id).sort().join(",");
          if (ids === lastIds) break;
+diff --git a/node_modules/@sodax/wallet-sdk-react/dist/chunk-YUUJQWZI.mjs b/node_modules/@sodax/wallet-sdk-react/dist/chunk-YUUJQWZI.mjs
+index 410e03d..c66389b 100644
+--- a/node_modules/@sodax/wallet-sdk-react/dist/chunk-YUUJQWZI.mjs
++++ b/node_modules/@sodax/wallet-sdk-react/dist/chunk-YUUJQWZI.mjs
+@@ -15,6 +15,7 @@ var SOLANA_METAMASK_CONNECT_TIMEOUT_MS = 3e4;
+ var BITCOIN_DEFAULT_RPC_URL = "https://mempool.space/api";
+ var STELLAR_DEFAULT_HORIZON_RPC_URL = "https://horizon.stellar.org";
+ var STELLAR_DEFAULT_SOROBAN_RPC_URL = "https://rpc.ankr.com/stellar_soroban";
++var STELLAR_DISCONNECT_TIMEOUT_MS = 1e3;
+ var NEAR_DEFAULT_RPC_URL = "https://free.rpc.fastnear.com";
+ var TRON_DEFAULT_RPC_URL = "https://api.trongrid.io";
+ var WALLET_METADATA = {
+@@ -36,4 +37,4 @@ var WALLET_METADATA = {
+   }
+ };
+ 
+-export { BITCOIN_DEFAULT_RPC_URL, EVM_DEFAULT_PERSIST_KEY, EVM_DEFAULT_RECONNECT_ON_MOUNT, EVM_DEFAULT_SSR, EVM_DISCONNECT_TIMEOUT_MS, NEAR_DEFAULT_RPC_URL, SOLANA_DEFAULT_AUTO_CONNECT, SOLANA_DEFAULT_RPC_URL, SOLANA_METAMASK_CONNECT_TIMEOUT_MS, STELLAR_DEFAULT_HORIZON_RPC_URL, STELLAR_DEFAULT_SOROBAN_RPC_URL, SUI_DEFAULT_AUTO_CONNECT, SUI_DEFAULT_GRPC_URLS, SUI_DEFAULT_NETWORK, TRON_DEFAULT_RPC_URL, WALLET_METADATA };
++export { BITCOIN_DEFAULT_RPC_URL, EVM_DEFAULT_PERSIST_KEY, EVM_DEFAULT_RECONNECT_ON_MOUNT, EVM_DEFAULT_SSR, EVM_DISCONNECT_TIMEOUT_MS, NEAR_DEFAULT_RPC_URL, SOLANA_DEFAULT_AUTO_CONNECT, SOLANA_DEFAULT_RPC_URL, SOLANA_METAMASK_CONNECT_TIMEOUT_MS, STELLAR_DEFAULT_HORIZON_RPC_URL, STELLAR_DEFAULT_SOROBAN_RPC_URL, STELLAR_DISCONNECT_TIMEOUT_MS, SUI_DEFAULT_AUTO_CONNECT, SUI_DEFAULT_GRPC_URLS, SUI_DEFAULT_NETWORK, TRON_DEFAULT_RPC_URL, WALLET_METADATA };
 diff --git a/node_modules/@sodax/wallet-sdk-react/dist/stellar-modules.mjs b/node_modules/@sodax/wallet-sdk-react/dist/stellar-modules.mjs
 new file mode 100644
-index 0000000..7833ba7
+index 0000000..3934c9c
 --- /dev/null
 +++ b/node_modules/@sodax/wallet-sdk-react/dist/stellar-modules.mjs
 @@ -0,0 +1,46 @@
-+// The proposed Stellar change (src/xchains/stellar/modules.ts) applied to the 2.3.0 build output.
-+import { chainRegistry, useXWalletStore } from './chunk-JGK5EFKA.mjs';
-+import { StellarXService } from './chunk-4L24R6KS.mjs';
++// The proposed Stellar change (src/xchains/stellar/modules.ts) applied to the 2.4.0 build output.
++import { chainRegistry, useXWalletStore } from './chunk-MN3DWVYM.mjs';
++import { StellarXService } from './chunk-H66R4Y52.mjs';
 +
 +var reconnectStellar = async () => {
 +  const stellarConnection = useXWalletStore.getState().xConnections.STELLAR;
@@ -218,11 +219,11 @@ index a701e63..a216ec6 100644
 +
 +export { addStellarWalletModules, removeStellarWalletModules, StellarWalletsKitXConnector, StellarXService };
 diff --git a/node_modules/@sodax/wallet-sdk-react/dist/xchains/stellar/index.mjs b/node_modules/@sodax/wallet-sdk-react/dist/xchains/stellar/index.mjs
-index efafa44..befb920 100644
+index c13201d..c93782c 100644
 --- a/node_modules/@sodax/wallet-sdk-react/dist/xchains/stellar/index.mjs
 +++ b/node_modules/@sodax/wallet-sdk-react/dist/xchains/stellar/index.mjs
 @@ -1,3 +1,4 @@
 +export { addStellarWalletModules, removeStellarWalletModules } from '../../stellar-modules.mjs';
- export { StellarWalletsKitXConnector, StellarXService } from '../../chunk-4L24R6KS.mjs';
- import '../../chunk-CBCUGPGP.mjs';
+ export { StellarWalletsKitXConnector, StellarXService } from '../../chunk-H66R4Y52.mjs';
  import '../../chunk-7V7O3Q7Y.mjs';
+ import '../../chunk-YUUJQWZI.mjs';

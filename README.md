@@ -6,7 +6,7 @@ either way, from one of the user's Journear wallets to the other, and, for USDC,
 0.4.0 it also shows the user's **NEAR** account on testnet: a guestbook write that needs no NEAR (Journear's relayer
 pays the fee) and a NEP-413 signature.
 
-It is written the way a partner would write it: Vite, React 18 and TypeScript, plain npm, the Journear SDK installed from
+It is written the way a partner would write it: Vite, React 19 and TypeScript, plain npm, the Journear SDK installed from
 the tarballs Journear hands over, and only what Journear's partner documentation describes.
 
 | Step | Page | What it shows |
@@ -146,7 +146,7 @@ npm run build                   # production build into dist/
 | Variable | Used by | What |
 |---|---|---|
 | `VITE_HANA_PUBLISHABLE_KEY` | page | Your `pk_test_…` key |
-| `VITE_HANA_ENVIRONMENT` | page | `sandbox-dev` (NEAR testnet), the environment this sample uses (`HANA_ENVIRONMENTS` lists what SDK 0.7.0 ships: `sandbox-dev` only) |
+| `VITE_HANA_ENVIRONMENT` | page | `sandbox-dev` (NEAR testnet), the environment this sample uses (`HANA_ENVIRONMENTS` lists what SDK 0.8.0 ships: `sandbox-dev` only) |
 | `VITE_BASE_SEPOLIA_RPC` | page | Optional: your own Base Sepolia RPC (default `https://sepolia.base.org`) |
 | `VITE_BASE_RPC` | page | Optional: your own Base mainnet RPC (default `https://mainnet.base.org`) |
 | `VITE_STELLAR_HORIZON` | page | Optional: your own Stellar mainnet Horizon (default `https://horizon.stellar.org`) |
@@ -240,26 +240,41 @@ same (`src/hana/errors.ts`, `4900:signed_out`). A `disconnect` without a reason 
 The `@hana-id/*` packages aren't on a registry yet, so Journear sends tarballs of one release and you commit them:
 
 ```
-vendor/hana-id-core-0.7.0.tgz     always (the others depend on it); @hana-id/core/near: the NEAR borsh codec, nearDelegateNonce
-vendor/hana-id-web-0.7.0.tgz      createHana, the EIP-1193 provider, the Stellar signer, the NEAR signer (hana.near), gas-free EVM actions (hana.evm)
-vendor/hana-id-react-0.7.0.tgz    HanaProvider, useHana, useWallet, useIdentityToken, useEmailSharing, useMainnetDemo
-vendor/hana-id-sodax-0.7.0.tgz    the Sodax wallet providers
+vendor/hana-id-core-0.8.0.tgz     always (the others depend on it); @hana-id/core/near: the NEAR borsh codec, nearDelegateNonce
+vendor/hana-id-web-0.8.0.tgz      createHana, the EIP-1193 provider, the Stellar signer, the NEAR signer (hana.near), gas-free EVM actions (hana.evm)
+vendor/hana-id-react-0.8.0.tgz    HanaProvider, useHana, useWallet, useIdentityToken, useEmailSharing, useMainnetDemo
+vendor/hana-id-sodax-0.8.0.tgz    the Sodax wallet providers
 vendor/SHA256SUMS                 check with: (cd vendor && shasum -a 256 -c SHA256SUMS)
 ```
 
 Check them against Journear's checksums before you commit them (the guide's section 2: `shasum -a 256 *.tgz`).
-`package.json` depends on them by path (`"@hana-id/web": "file:vendor/hana-id-web-0.7.0.tgz"`), so every install gets
-the same bytes, and plain `npm install` installs all four (the guide's `npm install ./hana-id-core-0.7.0.tgz …` lines
+`package.json` depends on them by path (`"@hana-id/web": "file:vendor/hana-id-web-0.8.0.tgz"`), so every install gets
+the same bytes, and plain `npm install` installs all four (the guide's `npm install ./hana-id-core-0.8.0.tgz …` lines
 are how you add them to your own app). Install all four together: `@hana-id/web` and `@hana-id/sodax` depend on
 `@hana-id/core`, and npm would otherwise look for it on the registry. `@hana-id/sodax` also needs the `@sodax/types`
-your `@sodax/sdk` pins (2.2.0 here).
+your `@sodax/sdk` pins (2.4.0 here).
 
-These are SDK **0.7.0**, as Journear sent them: packed from its hana-id repository at the release tag `sdk-v0.7.0`
-(commit `e907409b`), with `vendor/SHA256SUMS` beside them (core `b177eca3…`, web `c5e0eb62…`, react `72abda1e…`, sodax
-`2f1d684e…`). 0.7.0 isn't on a registry yet: until it is, the files in `vendor/` are the ones to use. Over 0.5.2,
-`@hana-id/core` gained `dist/early-addresses.*` and `@hana-id/web` `dist/lib/client/sign-out-mark.*` and `unconfirmed.*`;
-react and sodax have the same files. This sample went from 0.5.2 straight to 0.7.0 (0.5.3 was never vendored here;
-there is no 0.6.0).
+These are SDK **0.8.0**: packed from Journear's hana-id repository at the release tag `sdk-v0.8.0` (commit
+`732c8273`) with its own steps (`pnpm run pack:check`, then `pnpm pack` per package), with `vendor/SHA256SUMS` beside
+them (core `3ec96fe4…`, web `9bdf02e6…`, react `531a390a…`, sodax `2fa59d58…`). 0.8.0 isn't on a registry yet: until
+it is, the files in `vendor/` are the ones to use. Over 0.7.0, `@hana-id/core` gained `dist/removal-text.*`,
+`reviewed-programs.*`, `sodax-deposit.*`, `sodax-hub-assets.*` and `sodax-own-addresses.*`; web, react and sodax have
+the same files.
+
+0.8.0 over 0.7.0 (the guide's 0.8.0 release notes): code written for 0.7.0 builds as it is, and this sample's
+typecheck and tests passed on 0.8.0 before any other change. The one addition is **passkey sign-in**, off until
+Journear switches it on for the app: the Connect page words the new `loginProgress` step `passkey` with the guide's
+words ("Use your passkey"). Nothing else changed for a page.
+
+The same change moved the sample to **`@sodax/sdk` 2.4.0** and **React 19** (2026-12-17). Two things in 2.4.0 touch
+this sample. The bridge status has a new answer, `source: 'mpcRelay'`, for chains behind Sodax's MPC relay (Cardano
+and others). `src/sodax/bridge.ts` reads it (settled once minted on the hub), though Base and Stellar never answer that
+way. 2.4.0's `createIntent` also checks, before it builds, that the receiving Stellar account exists and has the
+trustline. The Sodax page already asks for the trustline first. The unsigned requests the sample builds are byte for
+byte the same as on 2.2.0, apart from the random intent id.
+
+Earlier: 0.7.0 (tag `sdk-v0.7.0`, commit `e907409b`). This sample went from 0.5.2 straight to 0.7.0 (0.5.3 was never
+vendored here; there is no 0.6.0).
 
 0.7.0 over 0.5.2 (the guide's 0.5.3 and 0.7.0 release notes): code written for 0.5.2 builds as it is, and this
 sample's typecheck and tests passed on 0.7.0 before any other change. What changed for a page:
@@ -292,6 +307,9 @@ sample's typecheck and tests passed on 0.7.0 before any other change. What chang
 
 Nothing in this sample was a workaround for the old behaviour, so nothing was removed: its sign-in buttons were
 already hidden during a sign-in (not disabled to avoid a `login_cancelled`), and no page retried a 4100.
+
+**Upgrading from 0.7.0 to 0.8.0** (the guide's steps, in short): the same steps as below, then add `'passkey'`
+wherever a page lists every `loginProgress` step.
 
 **Upgrading from 0.5.2 to 0.7.0** (the guide's steps, in short): replace the four tarballs together, check them against
 the new `SHA256SUMS` (`(cd vendor && shasum -a 256 -c SHA256SUMS)`), run `npm install`, and clear Vite's cache (delete

@@ -274,6 +274,17 @@ describe('bridgeProgress', () => {
     const packet = { status: 'executed', dst_tx_hash: '0xhub2' } as never;
     expect(bridgeProgress({ source: 'relay', data: packet })).toEqual({ stage: 'settled', source: 'relay', raw: 'executed', hubTxHash: '0xhub2' });
   });
+
+  it.each([
+    ['pending', 'relaying'],
+    ['submitted', 'relaying'],
+    ['attested', 'relaying'],
+    ['minted', 'settled'],
+    ['swept', 'settled'],
+  ])('an MPC-relay deposit record (Sodax 2.4.0) %s → %s', (status, stage) => {
+    const record = { status, txs: stage === 'settled' ? { hubMint: { chain: 'sonic', hash: '0xmint', ts: 1 } } : {} } as never;
+    expect(bridgeProgress({ source: 'mpcRelay', data: record })).toEqual({ stage, source: 'relay', raw: status, hubTxHash: stage === 'settled' ? '0xmint' : undefined });
+  });
 });
 
 describe('bridgeStatus and the Sodax cooldown', () => {

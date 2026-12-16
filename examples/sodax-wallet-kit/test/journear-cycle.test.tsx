@@ -1,4 +1,4 @@
-// The add-on inside Sodax's real wallet kit (`@sodax/wallet-sdk-react` 2.3.0 with the Stellar patch, real wagmi and
+// The add-on inside Sodax's real wallet kit (`@sodax/wallet-sdk-react` 2.4.0 with the Stellar patch, real wagmi and
 // mipd), with Journear Passport's SDK replaced by test/fake-hana.ts (which follows the SDK's one EIP-6963 entry per
 // page). What it checks: however often the partner's switch flips (also in React StrictMode, which mounts every effect
 // twice), wagmi keeps exactly one Journear Passport connector and its EIP-6963 store one entry, the Stellar list has

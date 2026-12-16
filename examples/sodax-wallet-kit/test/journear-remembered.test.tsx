@@ -1,6 +1,6 @@
 // A connection the kit remembers (it persists its connections in localStorage, and so does wagmi) to Journear
 // Passport, on a later visit where the partner's switch is off. Each "page load" here is a fresh module graph
-// (`vi.resetModules()`) over the same localStorage, as a reload is: the real kit (2.3.0 with the Stellar patch), real
+// (`vi.resetModules()`) over the same localStorage, as a reload is: the real kit (2.4.0 with the Stellar patch), real
 // wagmi, the add-on, and test/fake-hana.ts for Journear Passport's SDK.
 import '../src/polyfills.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

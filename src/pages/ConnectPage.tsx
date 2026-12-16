@@ -57,6 +57,8 @@ const STAGE_LABELS: Record<string, string> = {
   // SDK 0.7.0, when Journear has instant sign-in on: Journear's own words for the wait.
   wallet_found: 'Loading your wallet',
   wallet_new: 'Creating your wallet',
+  // SDK 0.8.0: the device asks for the passkey (passkeys are off until Journear switches them on).
+  passkey: 'Use your passkey',
   key_pending: 'Google just rotated its signing key: finishing in a few seconds',
   done: 'Wallet ready',
 };

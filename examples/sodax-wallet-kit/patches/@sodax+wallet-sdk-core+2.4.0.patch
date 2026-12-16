@@ -1,8 +1,8 @@
 diff --git a/node_modules/@sodax/wallet-sdk-core/dist/index.mjs b/node_modules/@sodax/wallet-sdk-core/dist/index.mjs
-index 90fc253..bea50aa 100644
+index 41dc8d4..8a242c1 100644
 --- a/node_modules/@sodax/wallet-sdk-core/dist/index.mjs
 +++ b/node_modules/@sodax/wallet-sdk-core/dist/index.mjs
-@@ -7575,8 +7575,8 @@ var STELLAR_NETWORK_PASSPHRASES = {
+@@ -8526,8 +8526,8 @@ var STELLAR_NETWORK_PASSPHRASES = {
  var DEFAULT_POLL_INTERVAL = 2e3;
  var DEFAULT_POLL_TIMEOUT = 6e4;
  var StellarWalletError = class extends Error {
@@ -13,7 +13,7 @@ index 90fc253..bea50aa 100644
      this.code = code;
      this.name = "StellarWalletError";
    }
-@@ -7645,7 +7645,8 @@ var StellarWalletProvider = class extends BaseWalletProvider {
+@@ -8596,7 +8596,8 @@ var StellarWalletProvider = class extends BaseWalletProvider {
      } catch (error) {
        throw new StellarWalletError(
          error instanceof Error ? error.message : "Failed to get wallet address",
@@ -23,7 +23,7 @@ index 90fc253..bea50aa 100644
        );
      }
    }
-@@ -7675,7 +7676,8 @@ var StellarWalletProvider = class extends BaseWalletProvider {
+@@ -8626,7 +8627,8 @@ var StellarWalletProvider = class extends BaseWalletProvider {
      } catch (error) {
        throw new StellarWalletError(
          error instanceof Error ? error.message : "Failed to sign transaction",

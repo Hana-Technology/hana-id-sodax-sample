@@ -1,5 +1,5 @@
 // Two tabs of one partner's site, signed in to Journear Passport, then Disconnect in one of them. Each tab is its own
-// copy of every module (`vi.resetModules()`): the real kit (2.3.0 with the Stellar patch), its persisted store, wagmi's
+// copy of every module (`vi.resetModules()`): the real kit (2.4.0 with the Stellar patch), its persisted store, wagmi's
 // config, the add-on and test/fake-hana.ts for Journear Passport's SDK, over one localStorage, as real tabs of one site
 // share theirs. The kit keeps its connections in that storage and every tab writes its own copy of them there on every
 // change, so a tab that still shows a connection puts it back for the next page load of any tab.
