@@ -60,6 +60,14 @@ export function ErrorNotice({ error, title, action, look }: { error: unknown; ti
   return <ErrorNoticeView info={describeError(error, action)} title={title} supportId={supportId} look={look} />;
 }
 
+/**
+ * The hint without the title it starts with: from SDK 0.10.0 a "Not signed" with no reason reads "Not signed. Try
+ * again.", which under the title "Not signed." would say it twice.
+ */
+export function withoutLead(hint: string, lead: string): string {
+  return hint.startsWith(lead) && hint.length > lead.length ? hint.slice(lead.length).trimStart() : hint;
+}
+
 /** ErrorNotice without the Hana context: what it shows for a described error and a Support ID. */
 export function ErrorNoticeView({ info, title, supportId, look }: { info: ErrorInfo; title?: string; supportId: string | null; look?: NoticeLook }) {
   if (info.limit)
@@ -77,10 +85,11 @@ export function ErrorNoticeView({ info, title, supportId, look }: { info: ErrorI
         <ErrorDetailsView info={info} supportId={supportId} look={look} />
       </BusyNotice>
     );
+  const lead = title ?? 'That didn’t work.';
   return (
     <Notice tone="error" look={look}>
       <p>
-        <strong>{title ?? 'That didn’t work.'}</strong> {info.hint}
+        <strong>{lead}</strong> {withoutLead(info.hint, lead)}
       </p>
       <ErrorDetailsView info={info} supportId={supportId} look={look} />
     </Notice>

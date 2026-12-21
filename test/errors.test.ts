@@ -17,7 +17,7 @@ import {
   waitText,
 } from '../src/hana/errors';
 import { SODAX_UNAVAILABLE_CODE } from '../src/sodax/cooldown';
-import { BusyNotice, ErrorNoticeView } from '../src/ui/Notice';
+import { BusyNotice, ErrorNoticeView, withoutLead } from '../src/ui/Notice';
 
 describe('describeError', () => {
   it('reads a HanaError with its API request ID (D405)', () => {
@@ -190,7 +190,10 @@ describe('the "busy" state: limits, quotas and outages', () => {
       [new HanaError('login_cancelled', 'x'), /The sign-in was cancelled/],
       [new HanaError('popup_blocked', 'x'), /Allow pop-ups/],
       [new HanaError('session_ended', 'x'), /Sign in again/],
-      [new ProviderRpcError(4001, 'closed', { code: 4001 }), /You rejected this in Journear Passport, or closed it/],
+      // SDK 0.10.0: a 4001 with no reason reads "Not signed. Try again."; one with a reason keeps the longer line.
+      [new ProviderRpcError(4001, 'closed', { code: 4001 }), /^Not signed\. Try again\.$/],
+      [new ProviderRpcError(4001, 'closed', { code: 4001, reason: 'rejected' }), /You rejected this in Journear Passport, or closed it/],
+      [new ProviderRpcError(4001, 'closed', { code: 4001, reason: 'window_closed' }), /You rejected this in Journear Passport, or closed it/],
       [new ProviderRpcError(4100, 'no', { code: 4100, reason: 'mainnet_not_allowed' }), /test networks only/],
       [new Error('boom'), /Something went wrong/],
     ];
@@ -284,6 +287,14 @@ describe('limits with a long wait: key export and identity tokens', () => {
     const other = renderToStaticMarkup(createElement(ErrorNoticeView, { info: describeError(new HanaError('popup_blocked', 'x')), title: 'Not signed.', supportId: null }));
     expect(other).toContain('data-tone="error"');
     expect(other).toContain('<strong>Not signed.</strong> Your browser blocked the Journear Passport window. Allow pop-ups for this site and try again.');
+  });
+
+  it('says "Not signed" once for a 4001 with no reason (SDK 0.10.0)', () => {
+    const html = renderToStaticMarkup(createElement(ErrorNoticeView, { info: describeError(new ProviderRpcError(4001, 'closed', { code: 4001 })), title: 'Not signed.', supportId: null }));
+    expect(html).toContain('<strong>Not signed.</strong> Try again.');
+    expect(html).not.toContain('Not signed. Not signed.');
+    expect(withoutLead('Not signed.', 'Not signed.')).toBe('Not signed.');
+    expect(withoutLead('Something went wrong.', 'Not signed.')).toBe('Something went wrong.');
   });
 });
 
