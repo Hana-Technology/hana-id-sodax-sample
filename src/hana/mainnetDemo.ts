@@ -87,6 +87,25 @@ export function demoAllows(view: DemoView, chain: DemoChain): boolean | null {
   return view.known ? false : null;
 }
 
+/**
+ * What the "Sign and send with Journear" step says, for a swap or a bridge alike. On a source chain the demo doesn't sign
+ * on (Sonic before SDK 0.10.0) it says, before the click, that Journear will refuse.
+ */
+export function sendStepLine(a: {
+  built: boolean;
+  approvalPending: boolean;
+  signsHere: boolean | null;
+  flow: FlowMode;
+  token: { chain: DemoChain; symbol: string };
+  capText: string;
+}): string {
+  const chain = CHAIN_NAMES[a.token.chain];
+  if (!a.built) return `Build the ${a.flow} first.`;
+  if (a.approvalPending) return `Approve ${a.token.symbol} first (step 2).`;
+  if (a.signsHere === false) return `Journear will refuse this before signing: its mainnet demo doesn’t sign on ${chain} for this app.`;
+  return `Journear values the transaction (at most ${a.capText}) and shows it for approval; it then goes out on ${chain}.`;
+}
+
 export interface RefusalText {
   tone: 'info' | 'warn' | 'error';
   title: string;

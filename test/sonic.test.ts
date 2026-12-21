@@ -31,6 +31,7 @@ import { handOffLine } from '../src/swap/HandOff';
 import type { Tracking } from '../src/swap/tracker';
 import { GAS_RESERVE, hanaPricing } from '../src/swap/limits';
 import { tokenById, tokensOn } from '../src/tokens';
+import { demoAllows, sendStepLine } from '../src/hana/mainnetDemo';
 
 vi.stubGlobal(
   'fetch',
@@ -366,6 +367,48 @@ describe('the USDC bridge, both ways', () => {
     sodax.bridge.isAllowanceValid.mockClear();
     await expect(checkBridgeApproval(bridgeArgs('stellar:USDC', 'sonic:USDC', 1n))).resolves.toEqual({ ok: true, needed: false });
     expect(sodax.bridge.isAllowanceValid).not.toHaveBeenCalled();
+  });
+
+  it('from Sonic, end to end on one wallet: the approval is sent and mined, then the route, linked on SonicScan', async () => {
+    const a = bridgeArgs('sonic:USDC', 'base:USDC', 5_000_000n);
+    const approval = await checkBridgeApproval(a);
+    if (!approval.ok || !approval.needed) throw new Error('expected an approval');
+    const sonic = fakeWallet();
+    await expect(sendApproval(approval, sonic)).resolves.toMatchObject({ ok: true });
+    expect(sodax.bridge.createBridgeIntent).not.toHaveBeenCalled();
+    const built = await buildBridge(a);
+    if (!built.ok) throw new Error('expected a build');
+    const hash = await sendSwap(built.bridge, { base: fakeWallet(), sonic, stellar: {} as SwapWallets['stellar'] });
+    expect(sonic.sent.map((x) => x.data)).toEqual([APPROVE_ROUTER.data, '0xroute']);
+    expect(txUrl(built.bridge.chain, hash)).toBe(`https://sonicscan.org/tx/${hash}`);
+  });
+
+  it('to Sonic from Base: sent with the Base wallet and linked on Basescan; the USDC lands on Sonic', async () => {
+    sodax.bridge.isAllowanceValid.mockResolvedValue({ ok: true, value: true });
+    const a = bridgeArgs('base:USDC', 'sonic:USDC', 2_500_000n);
+    await expect(checkBridgeApproval(a)).resolves.toEqual({ ok: true, needed: false });
+    const built = await buildBridge(a);
+    if (!built.ok) throw new Error('expected a build');
+    const base = fakeWallet();
+    const sonic = fakeWallet();
+    const hash = await sendSwap(built.bridge, { base, sonic, stellar: {} as SwapWallets['stellar'] });
+    expect(base.sent).toHaveLength(1);
+    expect(sonic.sent).toHaveLength(0);
+    expect(txUrl(built.bridge.chain, hash)).toBe(`https://basescan.org/tx/${hash}`);
+    expect(accountUrl(built.bridge.dstChain, EVM)).toBe(`https://sonicscan.org/address/${EVM}`);
+  });
+
+  it('before SDK 0.10.0 (no 146 in the demo) a bridge from Sonic says Journear will refuse; with it, it doesn’t', () => {
+    const demo = (evmChains: number[]) =>
+      ({ evmChains, stellarNetworkPassphrase: 'Public Global Stellar Network ; September 2015', txCapUsd: '9.99', prices: null }) as unknown as MainnetDemo;
+    const line = (chains: number[], token = t('sonic:USDC')) =>
+      sendStepLine({ built: true, approvalPending: false, signsHere: demoAllows({ demo: demo(chains), known: true }, token.chain), flow: 'bridge', token, capText: '$9.99' });
+    expect(line([8453])).toBe('Journear will refuse this before signing: its mainnet demo doesn’t sign on Sonic for this app.');
+    expect(line([8453, 146])).toBe('Journear values the transaction (at most $9.99) and shows it for approval; it then goes out on Sonic.');
+    expect(line([8453], t('base:USDC'))).toBe('Journear values the transaction (at most $9.99) and shows it for approval; it then goes out on Base.');
+    // The approval comes first, then the build.
+    expect(sendStepLine({ built: true, approvalPending: true, signsHere: true, flow: 'bridge', token: t('sonic:USDC'), capText: '$9.99' })).toBe('Approve USDC first (step 2).');
+    expect(sendStepLine({ built: false, approvalPending: false, signsHere: null, flow: 'bridge', token: t('sonic:USDC'), capText: '$9.99' })).toBe('Build the bridge first.');
   });
 
   it('carries USDC only: USDT on Sonic isn’t bridged yet (D1214 adds it)', async () => {

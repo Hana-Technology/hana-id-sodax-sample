@@ -11,7 +11,7 @@ import { PreviewForm } from '../balances/PreviewForm';
 import { addressOn, amountOf, snapshotOf, useBalances, valueOf, type Balances, type WalletAddresses } from '../balances/useBalances';
 import { BASE_SEPOLIA } from '../hana/config';
 import { BUSY_MESSAGE, describeError, isBusy, usdNumber } from '../hana/errors';
-import { demoAllows, demoRules } from '../hana/mainnetDemo';
+import { demoAllows, demoRules, sendStepLine } from '../hana/mainnetDemo';
 import { useProgress } from '../progress';
 import { bridgeLimit, buildBridge, checkBridgeApproval, checkBridgeBuiltFor, type BridgeBuildResult, type BridgeLimitResult, isBridgeStale } from '../sodax/bridge';
 import { baseMainnetProvider, baseSepoliaProvider, sonicMainnetProvider, stellarMainnetProvider } from '../sodax/providers';
@@ -710,13 +710,7 @@ export function SodaxPage() {
               <TxLink chain={from.chain} hash={send.state.value} label={`Sent on ${CHAIN_NAMES[from.chain]}`} />
             ) : (
               <>
-                {!built
-                  ? `Build the ${noun} first.`
-                  : approvalPending
-                    ? `Approve ${from.symbol} first (step 2).`
-                    : signsHere === false
-                      ? `Journear will refuse this before signing: its mainnet demo doesn’t sign on ${CHAIN_NAMES[from.chain]} for this app.`
-                      : `Journear values the transaction (at most ${capText}) and shows it for approval; it then goes out on ${CHAIN_NAMES[from.chain]}.`}
+                {sendStepLine({ built: !!built, approvalPending, signsHere, flow: noun, token: from, capText })}
                 <div className="actions">
                   <button
                     type="button"

@@ -636,8 +636,10 @@ nothing moves (the swap flow above still works).
 9. On Sodax swap, choose **USDC** on both sides, either direction: the switch appears, on **Bridge**. Check "you receive
    exactly" and "Sodax can bridge up to".
 10. Type an amount, or press **Max** (the most Journear's limit lets through, never more than Sodax's limit).
-11. **Build bridge**. From Base, approve USDC in Journear's window first if the allowance is short; from Stellar there is no
-    approval. To Stellar, the USDC trustline has to exist (the balances panel adds it).
+11. **Build bridge**. From Base or Sonic, approve USDC in Journear's window first if the allowance is short; from Stellar
+    there is no approval. To Stellar, the USDC trustline has to exist (the balances panel adds it).
+    Sonic works both ways, to and from Base or Stellar, once Journear signs on Sonic (SDK 0.10.0); before that the page
+    says Journear will refuse.
 12. **Bridge with Journear** and approve. The page hands it to Sodax and shows "Relaying", then "Settled on Sodax's hub".
 13. Keep watching: only the destination balance going up ends it, usually within a few minutes. **New bridge** resets.
 
@@ -692,7 +694,8 @@ vault per chain, so EURC pairs are swap-only (`src/tokens.ts` `isBridgePair`, wi
   (`src/sodax/bridge.ts`) reads `sodax.bridge.getBridgeableAmount`, once per pair and again when building, and
   `withinBridgeLimit` compares in the limit's own `decimals`. No limit read, no build.
 - **Approval** (`checkBridgeApproval`): USDC on Base gets the same ERC-20 approval flow as swaps (an earlier swap's
-  allowance counts). A Stellar source needs none, and `sodax.bridge.approve` is never called for one: it would build a
+  allowance counts). USDC on Sonic is approved for the user's own router wallet (`sodax.bridge.isAllowanceValid`, then
+  the approval, then the build; see Sonic below). A Stellar source needs none, and `sodax.bridge.approve` is never called for one: it would build a
   trustline. Bridging to Stellar keeps the swap's trustline blocker.
 - **Build** (`buildBridge`): `sodax.bridge.createBridgeIntent({ raw: true })`, before the click.
 - **Whose bridge** (`checkBridgeBuiltFor`, `src/swap/owner.ts`): there is no intent, so the click checks `tx.from`, decodes
