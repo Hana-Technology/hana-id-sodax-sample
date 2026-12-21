@@ -297,10 +297,10 @@ new one refuses integers too large for JavaScript) and axios 0.21.4 → 0.35.0 (
 | `axios@^1.0.0` → 1.21.1 | proxy, redirect and prototype-pollution advisories (most only affect Node) |
 | `axios@<1.0.0` → 0.35.0 | the same advisories, for the Injective wallet's old JSON-RPC helper; that code is not in the built page |
 | `bn.js@^5.0.0` → 5.2.5 | an infinite loop |
-| `jayson@^4.0.0` → 5.0.0 | `stream-json` 1.9.1 (prototype pollution and slow parsing; Node only, in jayson's server and stream helpers, not in the built page). jayson 5 drops `stream-json` and `uuid`; its browser client, the one part `@solana/web3.js` uses, is the same apart from how it makes request ids. A new major version, checked by hand 2026-12-21 |
+| `jayson@^4.0.0` → 5.0.0 | `stream-json` 1.9.1 (prototype pollution and slow parsing; Node only, in jayson's server and stream helpers, not in the built page). jayson 5 drops `stream-json`, `uuid` and `eyes`; its browser client, the one part `@solana/web3.js` uses, is the same apart from how it makes request ids. A new major version, checked by hand 2026-12-21 |
 | `cross-spawn@^7.0.0` → 7.1.2 | command injection on Windows (install-time only: `patch-package`, React Native's tools); 7.1.2, not 7.1.0, because it closes gaps in 7.1.0's Windows escaping |
 | `protobufjs@^7.0.0` → 7.6.6 | code injection and denial of service (the Trezor packages; not in the built page) |
-| `semver@7.7.1` → 7.8.6 | a slow range parse, in the 7.7.1 that `@stellar/freighter-api` 5.0.0 pins; ships in the page, but only parses the version strings it is given, not user input |
+| `semver@7.7.1` → 7.8.6 | a slow range parse, in the 7.7.1 that `@stellar/freighter-api` 5.0.0 pins; declared but not loaded: freighter-api 5.0.0's runtime bundle never imports it |
 | `toml` → 5.0.1 | prototype pollution and denial of service; a new major version (above), and nothing here parses TOML |
 | `valibot@<1.2.0` → 1.5.0 | a slow emoji check, in the 1.1.0 that `sats-connect` and `@sats-connect/core` pin; this code ships in the page. Sodax's own 1.4.2 (`@sodax/sdk`, `@sodax/bridge-api`, `@sodax/swaps-api`) is not affected and stays |
 | `ws@^7.0.0` → 7.5.14, `ws@^8.0.0` → 8.23.0 | memory exhaustion (Node only: browsers use their own WebSocket) |
@@ -317,10 +317,12 @@ Code that ships in the page and changes with these overrides, so re-test what us
 
 These need a change upstream, as no fixed release fits here: `bigint-buffer` (no fixed release at all; in the browser
 the kit uses its plain-JavaScript fallback, not the native code the advisory is about), `decode-uri-component` 0.2.2
-(the fix, 0.5.1, is ESM-only, and WalletConnect 2.21's `query-string` 7.1.3 loads it with `require`; `query-string` 8 still asks for 0.2) and `zod` 3.22.4 (the fix
-is 4.6.6, a new major version, and `@reown/appkit-wallet` pins 3.22.4; zod is not in the built page). Also: the Stellar
-SDK's browser build carries its own copy of axios 1.15.0 and toml 3.0.0 inside its file, so the overrides change the
-lockfile but not that copy; Stellar SDK 16 or later (axios 1.20.0, no toml) is the fix.
+(the fix, 0.5.1, is ESM-only, and WalletConnect 2.21's `query-string` 7.1.3 loads it with `require`; `query-string` 8
+still asks for 0.2) and `zod` (the fix is 4.6.6, a new major version; every 3.x is affected). `@reown/appkit-wallet`
+pins 3.22.4, which is not in the built page; the other copy, 3.25.76 (from `@ton/ton` and `abitype`), does ship in the
+page, and needs its users to move to zod 4 upstream. Also: the Stellar SDK's browser build carries its own copy of axios
+1.15.0 and toml 3.0.0 inside its file, so the overrides change the lockfile but not that copy; Stellar SDK 16 or later
+(axios 1.20.0, no toml) is the fix.
 
 ## What Journear Passport's SDK needs from the page
 
