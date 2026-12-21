@@ -6,11 +6,10 @@ import { pickDestination, pickSource, type PickedPair } from './flow';
 import { destinationChains, sourceChains } from './routes';
 
 /**
- * WORDING NEEDED (Tech Lead, M7): the group labels of the source and destination pickers, for when the page offers
- * more than two networks (PAGE_CHAINS). Rendered since Sonic joined (S6), as the groups' screen-reader labels only:
- * no button shows them. Until the Tech Lead words them, they read as these placeholders.
+ * The group labels of the source and destination pickers, read by screen readers (no button shows them), for when the
+ * page offers more than two networks, as it does since Sonic (S6). The Tech Lead's words (2026-12-21).
  */
-export const PICKER_WORDING_NEEDED = { source: '[wording needed: source network]', destination: '[wording needed: destination network]' } as const;
+export const PICKER_LABELS = { source: 'From', destination: 'To' } as const;
 
 export function ChainPickers({ pair, disabled, onPick, chains = PAGE_CHAINS }: { pair: PickedPair; disabled: boolean; onPick(p: PickedPair): void; chains?: readonly DemoChain[] }) {
   const sources = sourceChains(chains);
@@ -31,8 +30,8 @@ export function ChainPickers({ pair, disabled, onPick, chains = PAGE_CHAINS }: {
     );
   return (
     <>
-      <ChainSeg label={PICKER_WORDING_NEEDED.source} chains={sources} value={pair.from.chain} disabled={disabled} onPick={(c) => pick(pickSource(pair, c, chains))} />
-      <ChainSeg label={PICKER_WORDING_NEEDED.destination} chains={destinations} value={pair.to.chain} disabled={disabled} onPick={(c) => pick(pickDestination(pair, c, chains))} />
+      <ChainSeg label={PICKER_LABELS.source} chains={sources} value={pair.from.chain} disabled={disabled} onPick={(c) => pick(pickSource(pair, c, chains))} />
+      <ChainSeg label={PICKER_LABELS.destination} chains={destinations} value={pair.to.chain} disabled={disabled} onPick={(c) => pick(pickDestination(pair, c, chains))} />
     </>
   );
 }

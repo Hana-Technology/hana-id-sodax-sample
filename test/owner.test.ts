@@ -108,6 +108,7 @@ function builtBridge(chain: 'base' | 'stellar', from: string, payload: Hex, data
     tx: { from, to: '0x0', value: 0n, data } as BuiltBridge['tx'],
     relayData: { address: '0x', payload } as RelayExtraData,
     amountIn: 0n,
+    srcToken: '0x',
     delivered: 0n,
   };
 }

@@ -16,6 +16,7 @@ describe('the page’s Sodax instance', () => {
   it('has no partner fee on swaps or bridges', async () => {
     const sodax = await getSodax();
     expect(sodax.swaps.partnerFee).toBeUndefined();
+    // `swaps.partnerFee` and `bridge.partnerFee` in the Sodax options are what would set one.
     expect(sodax.config.bridgePartnerFee).toBeUndefined();
     expect(sodax.swaps.getPartnerFee(1_000_000n)).toBe(0n);
   });

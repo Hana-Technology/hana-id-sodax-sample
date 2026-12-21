@@ -21,7 +21,11 @@ export function handOffLine(t: Tracking | null, isBridge: boolean): HandOffLine 
   if (s.result.ok)
     return {
       text:
-        s.result.via === 'backend'
+        s.result.via === 'hub'
+          ? isBridge
+            ? 'Sent on Sonic, Sodax’s hub: nothing to relay.'
+            : 'Sent on Sonic, Sodax’s hub: this page asked the solver to fill it.'
+          : s.result.via === 'backend'
           ? isBridge
             ? 'Sodax’s backend took it and relays it to the hub.'
             : 'Sodax’s backend took it (it relays and asks the solver).'

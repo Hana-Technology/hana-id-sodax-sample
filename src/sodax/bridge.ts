@@ -37,7 +37,7 @@ import { isEvmChain, type DemoChain } from '../tokens';
 import { canBridge } from '../swap/routes';
 import { isSodaxTransportFailure, noteSodaxAnswered, noteSodaxFailure, SODAX_UNAVAILABLE_CODE, sodaxCooldownLeft, sodaxUnavailableMessage } from './cooldown';
 import { getSodax } from './sodax';
-import { approvalFrom, chainKeyOf, failed, type ApprovalResult, type SodaxFailure, type SubmitResult, type SwapPair } from './swap';
+import { approvalFrom, chainKeyOf, checkedApproval, failed, type ApprovalResult, type SodaxFailure, type SubmitResult, type SwapPair } from './swap';
 
 export interface BridgeArgs {
   pair: SwapPair;
@@ -114,7 +114,13 @@ export async function checkBridgeApproval(a: BridgeArgs): Promise<ApprovalResult
   if (valid.value) return { ok: true, needed: false };
   const txs = await sodax.bridge.buildApproveTxs({ params, raw: true });
   if (!txs.ok) return failed(txs.error);
-  return approvalFrom(txs.value as { approveTx?: unknown; resetTx?: unknown });
+  // The bridge's spender: on Sonic the user's own router wallet (the SDK's hub provider derives it, and has it cached from
+  // the call above), on Base the asset manager.
+  const spender =
+    a.pair.from.chain === 'sonic'
+      ? await sodax.bridge.hubProvider.getUserHubWalletAddress(a.srcAddress as `0x${string}`, chainKeyOf('sonic'))
+      : sodax.config.getChainConfig(chainKeyOf('base')).addresses.assetManager;
+  return checkedApproval(approvalFrom(txs.value as { approveTx?: unknown; resetTx?: unknown }), { owner: a.srcAddress, token: a.pair.from.sodaxAddress, spender, amount: a.amountIn });
 }
 
 /** A built bridge is sent within this long, or built again, which re-reads Sodax's limit. A bridge has no refund path. */
@@ -139,6 +145,8 @@ export interface BuiltBridge {
   /** The user's hub wallet and the calls it runs on the hub. */
   relayData: RelayExtraData;
   amountIn: bigint;
+  /** The token it spends on the source (Sodax's address for it). */
+  srcToken: string;
   /** Exactly what the recipient gets, in the destination token's decimals. */
   delivered: bigint;
 }
@@ -172,6 +180,7 @@ export async function buildBridge(a: BridgeArgs): Promise<BridgeBuildResult> {
       tx: r.value.tx as EvmRawTransaction | StellarRawTransaction,
       relayData: r.value.relayData,
       amountIn: a.amountIn,
+      srcToken: a.pair.from.sodaxAddress,
       delivered: bridgeOutput(a.amountIn, a.pair.from.decimals, a.pair.to.decimals),
     },
   };
@@ -188,15 +197,34 @@ export function checkBridgeBuiltFor(built: BuiltBridge, owner: { srcAddress: str
   } catch {
     return 'The signed-in wallet’s addresses couldn’t be checked against the bridge.';
   }
-  return bridgeOwnerMismatch({ txFrom: built.tx.from, txData: built.tx.data, payload: built.relayData.payload }, { srcAddress: owner.srcAddress, encodedDst });
+  const evm = built.chain !== 'stellar' ? (built.tx as EvmRawTransaction) : null;
+  return bridgeOwnerMismatch(
+    {
+      txFrom: built.tx.from,
+      txData: built.tx.data,
+      payload: built.relayData.payload,
+      chain: built.chain,
+      dstChain: built.dstChain,
+      txTo: evm?.to,
+      txValue: evm ? BigInt(evm.value) : undefined,
+      hubWallet: built.relayData.address,
+      srcToken: built.srcToken,
+      amount: built.amountIn,
+    },
+    { srcAddress: owner.srcAddress, encodedDst },
+  );
 }
 
 /**
  * Tells Sodax about the sent transaction so it relays it to the hub: Sodax's backend first (`POST /bridge/submit-tx`,
  * which takes the whole relay envelope, unlike swaps), and if that doesn't take it, the client-side relay. Both are
  * idempotent. Runs once per sent transaction and never waits out the cooldown: the funds have already left.
+ *
+ * A bridge from Sonic is submitted nowhere: its `route` runs every hub call in the Sonic transaction itself, so there is
+ * nothing to relay. The page then follows it by Sodax's status and the destination balance.
  */
 export async function submitBridge(built: BuiltBridge, srcTxHash: string, srcAddress: string): Promise<SubmitResult> {
+  if (built.chain === 'sonic') return { ok: true, via: 'hub' };
   const sodax = await getSodax();
   const srcChainKey = chainKeyOf(built.chain);
   const submitted = await sodax.api.bridge.submitTx({ txHash: srcTxHash, srcChainKey, walletAddress: srcAddress, relayData: built.relayData });

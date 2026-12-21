@@ -1,7 +1,7 @@
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { ChainPickers, PICKER_WORDING_NEEDED } from '../src/swap/ChainPickers';
+import { ChainPickers, PICKER_LABELS } from '../src/swap/ChainPickers';
 import type { PickedPair } from '../src/swap/flow';
 import { DEMO_CHAINS, tokenById, type DemoChain } from '../src/tokens';
 
@@ -52,12 +52,12 @@ describe('ChainPickers with Base and Stellar only (the page before Sonic)', () =
 });
 
 describe('ChainPickers on today’s page (Base, Stellar and Sonic)', () => {
-  it('shows a source and a destination picker (their group labels still wait on the Tech Lead’s wording)', () => {
+  it('shows a source and a destination picker, labelled “From” and “To”', () => {
     const html = render();
-    expect(groups(html)).toEqual([PICKER_WORDING_NEEDED.source, PICKER_WORDING_NEEDED.destination]);
+    expect(groups(html)).toEqual([PICKER_LABELS.source, PICKER_LABELS.destination]);
     expect(buttons(html)).toEqual(['Base', 'Stellar', 'Sonic', 'Stellar', 'Sonic']);
-    // The placeholder is the groups' screen-reader label only: no button shows it.
-    expect(buttons(html).join(' ')).not.toContain('wording needed');
+    expect(groups(html)).toEqual(['From', 'To']);
+    expect(html).not.toContain('wording needed');
   });
 
   it('lists Sonic as a source with Base and Stellar as its destinations', () => {
@@ -68,9 +68,9 @@ describe('ChainPickers on today’s page (Base, Stellar and Sonic)', () => {
 });
 
 describe('ChainPickers with every network (Solana and Sui wait on the Tech Lead)', () => {
-  it('shows a source and a destination picker, under the placeholder labels', () => {
+  it('shows a source and a destination picker, under the same labels', () => {
     const html = render({ chains: DEMO_CHAINS });
-    expect(groups(html)).toEqual([PICKER_WORDING_NEEDED.source, PICKER_WORDING_NEEDED.destination]);
+    expect(groups(html)).toEqual([PICKER_LABELS.source, PICKER_LABELS.destination]);
     expect(buttons(html)).toEqual(['Base', 'Stellar', 'Sonic', 'Stellar', 'Sonic', 'Solana', 'Sui']);
   });
 });

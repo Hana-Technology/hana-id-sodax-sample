@@ -2,12 +2,13 @@
 // reaches an RPC, Sodax's API or Journear.
 import { ChainKeys, encodeAddress, type EvmRawTransaction, type IEvmWalletProvider } from '@sodax/sdk';
 import type { MainnetDemo } from '@hana-id/web';
+import { encodeFunctionData, parseAbi } from 'viem';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { accountUrl, EXPLORER_NAMES, txUrl } from '../src/balances/links';
 import { readEvmBalances, type EvmReader } from '../src/balances/base';
 import { addressOn, amountOf } from '../src/balances/useBalances';
 import { totalUsd } from '../src/balances/BalancesPanel';
-import { buildBridge, bridgeParams, checkBridgeApproval, type BridgeArgs } from '../src/sodax/bridge';
+import { buildBridge, bridgeParams, checkBridgeApproval, submitBridge, type BridgeArgs, type BuiltBridge } from '../src/sodax/bridge';
 import { resetSodaxCooldown } from '../src/sodax/cooldown';
 import {
   approvalFrom,
@@ -19,11 +20,15 @@ import {
   evmWallet,
   sendApproval,
   sendSwap,
+  submitToSodax,
   swapParams,
+  type BuiltSwap,
   type SwapArgs,
   type SwapWallets,
 } from '../src/sodax/swap';
 import { approvalText } from '../src/swap/approval';
+import { handOffLine } from '../src/swap/HandOff';
+import type { Tracking } from '../src/swap/tracker';
 import { GAS_RESERVE, hanaPricing } from '../src/swap/limits';
 import { tokenById, tokensOn } from '../src/tokens';
 
@@ -34,13 +39,28 @@ vi.stubGlobal(
   }),
 );
 
-const h = vi.hoisted(() => ({ sodax: {} as Record<string, any> }));
+const h = vi.hoisted(() => ({ sodax: {} as Record<string, any>, relay: vi.fn() }));
 vi.mock('../src/sodax/sodax', () => ({ getSodax: async () => h.sodax }));
+vi.mock('@sodax/sdk', async (orig) => ({ ...(await orig<typeof import('@sodax/sdk')>()), relayTxAndWaitPacket: h.relay }));
 
 const EVM = '0x348BE44F63A458be9C1b13D6fD8e99048F297Bc3';
 const G = 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN';
 const t = tokenById;
 const tx = (data: string): EvmRawTransaction => ({ from: EVM, to: '0x29219dd400f2Bf60E5a23d13Be72B486D4038894', value: 0n, data: data as `0x${string}` });
+const INTENTS = '0x6382D6ccD780758C5e8A6123c33ee8F4472F96ef';
+const ASSET_MANAGER = '0x7777777777777777777777777777777777777777';
+const ROUTER_WALLET = '0x1111111111111111111111111111111111111111';
+const APPROVE = parseAbi(['function approve(address spender, uint256 amount)']);
+const approveTx = (token: string, spender: string, amount: bigint): EvmRawTransaction => ({
+  from: EVM,
+  to: token as `0x${string}`,
+  value: 0n,
+  data: encodeFunctionData({ abi: APPROVE, functionName: 'approve', args: [spender as `0x${string}`, amount] }),
+});
+const USDT = '0x6047828dc181963ba44974801FF68e538dA5eaF9';
+const APPROVE_USDT = approveTx(USDT, INTENTS, 5_000_000n);
+const RESET_USDT = approveTx(USDT, INTENTS, 0n);
+const APPROVE_ROUTER = approveTx('0x29219dd400f2Bf60E5a23d13Be72B486D4038894', ROUTER_WALLET, 5_000_000n);
 const intentTx = { from: EVM, to: '0x6382D6ccD780758C5e8A6123c33ee8F4472F96ef', value: 0n, data: '0xintent' } as EvmRawTransaction;
 
 const swapArgs = (from: string, to: string, amountIn = 5_000_000n): SwapArgs => {
@@ -54,10 +74,15 @@ function fakeSodax() {
     return demo && { chainKey: chain, address: demo.sodaxAddress, symbol, decimals: demo.decimals };
   };
   return {
-    config: { findSupportedTokenBySymbol: vi.fn(lookup), relay: { relayerApiEndpoint: 'https://relayer.example' } },
+    config: {
+      findSupportedTokenBySymbol: vi.fn(lookup),
+      relay: { relayerApiEndpoint: 'https://relayer.example' },
+      solver: { intentsContract: INTENTS },
+      getChainConfig: vi.fn(() => ({ addresses: { assetManager: ASSET_MANAGER } })),
+    },
     swaps: {
       isAllowanceValid: vi.fn(async () => ({ ok: true, value: false })),
-      buildApproveTxs: vi.fn(async () => ({ ok: true, value: { approveTx: tx('0xapprove') } as { approveTx: unknown; resetTx?: unknown } })),
+      buildApproveTxs: vi.fn(async () => ({ ok: true, value: { approveTx: APPROVE_USDT } as { approveTx: unknown; resetTx?: unknown } })),
       approve: vi.fn(),
       createIntent: vi.fn(async (call: { params: { srcAddress: string; dstAddress: string; srcChainKey: string; dstChainKey: string } }) => ({
         ok: true,
@@ -72,9 +97,10 @@ function fakeSodax() {
     },
     bridge: {
       isBridgeable: vi.fn(() => true),
+      hubProvider: { getUserHubWalletAddress: vi.fn(async () => ROUTER_WALLET) },
       getBridgeableAmount: vi.fn(async () => ({ ok: true, value: { amount: 1_000_000_000n, decimals: 6, type: 'DEPOSIT_LIMIT' } })),
       isAllowanceValid: vi.fn(async () => ({ ok: true, value: false })),
-      buildApproveTxs: vi.fn(async () => ({ ok: true, value: { approveTx: tx('0xapproverouter') } as { approveTx: unknown; resetTx?: unknown } })),
+      buildApproveTxs: vi.fn(async () => ({ ok: true, value: { approveTx: APPROVE_ROUTER } as { approveTx: unknown; resetTx?: unknown } })),
       approve: vi.fn(),
       createBridgeIntent: vi.fn(async () => ({ ok: true, value: { tx: { from: EVM, to: '0xC67C', value: 0n, data: '0xroute' }, relayData: { address: '0xhub', payload: '0x' } } })),
     },
@@ -114,12 +140,12 @@ describe('the approval before a swap from Sonic', () => {
   it('when it is not valid: approve, wait for it, then create the intent', async () => {
     const a = swapArgs('sonic:USDT', 'stellar:USDC');
     const approval = await checkApproval(a);
-    expect(approval).toEqual({ ok: true, needed: true, tx: tx('0xapprove') });
+    expect(approval).toEqual({ ok: true, needed: true, tx: APPROVE_USDT });
     expect(sodax.swaps.buildApproveTxs).toHaveBeenCalledWith({ params: expect.objectContaining({ srcChainKey: ChainKeys.SONIC_MAINNET, dstChainKey: ChainKeys.STELLAR_MAINNET, inputToken: t('sonic:USDT').sodaxAddress }), raw: true });
     const wallet = fakeWallet();
     if (!approval.ok || !approval.needed) throw new Error('expected an approval');
     await expect(sendApproval(approval, wallet)).resolves.toEqual({ hash: expect.any(String), ok: true });
-    expect(wallet.sent.map((x) => x.data)).toEqual(['0xapprove']);
+    expect(wallet.sent).toEqual([APPROVE_USDT]);
     expect(wallet.waitForTransactionReceipt).toHaveBeenCalledTimes(1);
     // The page builds again once the approval has landed (SodaxPage's effect on approve.state), and sends that.
     const built = await buildSwap(a);
@@ -127,17 +153,17 @@ describe('the approval before a swap from Sonic', () => {
     expect(sodax.swaps.createIntent).toHaveBeenCalledTimes(1);
     if (!built.ok) return;
     await sendSwap(built.swap, { base: fakeWallet(), sonic: wallet, stellar: {} as SwapWallets['stellar'] });
-    expect(wallet.sent.map((x) => x.data)).toEqual(['0xapprove', '0xintent']);
+    expect(wallet.sent.map((x) => x.data)).toEqual([APPROVE_USDT.data, '0xintent']);
   });
 
   it('the reset: sets a stale allowance to 0 first, mined before the approve is sent', async () => {
-    sodax.swaps.buildApproveTxs.mockResolvedValue({ ok: true, value: { resetTx: tx('0xreset'), approveTx: tx('0xapprove') } });
+    sodax.swaps.buildApproveTxs.mockResolvedValue({ ok: true, value: { resetTx: RESET_USDT, approveTx: APPROVE_USDT } });
     const approval = await checkApproval(swapArgs('sonic:USDT', 'base:USDC'));
-    expect(approval).toEqual({ ok: true, needed: true, tx: tx('0xapprove'), resetTx: tx('0xreset') });
+    expect(approval).toEqual({ ok: true, needed: true, tx: APPROVE_USDT, resetTx: RESET_USDT });
     if (!approval.ok || !approval.needed) throw new Error('expected an approval');
     const wallet = fakeWallet();
     const r = await sendApproval(approval, wallet);
-    expect(wallet.sent.map((x) => x.data)).toEqual(['0xreset', '0xapprove']);
+    expect(wallet.sent).toEqual([RESET_USDT, APPROVE_USDT]);
     expect(r).toMatchObject({ ok: true, resetHash: expect.any(String) });
     expect(approvalText(t('sonic:USDT'), 'swap', true)).toBe(
       'An ERC-20 on Sonic needs an allowance for Sodax’s Intents contract on Sonic first: two more Journear approvals: first your old USDT allowance is set to 0, then the new one, then the swap.',
@@ -315,7 +341,8 @@ describe('the USDC bridge, both ways', () => {
       dstToken: t('base:USDC').sodaxAddress,
       recipient: EVM,
     });
-    await expect(checkBridgeApproval(a)).resolves.toEqual({ ok: true, needed: true, tx: tx('0xapproverouter') });
+    await expect(checkBridgeApproval(a)).resolves.toEqual({ ok: true, needed: true, tx: APPROVE_ROUTER });
+    expect(sodax.bridge.hubProvider.getUserHubWalletAddress).toHaveBeenCalledWith(EVM, ChainKeys.SONIC_MAINNET);
     expect(sodax.bridge.isAllowanceValid).toHaveBeenCalledWith({ params: bridgeParams(a), raw: true });
     expect(sodax.bridge.buildApproveTxs).toHaveBeenCalledWith({ params: bridgeParams(a), raw: true });
     const r = await buildBridge(a);
@@ -343,5 +370,90 @@ describe('the USDC bridge, both ways', () => {
 
   it('carries USDC only: USDT on Sonic isn’t bridged yet (D1214 adds it)', async () => {
     await expect(buildBridge(bridgeArgs('sonic:USDT', 'base:USDC', 1_000_000n))).resolves.toMatchObject({ ok: false, code: 'NOT_BRIDGEABLE' });
+  });
+});
+
+describe('the approval Sodax built is read back before Journear sees it', () => {
+  const a = swapArgs('sonic:USDT', 'base:USDC');
+  const refusedWith = async (approveTx: EvmRawTransaction, resetTx?: EvmRawTransaction) => {
+    sodax.swaps.buildApproveTxs.mockResolvedValue({ ok: true, value: resetTx ? { approveTx, resetTx } : { approveTx } });
+    return checkApproval(a);
+  };
+
+  it('refuses another spender, another amount, another token, another sender, S attached or trailing bytes', async () => {
+    for (const bad of [
+      approveTx(USDT, ASSET_MANAGER, 5_000_000n),
+      approveTx(USDT, INTENTS, 5_000_001n),
+      approveTx(USDT, INTENTS, 2n ** 256n - 1n),
+      approveTx(t('sonic:USDC').contract!, INTENTS, 5_000_000n),
+      { ...APPROVE_USDT, from: '0x000000000000000000000000000000000000dEaD' as const },
+      { ...APPROVE_USDT, value: 1n },
+      { ...APPROVE_USDT, data: `${APPROVE_USDT.data}00` as `0x${string}` },
+      { ...APPROVE_USDT, data: encodeFunctionData({ abi: parseAbi(['function transfer(address to, uint256 amount)']), functionName: 'transfer', args: [INTENTS, 5_000_000n] }) },
+    ])
+      await expect(refusedWith(bad)).resolves.toMatchObject({ ok: false, code: 'APPROVAL_MISMATCH' });
+  });
+
+  it('refuses a reset that isn’t approve(spender, 0)', async () => {
+    await expect(refusedWith(APPROVE_USDT, approveTx(USDT, INTENTS, 1n))).resolves.toMatchObject({ ok: false, code: 'APPROVAL_MISMATCH' });
+    await expect(refusedWith(APPROVE_USDT, approveTx(USDT, ASSET_MANAGER, 0n))).resolves.toMatchObject({ ok: false, code: 'APPROVAL_MISMATCH' });
+  });
+
+  it('expects the asset manager on Base, and for a bridge from Sonic the user’s router wallet, not the Intents contract', async () => {
+    sodax.swaps.buildApproveTxs.mockResolvedValue({ ok: true, value: { approveTx: approveTx(t('base:USDC').contract!, ASSET_MANAGER, 5_000_000n) } });
+    await expect(checkApproval(swapArgs('base:USDC', 'sonic:USDC'))).resolves.toMatchObject({ ok: true, needed: true });
+    sodax.bridge.buildApproveTxs.mockResolvedValue({ ok: true, value: { approveTx: approveTx(t('sonic:USDC').contract!, INTENTS, 5_000_000n) } });
+    const bridge = { pair: { from: t('sonic:USDC'), to: t('base:USDC') }, srcAddress: EVM, dstAddress: EVM, amountIn: 5_000_000n };
+    await expect(checkBridgeApproval(bridge)).resolves.toMatchObject({ ok: false, code: 'APPROVAL_MISMATCH' });
+  });
+});
+
+describe('a send from Sonic after Sodax’s backend doesn’t take it', () => {
+  const builtSwap = (chain: 'sonic' | 'base') => ({ chain, dstChain: 'base', intent: {}, relayData: { address: '0xhub', payload: '0x' } }) as unknown as BuiltSwap;
+
+  beforeEach(() => {
+    Object.assign(sodax.swaps, {
+      spoke: { verifyTxHash: vi.fn(async () => ({ ok: true, value: true })) },
+      postExecution: vi.fn(async () => ({ ok: true, value: {} })),
+      relayerApiEndpoint: 'https://relayer.example',
+    });
+    Object.assign(sodax, {
+      api: {
+        swaps: { submitTx: vi.fn(async () => ({ ok: true, value: { success: false } })) },
+        bridge: { submitTx: vi.fn() },
+      },
+    });
+  });
+
+  it('a swap: no spoke relay; waits for the receipt, then asks the solver with that hash', async () => {
+    await expect(submitToSodax(builtSwap('sonic'), '0xsonictx', EVM)).resolves.toEqual({ ok: true, via: 'hub' });
+    expect(h.relay).not.toHaveBeenCalled();
+    expect((sodax.swaps as any).spoke.verifyTxHash).toHaveBeenCalledWith({ txHash: '0xsonictx', chainKey: ChainKeys.SONIC_MAINNET });
+    expect((sodax.swaps as any).postExecution).toHaveBeenCalledWith({ intent_tx_hash: '0xsonictx' });
+  });
+
+  it('a swap whose Sonic transaction failed is not handed to the solver', async () => {
+    (sodax.swaps as any).spoke.verifyTxHash.mockResolvedValue({ ok: true, value: false });
+    await expect(submitToSodax(builtSwap('sonic'), '0xsonictx', EVM)).resolves.toMatchObject({ ok: false });
+    expect((sodax.swaps as any).postExecution).not.toHaveBeenCalled();
+  });
+
+  it('a swap from Base still relays through the spoke', async () => {
+    h.relay.mockResolvedValue({ ok: true, value: { dst_tx_hash: '0xhubtx' } });
+    await expect(submitToSodax(builtSwap('base'), '0xbasetx', EVM)).resolves.toEqual({ ok: true, via: 'relay' });
+    expect(h.relay).toHaveBeenCalledWith(expect.objectContaining({ chainKey: ChainKeys.BASE_MAINNET }));
+    expect((sodax.swaps as any).postExecution).toHaveBeenCalledWith({ intent_tx_hash: '0xhubtx' });
+  });
+
+  it('a bridge from Sonic submits nothing at all: route ran the hub calls on Sonic', async () => {
+    await expect(submitBridge({ chain: 'sonic' } as BuiltBridge, '0xsonictx', EVM)).resolves.toEqual({ ok: true, via: 'hub' });
+    expect((sodax as any).api.bridge.submitTx).not.toHaveBeenCalled();
+    expect(h.relay).not.toHaveBeenCalled();
+  });
+
+  it('says so in the hand-off step', () => {
+    const t0 = (flow: 'swap' | 'bridge') => ({ flow, submit: { status: 'done', result: { ok: true, via: 'hub' } } }) as unknown as Tracking;
+    expect(handOffLine(t0('swap'), false).text).toBe('Sent on Sonic, Sodax’s hub: this page asked the solver to fill it.');
+    expect(handOffLine(t0('bridge'), true).text).toBe('Sent on Sonic, Sodax’s hub: nothing to relay.');
   });
 });

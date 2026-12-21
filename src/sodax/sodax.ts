@@ -19,7 +19,8 @@ export function getSodax(): Promise<Sodax> {
         [ChainKeys.STELLAR_MAINNET]: { horizonRpcUrl: STELLAR_PUBNET.horizonUrl, sorobanRpcUrl: STELLAR_PUBNET.sorobanRpcUrl },
         [ChainKeys.SONIC_MAINNET]: { rpcUrl: SONIC_MAINNET.rpcUrl },
       },
-      // No partner fee on swaps or bridges: `swapPartnerFee` and `bridgePartnerFee` are left out (test/sonic.test.ts).
+      // No partner fee on swaps or bridges: `swaps.partnerFee` and `bridge.partnerFee` (each a `fee`) are left out
+      // (test/sonic-sodax-config.test.ts).
     });
     const init = await sodax.config.initialize();
     if (!init.ok) console.warn('Sodax config: using packaged defaults', init.error);

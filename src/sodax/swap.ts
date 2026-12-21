@@ -29,7 +29,7 @@ import {
 } from '@sodax/sdk';
 import { checkAgainstSodax, DEMO_TOKENS, isEvmChain, type DemoChain, type DemoToken } from '../tokens';
 import { minOutput } from '../swap/limits';
-import { ownerMismatch } from '../swap/owner';
+import { approvalMismatch, ownerMismatch } from '../swap/owner';
 import { getSodax } from './sodax';
 import { isSodaxTransportFailure, noteSodaxAnswered, noteSodaxFailure, SODAX_UNAVAILABLE_CODE, sodaxCooldownLeft, sodaxUnavailableMessage } from './cooldown';
 
@@ -148,6 +148,8 @@ export type ApprovalResult =
  * asset manager on Base, for the Intents contract on Sonic. Sodax's `isAllowanceValid` checks it (its source part,
  * `isSourceAllowanceValid`, is private in @sodax/sdk 2.4.0) and, when it falls short, `buildApproveTxs` builds the
  * approval: the raw form of `swaps.approve`, which on its own returns one transaction and can't carry the reset to 0.
+ * `isAllowanceValid` also checks that both ends can receive (a Stellar trustline, say), so a false can come from that
+ * side and the page then offers an approval that isn't strictly needed: still exact, so safe, just one more signature.
  * Gas tokens (ETH, S) and Stellar inputs need none. Nothing here sets a gas limit (Sonic charges for unused gas).
  */
 export async function checkApproval(a: SwapArgs): Promise<ApprovalResult> {
@@ -159,7 +161,20 @@ export async function checkApproval(a: SwapArgs): Promise<ApprovalResult> {
   if (valid.value) return { ok: true, needed: false };
   const txs = await sodax.swaps.buildApproveTxs({ params, raw: true });
   if (!txs.ok) return failed(txs.error);
-  return approvalFrom(txs.value as { approveTx?: unknown; resetTx?: unknown });
+  // The spender Sodax approves for a swap: the Intents contract on Sonic, the asset manager on an EVM spoke.
+  const spender =
+    a.pair.from.chain === 'sonic' ? sodax.config.solver.intentsContract : sodax.config.getChainConfig(chainKeyOf('base')).addresses.assetManager;
+  return checkedApproval(approvalFrom(txs.value as { approveTx?: unknown; resetTx?: unknown }), { owner: a.srcAddress, token: a.pair.from.sodaxAddress, spender, amount: a.amountIn });
+}
+
+/**
+ * `approval` once its transactions are read back: the approve must be exactly `approve(spender, amount)` on the input
+ * token from the user, and a reset `approve(spender, 0)`. Anything else is refused before Journear sees it.
+ */
+export function checkedApproval(approval: ApprovalResult, expected: { owner: string; token: string; spender: string; amount: bigint }): ApprovalResult {
+  if (!approval.ok || !approval.needed) return approval;
+  const problem = approvalMismatch(approval.tx, expected) ?? (approval.resetTx ? approvalMismatch(approval.resetTx, { ...expected, amount: 0n }) : null);
+  return problem ? { ok: false, code: 'APPROVAL_MISMATCH', message: problem } : approval;
 }
 
 /** Sodax's `{ resetTx?, approveTx }` as an ApprovalResult; anything that isn't an unsigned EVM transaction is a failure. */
@@ -288,12 +303,20 @@ export function sendSwap(built: Pick<BuiltSwap, 'chain' | 'tx'>, wallets: SwapWa
     : evmWallet(built.chain, wallets).sendTransaction(built.tx as EvmRawTransaction);
 }
 
-export type SubmitResult = { ok: true; via: 'backend' | 'relay' } | SodaxFailure;
+/**
+ * How Sodax got the sent transaction: its backend took it, this page relayed it, or (`hub`) it was sent on Sonic, Sodax's
+ * hub, so there was nothing to relay (a swap: the page asked the solver itself; a bridge: nothing to submit at all).
+ */
+export type SubmitResult = { ok: true; via: 'backend' | 'relay' | 'hub' } | SodaxFailure;
 
 /**
  * Tells Sodax about the sent transaction so it relays the intent to its hub and asks the solver to fill it. This is
  * what `sodax.swaps.swap()` does after signing: Sodax's backend first (`POST /swaps/submit-tx`), and if that doesn't
  * take it, the client-side relay (`relayTxAndWaitPacket`, then `postExecution`). Both are idempotent.
+ *
+ * A swap sent on Sonic is already on the hub: there is no packet to relay, so after a backend miss the page waits for
+ * its receipt (`swaps.spoke.verifyTxHash`) and asks the solver with that very hash (`postExecution`), as the SDK's own
+ * fallback does for a hub source.
  */
 export async function submitToSodax(built: BuiltSwap, srcTxHash: string, srcAddress: string): Promise<SubmitResult> {
   const sodax = await getSodax();
@@ -306,6 +329,13 @@ export async function submitToSodax(built: BuiltSwap, srcTxHash: string, srcAddr
     relayData: built.relayData.payload,
   });
   if (submitted.ok && submitted.value.success) return { ok: true, via: 'backend' };
+  if (built.chain === 'sonic') {
+    const landed = await sodax.swaps.spoke.verifyTxHash({ txHash: srcTxHash, chainKey: srcChainKey });
+    if (!landed.ok) return failed(landed.error);
+    if (!landed.value) return failed(new Error('The Sonic transaction didn’t succeed.'));
+    const posted = await sodax.swaps.postExecution({ intent_tx_hash: srcTxHash as `0x${string}` });
+    return posted.ok ? { ok: true, via: 'hub' } : failed(posted.error);
+  }
   const packet = await relayTxAndWaitPacket({
     srcTxHash,
     data: built.relayData,

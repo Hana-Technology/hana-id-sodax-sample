@@ -1,4 +1,5 @@
 import { ChainKeys, DETAILED_STATUS_NOT_DELIVERED, encodeAddress, Sodax } from '@sodax/sdk';
+import { encodeFunctionData, parseAbi } from 'viem';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   bridgeLimit,
@@ -32,6 +33,8 @@ const baseToStellar: BridgeArgs = { pair: { from: baseUsdc, to: stellarUsdc }, s
 const stellarToBase: BridgeArgs = { pair: { from: stellarUsdc, to: baseUsdc }, srcAddress: G, dstAddress: EVM, amountIn: 50_000_000n };
 const LIMIT = { amount: 1_000_000_000n, decimals: 6, type: 'DEPOSIT_LIMIT' as const };
 const relayData = { address: '0xhub', payload: '0xabcd' };
+const ASSET_MANAGER = '0x7777777777777777777777777777777777777777';
+const APPROVE_DATA = encodeFunctionData({ abi: parseAbi(['function approve(address spender, uint256 amount)']), functionName: 'approve', args: [ASSET_MANAGER, 5_000_000n] });
 
 function fakeSodax() {
   const tokens: Record<string, { chainKey: string; address: string }> = {
@@ -42,12 +45,13 @@ function fakeSodax() {
     config: {
       findSupportedTokenBySymbol: vi.fn((chain: string, symbol: string) => tokens[`${chain}:${symbol}`]),
       relay: { relayerApiEndpoint: 'https://relayer.example' },
+      getChainConfig: vi.fn(() => ({ addresses: { assetManager: ASSET_MANAGER } })),
     },
     bridge: {
       isBridgeable: vi.fn(() => true),
       getBridgeableAmount: vi.fn(async () => ({ ok: true, value: LIMIT })),
       isAllowanceValid: vi.fn(async () => ({ ok: true, value: false })),
-      buildApproveTxs: vi.fn(async () => ({ ok: true, value: { approveTx: { from: EVM, to: '0xusdc', value: 0n, data: '0xapprove' } } as { approveTx: unknown; resetTx?: unknown } })),
+      buildApproveTxs: vi.fn(async () => ({ ok: true, value: { approveTx: { from: EVM, to: baseUsdc.sodaxAddress, value: 0n, data: APPROVE_DATA } } as { approveTx: unknown; resetTx?: unknown } })),
       createBridgeIntent: vi.fn(async () => ({ ok: true, value: { tx: { from: EVM, to: '0xam', value: 0n, data: '0xcall' }, relayData } })),
       getDetailedStatus: vi.fn(),
     },
@@ -157,7 +161,7 @@ describe('bridgeLimit', () => {
 describe('checkBridgeApproval', () => {
   it('returns the unsigned approve for USDC on Base when the allowance is short', async () => {
     const r = await checkBridgeApproval(baseToStellar);
-    expect(r).toMatchObject({ ok: true, needed: true, tx: { data: '0xapprove' } });
+    expect(r).toMatchObject({ ok: true, needed: true, tx: { data: APPROVE_DATA } });
     const expected = expect.objectContaining({ srcChainKey: ChainKeys.BASE_MAINNET, dstChainKey: ChainKeys.STELLAR_MAINNET, srcAddress: EVM, recipient: G, amount: 5_000_000n });
     expect(sodax.bridge.isAllowanceValid).toHaveBeenCalledWith({ params: expected, raw: true });
     expect(sodax.bridge.buildApproveTxs).toHaveBeenCalledWith({ params: expected, raw: true });

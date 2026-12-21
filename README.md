@@ -149,6 +149,7 @@ npm run build                   # production build into dist/
 | `VITE_HANA_ENVIRONMENT` | page | `sandbox-dev` (NEAR testnet), the environment this sample uses (`HANA_ENVIRONMENTS` lists what SDK 0.8.0 ships: `sandbox-dev` only) |
 | `VITE_BASE_SEPOLIA_RPC` | page | Optional: your own Base Sepolia RPC (default `https://sepolia.base.org`) |
 | `VITE_BASE_RPC` | page | Optional: your own Base mainnet RPC (default `https://mainnet.base.org`) |
+| `VITE_SONIC_RPC` | page | Optional: your own Sonic mainnet RPC (default `https://rpc.soniclabs.com`) |
 | `VITE_STELLAR_HORIZON` | page | Optional: your own Stellar mainnet Horizon (default `https://horizon.stellar.org`) |
 | `VITE_STELLAR_SOROBAN_RPC` | page | Optional: your own Stellar mainnet Soroban RPC (default `https://rpc.ankr.com/stellar_soroban`, the one Sodax's config uses) |
 | `VITE_NEAR_RPC` | page | Optional: your own NEAR testnet RPC (default `https://test.rpc.fastnear.com`; `https://rpc.testnet.near.org` stays as fallback). The NEAR step reads the user's key and the guestbook there |
@@ -722,23 +723,37 @@ and Stellar, and the USDC bridge both ways. Sonic ⇄ Solana and Sonic ⇄ Sui a
   mined before the new `approve`, when the token won't change one non-zero allowance into another. The spender is the
   Intents contract on Sonic. S needs no approval. The approval step says how many Journear approvals it takes
   (`src/swap/approval.ts`), and `sendApproval` sends them in order.
-- **No partner fee, a 10-minute deadline, no padded gas**: no `swapPartnerFee` or `bridgePartnerFee` is configured and no
-  `extras` are passed; the deadline is 600 s from the build; nothing sets a gas limit (Sonic charges 10% of the gas a
+- **No partner fee, a 10-minute deadline, no padded gas**: no `swaps.partnerFee` or `bridge.partnerFee` is configured in the
+  Sodax options and no `extras.partnerFee` is passed; the deadline is 600 s from the build; nothing sets a gas limit (Sonic charges 10% of the gas a
   transaction leaves unused), so Journear's provider fills it from `eth_estimateGas`, unpadded.
 - **A swap to Sonic** pays the user's own EVM address on Sonic straight from the solver's fill, so the fill is the
   delivery (`deliveryTx`): there is no packet to wait for.
-- **Bridge** (`src/sodax/bridge.ts`): to Sonic, today's deposit from Base or Stellar, delivered to the user's EVM address;
-  from Sonic, two Sonic transactions: `approve` of the user's own router wallet (`sodax.bridge.isAllowanceValid`, then
-  `bridge.buildApproveTxs`), then the router's `route` (`sodax.bridge.createBridgeIntent`). USDC only. **USDT** is decided
-  (D1214: Base and Arbitrum USDT, with direct Base ⇄ Arbitrum moves) but not signed by Journear yet; adding it is
-  `'USDT'` in `BRIDGE_SYMBOLS` (`src/tokens.ts`), Base's USDT token, and its rows in `src/swap/routes.ts`.
+- **Bridge** (`src/sodax/bridge.ts`), USDC both ways, not yet confirmed live:
+  - *To Sonic*: today's deposit from Base or Stellar. The hub's last call is a plain `transfer(to, amount)` on Sonic's
+    USDC, and the click checks `to` is the user's EVM address (`src/swap/owner.ts` `bridgeRecipient`).
+  - *From Sonic*: two Sonic transactions. First `approve` of the user's own router wallet (`sodax.bridge.isAllowanceValid`,
+    then `bridge.buildApproveTxs`). Then the router's `route` (`sodax.bridge.createBridgeIntent`), which the click
+    decodes: sent to Sodax's router with no S, first call `transferFrom(user, router wallet, amount)` on the USDC, then
+    exactly the hub calls just checked (`sonicRouteMismatch`). It is submitted nowhere: `route` runs those calls on
+    the hub itself, so the page follows Sodax's status and the destination balance.
+  - USDC only. **USDT** is decided (D1214: Base and Arbitrum USDT, with direct Base ⇄ Arbitrum moves) but not signed
+    by Journear yet; adding it is `'USDT'` in `BRIDGE_SYMBOLS` (`src/tokens.ts`), Base's USDT token, and its rows in
+    `src/swap/routes.ts`.
+- **Approvals read back**: before Journear is asked, the page decodes each approval Sodax built: exactly
+  `approve(spender, amount)` on the input token from the user (0 for a reset), the spender being the Intents contract for
+  a Sonic swap, the router wallet for a Sonic bridge, the asset manager on Base (`approvalMismatch`). `isAllowanceValid`
+  also checks that the receiving side is ready (a Stellar trustline, say), so it can ask for an approval that isn't
+  strictly needed; it is still exact, so that costs one signature and nothing more.
+- **A swap sent on Sonic** after Sodax's backend doesn't take it: no relay (it is already on the hub); the page waits
+  for the receipt and asks the solver with that hash (`postExecution`), as Sodax's own fallback does.
 - **Balances and links**: the Sonic card reads S and each ERC-20's `balanceOf` for the user's EVM address
   (`src/balances/base.ts` `readEvmBalances`); transactions link to SonicScan. "Max" keeps 2 S back for gas.
-- **Wording waiting on the Tech Lead**: with three networks the source and destination pickers replace the two-way
-  switch; their groups' screen-reader labels are still the M7 placeholders (`PICKER_WORDING_NEEDED`).
+- **Pickers**: with three networks the source and destination pickers replace the two-way switch; screen readers read
+  their groups as "From" and "To" (`PICKER_LABELS`).
 
-Not confirmed live: Journear's vault signing on 146 (its Sonic switch-on), the router's `route` and the reset against
-real chains, and the timing of a Sonic payout.
+Not confirmed live: Journear's vault signing on 146 (its Sonic switch-on, and hana-id's bridge pieces D1 and D3), the
+bridge both ways, the router's `route` and the reset against real chains, the Sonic fallback after a backend miss, and
+the timing of a Sonic payout.
 
 ### What hasn't been confirmed live
 
