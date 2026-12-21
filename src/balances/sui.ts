@@ -21,7 +21,7 @@ export const isSuiAddress = (text: string): boolean => /^0x[0-9a-fA-F]{64}$/.tes
  * text, so a change here needs a new recording.
  */
 export const SUI_BALANCES_QUERY =
-  'query Balances($owner: SuiAddress!, $usdc: String!) { address(address: $owner) { sui: balance(coinType: "0x2::sui::SUI") { coinType { repr } totalBalance } usdc: balance(coinType: $usdc) { coinType { repr } totalBalance } } }';
+  'query Balances($owner: SuiAddress!, $usdc: String!) { address(address: $owner) { address sui: balance(coinType: "0x2::sui::SUI") { coinType { repr } totalBalance } usdc: balance(coinType: $usdc) { coinType { repr } totalBalance } } }';
 
 /** The long form of `0x2::sui::SUI`, as GraphQL names it back. */
 const SUI_COIN_TYPE_LONG = '0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI';
@@ -37,7 +37,7 @@ interface GraphqlBalance {
 }
 
 interface GraphqlAnswer {
-  data?: { address?: { sui?: GraphqlBalance | null; usdc?: GraphqlBalance | null } | null } | null;
+  data?: { address?: { address?: unknown; sui?: GraphqlBalance | null; usdc?: GraphqlBalance | null } | null } | null;
   errors?: { message?: string }[];
 }
 
@@ -65,6 +65,8 @@ export async function readSuiBalances(address: string, tokens: DemoToken[] = tok
   if (status !== 200) throw new Error(`Sui GraphQL answered ${status}`);
   const a = answer.data?.address;
   if (!a) throw malformed();
+  // The service names back the address it read: it must be the one asked about.
+  if (typeof a.address !== 'string' || a.address.toLowerCase() !== address.toLowerCase()) throw new Error(`Sui GraphQL answered for ${String(a.address)}, not ${address.toLowerCase()}`);
   const amounts = new Map<string, bigint>();
   for (const t of tokens) {
     const alias = aliasOf(t);

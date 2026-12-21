@@ -111,19 +111,23 @@ export async function readSolanaBalances(address: string, tokens: DemoToken[] = 
   if (status !== 200) throw new Error(`Solana node answered ${status}`);
   const value = (json.result as { value?: unknown } | undefined)?.value;
   if (!Array.isArray(value) || value.length !== accounts.length) throw malformed();
-  const [wallet, ...tokenAccounts] = value as (ParsedAccount | null)[];
+  // Only null means "no such account"; anything else that isn't an account object is a node fault.
+  for (const a of value) if (a !== null && (typeof a !== 'object' || Array.isArray(a))) throw malformed();
+  // The length is checked above, so every index below is present.
+  const wallet = value[0] as ParsedAccount | null;
+  const tokenAccounts = value.slice(1) as (ParsedAccount | null)[];
 
   const balances = new Map<string, SolanaTokenBalance>();
   let lamports = 0n;
-  if (wallet) {
+  if (wallet !== null) {
     if (typeof wallet.lamports !== 'number' || !Number.isSafeInteger(wallet.lamports) || wallet.lamports < 0) throw malformed();
     lamports = BigInt(wallet.lamports);
   }
   for (const t of native) balances.set(t.id, { account: wallet !== null, amount: lamports });
 
   spl.forEach((t, i) => {
-    const a = tokenAccounts[i];
-    if (!a) return void balances.set(t.id, { account: false, amount: 0n });
+    const a = tokenAccounts[i] as ParsedAccount | null;
+    if (a === null) return void balances.set(t.id, { account: false, amount: 0n });
     const data = Array.isArray(a.data) ? undefined : (a.data as Exclude<ParsedAccount['data'], unknown[]>);
     const info = data?.parsed?.info;
     // The address is derived from the wallet and the mint, so anything else at it is a node fault: refuse, don't guess.

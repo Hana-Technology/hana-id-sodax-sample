@@ -145,6 +145,15 @@ describe('readSolanaBalances, built from the recorded shape', () => {
     await expect(readSolanaBalances(F.addresses.funded, undefined, replay(short))).rejects.toThrow(/malformed/);
   });
 
+  it('takes only null as “no account”: any other non-object for the wallet or the token account is refused', async () => {
+    for (const index of [0, 1])
+      for (const bad of [undefined, false, 0, '', 'account', [], [null]]) {
+        const rec = structuredClone(F.funded);
+        (rec.response as { result: { value: unknown[] } }).result.value[index] = bad;
+        await expect(readSolanaBalances(F.addresses.funded, undefined, replay(rec)), `value[${index}] = ${JSON.stringify(bad)}`).rejects.toThrow(/malformed/);
+      }
+  });
+
   it('says the HTTP status when a node answers without JSON-RPC (a 429 with an error page)', async () => {
     const post: JsonPost = async () => ({ status: 429, json: {} });
     await expect(readSolanaBalances(F.addresses.funded, undefined, post)).rejects.toThrow('Solana node answered 429');

@@ -30,7 +30,8 @@ import {
   type SwapPair,
   type SwapWallets,
 } from '../sodax/swap';
-import { flowMode, keepChoice, pairKey, pickDestination, pickSource, type FlowChoice, type FlowMode, type PickedPair } from '../swap/flow';
+import { ChainPickers } from '../swap/ChainPickers';
+import { flowMode, keepChoice, pairKey, type FlowChoice, type FlowMode } from '../swap/flow';
 import {
   amountAfterRefusal,
   amountForUsd,
@@ -54,7 +55,7 @@ import {
 import { HandOffText } from '../swap/HandOff';
 import { bridgeStage } from '../swap/tracker';
 import { useSwapTracker, type Tracking } from '../swap/useSwapTracker';
-import { canBridge, destinationChains, payTokens, receiveTokens, sourceChains } from '../swap/routes';
+import { canBridge, payTokens, receiveTokens } from '../swap/routes';
 import { CHAIN_NAMES, isGasToken, tokenById, type DemoChain, type DemoToken } from '../tokens';
 import { MainnetDemoStatus, RealFundsWarning, SigningError } from '../ui/MainnetNotices';
 import { BusyNotice, ErrorNotice, Notice } from '../ui/Notice';
@@ -170,13 +171,6 @@ function truncate(amount: bigint, t: DemoToken): bigint {
   const step = 10n ** BigInt(t.decimals - keep);
   return (amount / step) * step;
 }
-
-/**
- * WORDING NEEDED (Tech Lead, M7): the group labels of the source and destination pickers, for when the page offers
- * more than two networks (src/swap/routes.ts, PAGE_CHAINS). Not rendered today: with Base and Stellar only, every
- * source has one destination and the pickers show as the two-way "Base → Stellar" switch, with today's words.
- */
-const PICKER_WORDING_NEEDED = { source: '[wording needed: source network]', destination: '[wording needed: destination network]' } as const;
 
 /** What the wallet can spend of `t` (gas tokens: before the gas reserve), or undefined while unknown. */
 function spendableOf(b: Balances, t: DemoToken): bigint | undefined {
@@ -844,47 +838,6 @@ function swapBlockers(a: {
         : `This Stellar account has no ${a.to.symbol} trustline, so it can’t receive ${a.to.symbol}.`,
     );
   return out;
-}
-
-/**
- * The source and destination pickers (src/swap/routes.ts decides what they list). While every source has exactly one
- * destination, as with Base and Stellar, they show as one two-way switch: "Base → Stellar" / "Stellar → Base".
- */
-function ChainPickers({ pair, disabled, onPick }: { pair: PickedPair; disabled: boolean; onPick(p: PickedPair): void }) {
-  const sources = sourceChains();
-  const destinations = destinationChains(pair.from.chain);
-  const twoWay = sources.every((c) => destinationChains(c).length === 1);
-  const pick = (next: PickedPair) => {
-    if (next.from.id !== pair.from.id || next.to.id !== pair.to.id) onPick(next);
-  };
-  if (twoWay)
-    return (
-      <div className="seg" role="group" aria-label="Direction">
-        {sources.map((c) => (
-          <button key={c} type="button" aria-pressed={pair.from.chain === c} disabled={disabled} onClick={() => c !== pair.from.chain && pick(pickSource(pair, c))}>
-            {`${CHAIN_NAMES[c]} → ${CHAIN_NAMES[destinationChains(c)[0]!]}`}
-          </button>
-        ))}
-      </div>
-    );
-  return (
-    <>
-      <ChainSeg label={PICKER_WORDING_NEEDED.source} chains={sources} value={pair.from.chain} disabled={disabled} onPick={(c) => pick(pickSource(pair, c))} />
-      <ChainSeg label={PICKER_WORDING_NEEDED.destination} chains={destinations} value={pair.to.chain} disabled={disabled} onPick={(c) => pick(pickDestination(pair, c))} />
-    </>
-  );
-}
-
-function ChainSeg(props: { label: string; chains: DemoChain[]; value: DemoChain; disabled: boolean; onPick(c: DemoChain): void }) {
-  return (
-    <div className="seg" role="group" aria-label={props.label}>
-      {props.chains.map((c) => (
-        <button key={c} type="button" aria-pressed={props.value === c} disabled={props.disabled} onClick={() => c !== props.value && props.onPick(c)}>
-          {CHAIN_NAMES[c]}
-        </button>
-      ))}
-    </div>
-  );
 }
 
 function TokenSelect(props: { id: string; tokens: DemoToken[]; value: string; problems: Map<string, string> | null; disabled?: boolean; onChange(id: string): void }) {

@@ -27,7 +27,7 @@ function replay(rec: Recorded, seen: unknown[] = []): JsonPost {
   };
 }
 
-type Answer = { data: { address: { sui: { coinType: { repr: string }; totalBalance: string }; usdc: { coinType: { repr: string }; totalBalance: string } } } };
+type Answer = { data: { address: { address: string; sui: { coinType: { repr: string }; totalBalance: string }; usdc: { coinType: { repr: string }; totalBalance: string } } } };
 
 function edited(edit: (a: Answer['data']['address']) => void): Recorded {
   const rec = structuredClone(F.funded);
@@ -39,6 +39,11 @@ describe('readSuiBalances, recorded answers', () => {
   it('asks with exactly the recorded query (a changed query needs a new recording)', () => {
     expect(F.funded.request.query).toBe(SUI_BALANCES_QUERY);
     expect(F.funded.request.variables.usdc).toBe(tokenById('sui:USDC').coinType);
+  });
+
+  it('was recorded naming back the address asked about', () => {
+    expect((F.funded.response as Answer).data.address.address).toBe(F.addresses.funded);
+    expect((F.empty.response as Answer).data.address.address).toBe(F.addresses.empty);
   });
 
   it('reads SUI and USDC in one query', async () => {
@@ -91,6 +96,18 @@ describe('readSuiBalances, built from the recorded shape', () => {
       edited((a) => (a.sui.totalBalance = '-1')),
     ];
     for (const rec of faults) await expect(readSuiBalances(F.addresses.funded, undefined, replay(rec))).rejects.toThrow(/answered for|malformed|whole-number/);
+  });
+
+  it('refuses an answer about another address, or one that doesn’t say which', async () => {
+    const other = edited((a) => (a.address = F.addresses.empty));
+    await expect(readSuiBalances(F.addresses.funded, undefined, replay(other))).rejects.toThrow(`Sui GraphQL answered for ${F.addresses.empty}, not ${F.addresses.funded}`);
+    const missing = edited((a) => delete (a as Partial<typeof a>).address);
+    await expect(readSuiBalances(F.addresses.funded, undefined, replay(missing))).rejects.toThrow(/answered for undefined/);
+  });
+
+  it('accepts the address named back in another case', async () => {
+    const upper = edited((a) => (a.address = '0x' + a.address.slice(2).toUpperCase()));
+    await expect(readSuiBalances(F.addresses.funded, undefined, replay(upper))).resolves.toBeTruthy();
   });
 
   it('says the HTTP status when the service answers without GraphQL', async () => {

@@ -7,7 +7,6 @@
 //
 // Refused by Journear, so never a row here (routes.test.ts pins each):
 // - any route within one network (Solana ⇄ Solana is out of the payout list, D1192 point 4; Sui ⇄ Sui wasn't checked);
-// - the bridge from Solana USDC to Sui USDC (`mainnet_demo_unknown_call`, an open M6g finding);
 // - EURC on Solana or Sui (Journear lists none there).
 import { isBridgePair, PAGE_CHAINS, tokensOn, type DemoChain, type DemoToken } from '../tokens';
 import type { FlowMode } from './flow';
@@ -62,9 +61,11 @@ export const ROUTES: readonly Route[] = [
   swap('sui', 'base', ['sodax-sui-swap', 'S1']),
   swap('sui', 'stellar', ['sodax-sui-swap', 'S1']),
   swap('sui', 'solana', ['sodax-sui-swap', 'S1']),
-  // From Solana: both ends' entries (D1192 point 3); swaps also wait on S1. No bridge to Sui (refused today).
+  // From Solana: both ends' entries (D1192 point 3); swaps also wait on S1. The bridge to Sui is signed for any
+  // session with a Sui address (hana-id M6h; it was refused as `mainnet_demo_unknown_call` before, M6g).
   bridge('solana', 'base', ['sodax-solana-bridge', 'sodax-base-bridge']),
   bridge('solana', 'stellar', ['sodax-solana-bridge', 'sodax-stellar-bridge']),
+  bridge('solana', 'sui', ['sodax-solana-bridge', 'sodax-sui-bridge']),
   swap('solana', 'base', ['sodax-solana-swap', 'sodax-base-swap', 'S1']),
   swap('solana', 'stellar', ['sodax-solana-swap', 'sodax-stellar-swap', 'S1']),
   swap('solana', 'sui', ['sodax-solana-swap', 'sodax-sui-swap', 'S1']),

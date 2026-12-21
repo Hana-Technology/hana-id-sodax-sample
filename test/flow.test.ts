@@ -59,9 +59,14 @@ describe('flowMode: the route table decides the bridge', () => {
     expect(flowMode(tokenById('sui:USDC'), stellarUsdc, null)).toBe('bridge');
   });
 
-  it('forces Swap for Solana USDC → Sui USDC, which has no bridge', () => {
-    const pair = { from: tokenById('solana:USDC'), to: tokenById('sui:USDC') };
+  it('starts on Bridge for Solana USDC → Sui USDC (hana-id M6h)', () => {
+    expect(flowMode(tokenById('solana:USDC'), tokenById('sui:USDC'), null)).toBe('bridge');
+  });
+
+  it('forces Swap for a pair the bridge can’t carry, to or from Solana and Sui', () => {
+    const pair = { from: tokenById('solana:SOL'), to: tokenById('sui:USDC') };
     expect(flowMode(pair.from, pair.to, { pair: pairKey(pair.from, pair.to), mode: 'bridge' })).toBe('swap');
+    expect(flowMode(tokenById('base:EURC'), tokenById('solana:USDC'), null)).toBe('swap');
   });
 });
 

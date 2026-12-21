@@ -73,12 +73,12 @@ describe('ROUTES: what Journear refuses is absent', () => {
     expect(findRoute(t('sui:SUI'), t('sui:USDC'), 'swap')).toBeUndefined();
   });
 
-  it('has no bridge from Solana USDC to Sui USDC, though the swap is there (waiting)', () => {
-    expect(has('solana', 'sui', 'bridge')).toBe(false);
-    expect(canBridge(t('solana:USDC'), t('sui:USDC'))).toBe(false);
+  it('bridges Solana USDC to Sui USDC (hana-id M6h), waiting on both ends’ bridge entries', () => {
+    expect(findRoute(t('solana:USDC'), t('sui:USDC'), 'bridge')).toMatchObject({ live: false, waitsFor: ['sodax-solana-bridge', 'sodax-sui-bridge'] });
+    expect(canBridge(t('solana:USDC'), t('sui:USDC'))).toBe(true);
     expect(findRoute(t('solana:USDC'), t('sui:USDC'), 'swap')).toMatchObject({ live: false });
-    // The other way is a bridge (waiting on Sui's entry).
-    expect(canBridge(t('sui:USDC'), t('solana:USDC'))).toBe(true);
+    // The other way is a bridge too (waiting on Sui's entry only).
+    expect(findRoute(t('sui:USDC'), t('solana:USDC'), 'bridge')).toMatchObject({ waitsFor: ['sodax-sui-bridge'] });
   });
 
   it('has no EURC on Solana or Sui', () => {
@@ -94,8 +94,9 @@ describe('ROUTES: what Journear refuses is absent', () => {
       for (const to of DEMO_CHAINS) {
         if (from === to) continue;
         expect(has(from, to, 'swap')).toBe(true);
-        expect(has(from, to, 'bridge')).toBe(!(from === 'solana' && to === 'sui'));
+        expect(has(from, to, 'bridge')).toBe(true);
       }
+    expect(ROUTES).toHaveLength(2 * DEMO_CHAINS.length * (DEMO_CHAINS.length - 1));
   });
 });
 
