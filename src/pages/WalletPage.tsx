@@ -1,5 +1,5 @@
 import { useHana, useWallet } from '@hana-id/react';
-import type { HanaEthereumProvider } from '@hana-id/web';
+import { HanaError, type HanaEthereumProvider } from '@hana-id/web';
 import { ArrowSquareOut } from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
 import { formatEther } from 'viem';
@@ -69,16 +69,42 @@ export function exportFailureShown(e: unknown): boolean {
   return info.code !== '4001' && info.rpcCode !== 4001;
 }
 
-function ExportPanel() {
+/** What `exportStarter` needs from `useHana()`: React's `exportKey` (EVM and Stellar) and the client (the others). */
+export interface ExportHana {
+  exportKey(chain: 'evm' | 'stellar'): Promise<null>;
+  client: { exportKey(chain: 'solana' | 'sui'): Promise<null> } | null;
+}
+
+/**
+ * The export panel's click: EVM and Stellar through React's `exportKey`, Solana and Sui through the client. A failure
+ * worth a notice (`exportFailureShown`) goes to `onError`; so does a Solana or Sui click with no client yet (4900, the
+ * SDK's own sentence), instead of doing nothing.
+ */
+export function exportStarter(hana: ExportHana, onError: (e: unknown) => void): (chain: ExportChain) => void {
+  return (chain) => {
+    const fail = (e: unknown) => {
+      if (exportFailureShown(e)) onError(e);
+    };
+    // Called straight from the click, so the browser lets Journear open its window.
+    if (chain === 'evm' || chain === 'stellar') {
+      hana.exportKey(chain).catch(fail);
+      return;
+    }
+    if (!hana.client) {
+      onError(new HanaError(4900, 'The Journear client is not ready'));
+      return;
+    }
+    hana.client.exportKey(chain).catch(fail);
+  };
+}
+
+export function ExportPanel() {
   const { exportKey, client, addresses, supportId } = useHana();
   const [error, setError] = useState<unknown>(null);
+  const run = exportStarter({ exportKey, client }, setError);
   const start = (chain: ExportChain) => {
     setError(null);
-    // Called straight from the click, so the browser lets Hana open its window.
-    const run = chain === 'evm' || chain === 'stellar' ? exportKey(chain) : client?.exportKey(chain);
-    run?.catch((e: unknown) => {
-      if (exportFailureShown(e)) setError(e);
-    });
+    run(chain);
   };
   return <ExportPanelView start={start} error={error} supportId={supportId} chains={exportChains(addresses)} />;
 }

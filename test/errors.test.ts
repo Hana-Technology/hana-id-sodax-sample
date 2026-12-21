@@ -14,6 +14,8 @@ import {
   supportLine,
   usdNumber,
   USER_REJECTED_HINTS,
+  USER_REJECTED_UNKNOWN_HINT,
+  USER_REJECTED_UNKNOWN_WORDING_NEEDED,
   usdText,
   waitText,
 } from '../src/hana/errors';
@@ -375,5 +377,38 @@ describe('why a request wasn’t signed: a 4001’s data.reason (SDK 0.9.0)', ()
 
   it('the same names under other codes keep their own meaning', () => {
     expect(describeError(new HanaError('api_unavailable', 'x', { reason: 'timed_out' })).hint).not.toBe(USER_REJECTED_HINTS.timed_out);
+  });
+});
+
+describe('a 4001 with no known reason: the Tech Lead’s line drops in ahead of the SDK’s sentence', () => {
+  const LINE = 'A test line for an unknown 4001.';
+  const noKnownReason = [
+    ['no data', new HanaError(4001, 'User rejected')],
+    ['the vault’s unmatched (sent with no reason)', new HanaError(4001, 'The user rejected the request')],
+    ['an unknown reason', new HanaError(4001, 'User rejected', { reason: 'unmatched' })],
+    ['from the provider', new ProviderRpcError(4001, 'User rejected', {})],
+  ] as const;
+
+  it('is not rendered today: no line set, the SDK’s sentence as before, never the placeholder', () => {
+    expect(USER_REJECTED_UNKNOWN_HINT).toBeNull();
+    for (const [, e] of noKnownReason) {
+      const hint = describeError(e).hint;
+      expect(hint).toBe(userMessageFor(4001, undefined));
+      expect(hint).not.toContain(USER_REJECTED_UNKNOWN_WORDING_NEEDED);
+      expect(hint).not.toContain('wording needed');
+    }
+  });
+
+  it.each(noKnownReason)('once a line is set, %s never says "rejected"', (_, e) => {
+    const hint = describeError(e, undefined, { unknownRejectLine: LINE }).hint;
+    expect(hint).toBe(LINE);
+    expect(hint).not.toMatch(/reject/i);
+  });
+
+  it('leaves the three known reasons, and other codes, as they are', () => {
+    for (const reason of USER_REJECTED_REASONS)
+      expect(describeError(new HanaError(4001, 'x', { reason }), undefined, { unknownRejectLine: LINE }).hint).toBe(USER_REJECTED_HINTS[reason]);
+    expect(describeError(new ProviderRpcError(4001, 'closed', { code: 'login_cancelled' }), undefined, { unknownRejectLine: LINE }).hint).not.toBe(LINE);
+    expect(describeError(new HanaError(4100, 'x'), undefined, { unknownRejectLine: LINE }).hint).not.toBe(LINE);
   });
 });

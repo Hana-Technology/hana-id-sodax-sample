@@ -302,6 +302,17 @@ export const USER_REJECTED_HINTS: Readonly<Record<'rejected' | 'window_closed' |
   timed_out: 'No answer in 5 minutes, so it timed out. Nothing was signed.',
 };
 
+/**
+ * WORDING NEEDED (Tech Lead, M7 P3 review): the line for a `4001` with no known reason. The vault sends no reason for
+ * an Approve whose digest didn't match (`unmatched`), for an export window closed, and on an older Journear side; the
+ * SDK's sentence then says "You rejected this…", which may not be true. Not rendered: USER_REJECTED_UNKNOWN_HINT stays
+ * null (the SDK's sentence, as before) until the Tech Lead's line replaces it.
+ */
+export const USER_REJECTED_UNKNOWN_WORDING_NEEDED = '[wording needed: a 4001 with no known reason]';
+export const USER_REJECTED_UNKNOWN_HINT: string | null = null;
+
+const isKnownRejectReason = (reason: string | null): boolean => reason !== null && Object.hasOwn(USER_REJECTED_HINTS, reason);
+
 const REASON_HINTS: Record<string, string> = {
   '4900:signed_out': SIGNED_OUT_HINT,
   '4001:rejected': USER_REJECTED_HINTS.rejected,
@@ -376,8 +387,11 @@ function sdkSentenceIsSpecific(e: unknown): boolean {
   return key !== null && userMessageFor(key.code, key.data) !== userMessageFor(key.code, undefined);
 }
 
-/** `action` names the call that failed, for the limits that depend on it (`limitText`). */
-export function describeError(e: unknown, action?: LimitedAction): ErrorInfo {
+/**
+ * `action` names the call that failed, for the limits that depend on it (`limitText`). `unknownRejectLine`: the line
+ * for a 4001 with no known reason (USER_REJECTED_UNKNOWN_HINT; null keeps the SDK's sentence).
+ */
+export function describeError(e: unknown, action?: LimitedAction, { unknownRejectLine = USER_REJECTED_UNKNOWN_HINT }: { unknownRejectLine?: string | null } = {}): ErrorInfo {
   const err = (e ?? {}) as { code?: unknown; message?: unknown; data?: unknown; requestId?: unknown };
   const data = (err.data && typeof err.data === 'object' ? err.data : {}) as Record<string, unknown>;
   const rpcCode = typeof err.code === 'number' ? err.code : null;
@@ -402,6 +416,7 @@ export function describeError(e: unknown, action?: LimitedAction): ErrorInfo {
     (reason && MAINNET_REFUSAL_REASONS.has(reason) ? sampleReason : undefined) ??
     (sentence !== null && sdkSentenceIsSpecific(e) ? sentence : undefined) ??
     sampleReason ??
+    (code === '4001' && !isKnownRejectReason(reason) ? (unknownRejectLine ?? undefined) : undefined) ??
     sentence ??
     HINTS[code] ??
     (rpcCode !== null ? HINTS[String(rpcCode)] : undefined) ??

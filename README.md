@@ -283,11 +283,14 @@ preview before any change. What changed here:
 
 - **Why a request wasn't signed.** A `4001` from Journear's window now carries `data.reason`: `rejected`,
   `window_closed` or `timed_out`. The SDK's sentence is the same for all three, so `src/hana/errors.ts` words each
-  (`USER_REJECTED_HINTS`). A missing reason keeps the SDK's sentence: it means unknown, never a Reject.
+  (`USER_REJECTED_HINTS`). A missing reason keeps the SDK's sentence: it means unknown, never a Reject. The vault
+  also sends none for an Approve whose details didn't match and for a closed export window; the SDK drops any other
+  reason on a 4001. `USER_REJECTED_UNKNOWN_HINT` is the slot for the page's own line for that case (empty for now).
 - **Solana and Sui addresses.** `hana.addresses` gains `solana` and `sui`, and `exportKey()` takes them, once Journear
   switches them on for the environment (off on `sandbox-dev` for now). The Wallet page shows their cards and export
   buttons only when the session has the address. React's `exportKey` still takes EVM and Stellar only, so the page
-  calls `client.exportKey('solana')` for the others.
+  calls `client.exportKey('solana')` for the others (`exportStarter`; before the client is ready, a click shows the
+  SDK's 4900 sentence). `test/wallet-export-panel.test.ts` clicks each button in happy-dom (a dev dependency).
 - **A fix found on the way.** The export panel meant to stay quiet when the user closes Journear's window, but checked
   `rpcCode`, which is empty for a `hana.*` 4001. It now checks the code too (`exportFailureShown`).
 - `test/tokens.test.ts` checks the Solana and Sui tokens against the preview's own `MAINNET_DEMO`
