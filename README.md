@@ -433,8 +433,11 @@ request run code on a dev server opened to the network (`--host`).
 Code that ships in the page and changes with these overrides, so re-test Sodax's swaps and PancakeSwap amounts: `axios`
 1.21.0 → 1.21.1 (the Injective and Cosmos libraries) and `bn.js` 5.2.1 → 5.2.5 (`@pancakeswap/swap-sdk-core`).
 
-These need a change upstream: `bigint-buffer` (no fixed release; the browser uses its plain-JavaScript fallback, not the
-native code the advisory is about), and the Stellar SDK's browser build, which carries its own copies of axios 1.15.0
+These need a change upstream (checked 2026-12-21; details in `examples/sodax-wallet-kit/README.md`): `bigint-buffer`
+(no fixed release; the browser uses its plain-JavaScript fallback, not the native code the advisory is about),
+`elliptic` 6.6.1 (no fixed release; only Sodax's ICON and Injective libraries sign with it, and Journear Passport's
+wallet signs with `@noble/curves`), `uuid` 9.0.1 (fixed only in 11.1.1, two major versions up; `icon-sdk-js` calls only
+`v4()`, and the bug is in `v3`/`v5`/`v6` with a buffer), and the Stellar SDK's browser build, which carries its own copies of axios 1.15.0
 and toml 3.0.0 that no override reaches (Stellar SDK 16 or later is the fix).
 
 ## How the pages map to Journear's partner guide

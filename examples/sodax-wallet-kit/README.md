@@ -297,6 +297,7 @@ new one refuses integers too large for JavaScript) and axios 0.21.4 → 0.35.0 (
 | `axios@^1.0.0` → 1.21.1 | proxy, redirect and prototype-pollution advisories (most only affect Node) |
 | `axios@<1.0.0` → 0.35.0 | the same advisories, for the Injective wallet's old JSON-RPC helper; that code is not in the built page |
 | `bn.js@^5.0.0` → 5.2.5 | an infinite loop |
+| `@metamask/sdk@0.32.0` → 0.33.1 | the advisory about the bad `debug` 4.4.2 of 2025-09-08 (the lockfile has 4.4.3, and 0.33.1 pins 4.3.4, so no bad copy was ever here). It comes in through `wagmi` 2.16.9, which Sodax's wallet kit pins and whose connectors pin 0.32.0; `@wagmi/connectors` 5.11.2 moved to 0.33.1 itself. Not in the built page (the kit uses no MetaMask connector). Checked 2026-12-21 |
 | `jayson@^4.0.0` → 5.0.0 | `stream-json` 1.9.1 (prototype pollution and slow parsing; Node only, in jayson's server and stream helpers, not in the built page). jayson 5 drops `stream-json`, `uuid` and `eyes`; its browser client, the one part `@solana/web3.js` uses, is the same apart from how it makes request ids. A new major version, checked by hand 2026-12-21 |
 | `cross-spawn@^7.0.0` → 7.1.2 | command injection on Windows (install-time only: `patch-package`, React Native's tools); 7.1.2, not 7.1.0, because it closes gaps in 7.1.0's Windows escaping |
 | `protobufjs@^7.0.0` → 7.6.6 | code injection and denial of service (the Trezor packages; not in the built page) |
@@ -315,14 +316,32 @@ Code that ships in the page and changes with these overrides, so re-test what us
 - in the root sample: `axios` 1.21.0 → 1.21.1 (the Injective and Cosmos libraries) and `bn.js` 5.2.1 → 5.2.5 for
   `@pancakeswap/swap-sdk-core`
 
-These need a change upstream, as no fixed release fits here: `bigint-buffer` (no fixed release at all; in the browser
-the kit uses its plain-JavaScript fallback, not the native code the advisory is about), `decode-uri-component` 0.2.2
-(the fix, 0.5.1, is ESM-only, and WalletConnect 2.21's `query-string` 7.1.3 loads it with `require`; `query-string` 8
-still asks for 0.2) and `zod` (the fix is 4.6.6, a new major version; every 3.x is affected). `@reown/appkit-wallet`
-pins 3.22.4, which is not in the built page; the other copy, 3.25.76 (from `@ton/ton` and `abitype`), does ship in the
-page, and needs its users to move to zod 4 upstream. Also: the Stellar SDK's browser build carries its own copy of axios
-1.15.0 and toml 3.0.0 inside its file, so the overrides change the lockfile but not that copy; Stellar SDK 16 or later
-(axios 1.20.0, no toml) is the fix.
+These need a change upstream, as no fixed release fits here (checked 2026-12-21):
+
+- `bigint-buffer` 1.1.5 (high; no fixed release at all), through `@solana/web3.js` and `@solana/spl-token` in Sodax's
+  SDK and wallet kit. The advisory is about the native code's `toBigIntLE()`; in the browser the package's `browser`
+  field swaps in its plain-JavaScript fallback, so the page never has that code. Removed when Solana's
+  libraries in Sodax's packages drop it.
+- `decode-uri-component` 0.2.2 (high and medium: the fixes are 0.5.0 and 0.5.1), through Stellar's wallet kit →
+  WalletConnect 2.11.2 → `query-string` 7.1.3. It ships in the page, but only decodes WalletConnect's own pairing
+  links, and the worst case is a slow tab for the user who opened it. The fixed releases are ESM-only and
+  `query-string` 7 loads it with `require` (8 still asks for 0.2), so an override would break it; a newer
+  WalletConnect in `@creit.tech/stellar-wallets-kit` is the fix.
+- `elliptic` 6.6.1 (low; every release affected: a faulty signature when the nonce has leading zeros), through Sodax's
+  ICON, Injective (CosmJS), Bitcoin (`bip322-js`, `secp256k1`) and Stellar-kit wallet libraries. Journear Passport's
+  wallet signs with `@noble/curves`, never `elliptic`, and this example signs nothing with a raw private key; only
+  those chains' own wallets would. Removed when those libraries move to `@noble/curves`.
+- `uuid` 8.3.2 and 9.0.1 (medium; fixed in 11.1.1, two major versions up), through `icon-sdk-js` and MetaMask's
+  libraries (`@metamask/utils`, the MetaMask SDK). The bug is in `v3`/`v5`/`v6` when the caller passes a buffer; these
+  callers use only `v4()` with no buffer, so it is not reachable. The 14.0.3 that `rpc-websockets` uses is not affected.
+- `zod` 3.22.4 and 3.25.76 (high; the fix is 4.6.6, a new major version, and every 3.x is affected): forcing zod 4 on
+  their users would break them. `@reown/appkit-wallet` pins 3.22.4, which is not in the built page; 3.25.76 (from
+  `@ton/ton` and `abitype`) ships in the page, where `@ton/ton`'s HTTP client checks TON server replies with it. The
+  bug needs a huge array sent to a schema with no length limit, so the worst case is a slow tab, and only if a TON
+  server sent it. Needs its users to move to zod 4 upstream.
+
+Also: the Stellar SDK's browser build carries its own copy of axios 1.15.0 and toml 3.0.0 inside its file, so the
+overrides change the lockfile but not that copy; Stellar SDK 16 or later (axios 1.20.0, no toml) is the fix.
 
 ## What Journear Passport's SDK needs from the page
 
