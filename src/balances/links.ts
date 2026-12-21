@@ -1,8 +1,8 @@
-import { BASE_MAINNET, SOLANA_MAINNET, SONIC, STELLAR_PUBNET, SUI_MAINNET } from '../hana/config';
+import { BASE_MAINNET, SOLANA_MAINNET, SONIC_MAINNET, STELLAR_PUBNET, SUI_MAINNET } from '../hana/config';
 import type { DemoChain } from '../tokens';
 
-/** Explorer links for mainnet: Basescan, stellar.expert, Solscan, Suiscan, and Sonicscan for Sodax's hub. */
-export function txUrl(chain: DemoChain | 'sonic', hash: string): string {
+/** Explorer links for mainnet: Basescan, stellar.expert, Solscan, Suiscan, and SonicScan for Sonic (Sodax's hub). */
+export function txUrl(chain: DemoChain, hash: string): string {
   switch (chain) {
     case 'base':
       return `${BASE_MAINNET.explorer}/tx/${hash}`;
@@ -13,7 +13,7 @@ export function txUrl(chain: DemoChain | 'sonic', hash: string): string {
     case 'sui':
       return `${SUI_MAINNET.explorer}/tx/${hash}`;
     case 'sonic':
-      return `${SONIC.explorer}/tx/${hash}`;
+      return `${SONIC_MAINNET.explorer}/tx/${hash}`;
   }
 }
 
@@ -27,7 +27,9 @@ export function accountUrl(chain: DemoChain, address: string): string {
       return `${SOLANA_MAINNET.explorer}/account/${address}`;
     case 'sui':
       return `${SUI_MAINNET.explorer}/account/${address}`;
+    case 'sonic':
+      return `${SONIC_MAINNET.explorer}/address/${address}`;
   }
 }
 
-export const EXPLORER_NAMES = { base: 'Basescan', stellar: 'stellar.expert', solana: 'Solscan', sui: 'Suiscan', sonic: 'Sonicscan' } as const;
+export const EXPLORER_NAMES = { base: 'Basescan', stellar: 'stellar.expert', solana: 'Solscan', sui: 'Suiscan', sonic: 'SonicScan' } as const;

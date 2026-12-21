@@ -203,7 +203,7 @@ export function WalletPage() {
 
       <Panel id="mainnet" title="The same wallets on mainnet">
         <p>
-          The same addresses exist on Base and Stellar mainnet, where the Sodax demo swaps (step 7). Real funds on test
+          The same addresses exist on Base, Sonic and Stellar mainnet, where the Sodax demo swaps (step 7). Real funds on test
           custody: keep less than $10 here. <a href={href('balances')}>More on the Balances step</a>.
         </p>
         <BalancesPanel balances={mainnet} addresses={{ evm: addresses.evm, stellar: addresses.stellar }} mode="hana" />

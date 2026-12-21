@@ -1,5 +1,5 @@
 // The swap page's network pickers: a source and a destination, listed from the route table (routes.ts). While every
-// source has exactly one destination, as with Base and Stellar today, they show as the one two-way switch the page
+// source has exactly one destination, as with Base and Stellar before Sonic, they show as the one two-way switch the page
 // has always had: "Base → Stellar" / "Stellar → Base". Rendered in test/chain-pickers.test.ts.
 import { CHAIN_NAMES, PAGE_CHAINS, type DemoChain } from '../tokens';
 import { pickDestination, pickSource, type PickedPair } from './flow';
@@ -7,8 +7,8 @@ import { destinationChains, sourceChains } from './routes';
 
 /**
  * WORDING NEEDED (Tech Lead, M7): the group labels of the source and destination pickers, for when the page offers
- * more than two networks (PAGE_CHAINS). Not rendered today: with Base and Stellar only, the pickers show as the
- * two-way switch, with today's words.
+ * more than two networks (PAGE_CHAINS). Rendered since Sonic joined (S6), as the groups' screen-reader labels only:
+ * no button shows them. Until the Tech Lead words them, they read as these placeholders.
  */
 export const PICKER_WORDING_NEEDED = { source: '[wording needed: source network]', destination: '[wording needed: destination network]' } as const;
 

@@ -15,13 +15,28 @@ describe('DEMO_TOKENS', () => {
     expect(tokensOn('sui').map((t) => t.symbol)).toEqual(['SUI', 'USDC']);
     expect(gasToken('solana').symbol).toBe('SOL');
     expect(gasToken('sui').symbol).toBe('SUI');
-    expect(DEMO_TOKENS.filter(isGasToken).map((t) => t.id)).toEqual(['base:ETH', 'stellar:XLM', 'solana:SOL', 'sui:SUI']);
+    expect(DEMO_TOKENS.filter(isGasToken).map((t) => t.id)).toEqual(['base:ETH', 'stellar:XLM', 'sonic:S', 'solana:SOL', 'sui:SUI']);
   });
 
-  it('shows only Base and Stellar on the page today', () => {
-    expect(DEMO_CHAINS).toEqual(['base', 'stellar', 'solana', 'sui']);
-    expect(PAGE_CHAINS).toEqual(['base', 'stellar']);
-    expect(PAGE_TOKENS.map((t) => t.id)).toEqual(['base:ETH', 'base:USDC', 'base:EURC', 'stellar:XLM', 'stellar:USDC', 'stellar:EURC']);
+  it('shows Base, Stellar and Sonic on the page today', () => {
+    expect(DEMO_CHAINS).toEqual(['base', 'stellar', 'sonic', 'solana', 'sui']);
+    expect(PAGE_CHAINS).toEqual(['base', 'stellar', 'sonic']);
+    expect(PAGE_TOKENS.map((t) => t.id)).toEqual([
+      'base:ETH', 'base:USDC', 'base:EURC', 'stellar:XLM', 'stellar:USDC', 'stellar:EURC',
+      'sonic:S', 'sonic:wS', 'sonic:USDC', 'sonic:USDT', 'sonic:WETH',
+    ]);
+  });
+
+  // The S6 plan (section 2.6, read from Sonic with two providers agreeing) and Journear's MAINNET_DEMO listing for 146.
+  it('has S, wS, USDC, USDT and WETH on Sonic, at the addresses and decimals read from the chain', () => {
+    expect(tokensOn('sonic').map((t) => [t.symbol, t.sodaxAddress, t.decimals, t.priceSymbol])).toEqual([
+      ['S', '0x0000000000000000000000000000000000000000', 18, 'S'],
+      ['wS', '0x039e2fB66102314Ce7b64Ce5Ce3E5183bc94aD38', 18, 'S'],
+      ['USDC', '0x29219dd400f2Bf60E5a23d13Be72B486D4038894', 6, 'USDC'],
+      ['USDT', '0x6047828dc181963ba44974801FF68e538dA5eaF9', 6, 'USDT'],
+      ['WETH', '0x50c42dEAcD8Fc9773493ED674b675bE577f2634b', 18, 'ETH'],
+    ]);
+    expect(gasToken('sonic').id).toBe('sonic:S');
   });
 
   it('has unique ids of the form chain:symbol', () => {
@@ -77,7 +92,7 @@ describe('DEMO_TOKENS', () => {
 });
 
 describe('checkAgainstSodax', () => {
-  const same = (t: (typeof DEMO_TOKENS)[number]) => ({ address: t.chain === 'base' ? t.sodaxAddress.toUpperCase() : t.sodaxAddress, decimals: t.decimals });
+  const same = (t: (typeof DEMO_TOKENS)[number]) => ({ address: t.chain === 'base' || t.chain === 'sonic' ? t.sodaxAddress.toUpperCase() : t.sodaxAddress, decimals: t.decimals });
 
   it('reports nothing when Sodax agrees (Base addresses compared case-insensitively)', () => {
     expect(checkAgainstSodax(same).size).toBe(0);
@@ -89,9 +104,9 @@ describe('checkAgainstSodax', () => {
     expect([...problems.keys()].sort()).toEqual(['solana:USDC', 'sui:SUI', 'sui:USDC']);
   });
 
-  it('agrees with the config packaged in @sodax/sdk 2.4.0, on all four networks', () => {
+  it('agrees with the config packaged in @sodax/sdk 2.4.0, on all five networks', () => {
     const sodax = new Sodax();
-    const keys: Record<DemoChain, string> = { base: ChainKeys.BASE_MAINNET, stellar: ChainKeys.STELLAR_MAINNET, solana: ChainKeys.SOLANA_MAINNET, sui: ChainKeys.SUI_MAINNET };
+    const keys: Record<DemoChain, string> = { base: ChainKeys.BASE_MAINNET, stellar: ChainKeys.STELLAR_MAINNET, solana: ChainKeys.SOLANA_MAINNET, sui: ChainKeys.SUI_MAINNET, sonic: ChainKeys.SONIC_MAINNET };
     const problems = checkAgainstSodax((t) => sodax.config.findSupportedTokenBySymbol(keys[t.chain] as typeof ChainKeys.BASE_MAINNET, t.symbol));
     expect([...problems.entries()]).toEqual([]);
     // Sodax lists no EURC on Solana or Sui.

@@ -29,6 +29,9 @@ describe('ROUTES: the M7 plan’s table', () => {
         'base>stellar:swap', 'stellar>base:swap', 'base>stellar:bridge', 'stellar>base:bridge',
         'base>solana:swap', 'stellar>solana:swap', 'base>sui:swap', 'stellar>sui:swap',
         'base>solana:bridge', 'stellar>solana:bridge', 'base>sui:bridge', 'stellar>sui:bridge',
+        // Sonic (S6): swaps and the USDC bridge, both ways with Base and Stellar.
+        'base>sonic:swap', 'sonic>base:swap', 'stellar>sonic:swap', 'sonic>stellar:swap',
+        'base>sonic:bridge', 'sonic>base:bridge', 'stellar>sonic:bridge', 'sonic>stellar:bridge',
       ].sort(),
     );
     for (const r of ROUTES) expect(r.live).toBe(r.waitsFor.length === 0);
@@ -89,14 +92,19 @@ describe('ROUTES: what Journear refuses is absent', () => {
     expect(DEMO_TOKENS.filter((x) => (x.chain === 'solana' || x.chain === 'sui') && x.symbol === 'EURC')).toEqual([]);
   });
 
+  // Sonic ⇄ Solana and Sonic ⇄ Sui are held back (D1204: the first Sonic switch-on is Base, Arbitrum, Stellar and Sonic).
+  const heldBack = (a: DemoChain, b: DemoChain) => (a === 'sonic' && (b === 'solana' || b === 'sui')) || (b === 'sonic' && (a === 'solana' || a === 'sui'));
+
   it('has every other ordered pair of networks, both swap and bridge', () => {
+    let pairs = 0;
     for (const from of DEMO_CHAINS)
       for (const to of DEMO_CHAINS) {
         if (from === to) continue;
-        expect(has(from, to, 'swap')).toBe(true);
-        expect(has(from, to, 'bridge')).toBe(true);
+        expect(has(from, to, 'swap')).toBe(!heldBack(from, to));
+        expect(has(from, to, 'bridge')).toBe(!heldBack(from, to));
+        if (!heldBack(from, to)) pairs++;
       }
-    expect(ROUTES).toHaveLength(2 * DEMO_CHAINS.length * (DEMO_CHAINS.length - 1));
+    expect(ROUTES).toHaveLength(2 * pairs);
   });
 });
 
@@ -116,12 +124,14 @@ describe('findRoute and canBridge', () => {
 });
 
 describe('what the page offers', () => {
-  it('offers Base and Stellar only, until the Tech Lead answers which Solana and Sui routes to show', () => {
-    expect(PAGE_CHAINS).toEqual(['base', 'stellar']);
-    expect(offeredRoutes().map((r) => key(r.from, r.to, r.flow)).sort()).toEqual(['base>stellar:bridge', 'base>stellar:swap', 'stellar>base:bridge', 'stellar>base:swap']);
-    expect(sourceChains()).toEqual(['base', 'stellar']);
-    expect(destinationChains('base')).toEqual(['stellar']);
-    expect(destinationChains('stellar')).toEqual(['base']);
+  it('offers Base, Stellar and Sonic, every way round, until the Tech Lead answers which Solana and Sui routes to show', () => {
+    expect(PAGE_CHAINS).toEqual(['base', 'stellar', 'sonic']);
+    const pairs = ['base>stellar', 'stellar>base', 'base>sonic', 'sonic>base', 'stellar>sonic', 'sonic>stellar'];
+    expect(offeredRoutes().map((r) => key(r.from, r.to, r.flow)).sort()).toEqual(pairs.flatMap((p) => [`${p}:bridge`, `${p}:swap`]).sort());
+    expect(sourceChains()).toEqual(['base', 'stellar', 'sonic']);
+    expect(destinationChains('base')).toEqual(['stellar', 'sonic']);
+    expect(destinationChains('stellar')).toEqual(['base', 'sonic']);
+    expect(destinationChains('sonic')).toEqual(['base', 'stellar']);
     expect(destinationChains('solana')).toEqual([]);
     expect(isOffered(t('base:ETH'), t('solana:SOL'))).toBe(false);
     expect(isOffered(t('base:ETH'), t('stellar:XLM'))).toBe(true);
@@ -133,10 +143,11 @@ describe('what the page offers', () => {
     expect(payTokens('base', 'solana')).toEqual([]);
   });
 
-  it('with all four networks, offers only the live routes: payouts to Solana and Sui, nothing from them', () => {
+  it('with every network, offers only the live routes: payouts to Solana and Sui, nothing from them', () => {
     const all = DEMO_CHAINS;
-    expect(sourceChains(all)).toEqual(['base', 'stellar']);
-    expect(destinationChains('base', all)).toEqual(['stellar', 'solana', 'sui']);
+    expect(sourceChains(all)).toEqual(['base', 'stellar', 'sonic']);
+    expect(destinationChains('base', all)).toEqual(['stellar', 'sonic', 'solana', 'sui']);
+    expect(destinationChains('sonic', all)).toEqual(['base', 'stellar']);
     expect(destinationChains('sui', all)).toEqual([]);
     expect(receiveTokens('stellar', 'solana', all).map((x) => x.symbol)).toEqual(['SOL', 'USDC']);
     expect(receiveTokens('base', 'sui', all).map((x) => x.symbol)).toEqual(['SUI', 'USDC']);

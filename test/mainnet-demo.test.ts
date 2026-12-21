@@ -39,6 +39,7 @@ describe('demoRules and demoAllows', () => {
       networks: ['Base (8453)', 'Stellar (public network)'],
       base: true,
       stellar: true,
+      sonic: false,
       capUsd: 9.99,
       capText: '$9.99',
       pricesReviewedAt: '2026-11-06',
@@ -52,6 +53,18 @@ describe('demoRules and demoAllows', () => {
       pricesSource: 'live',
       pricesAt: new Date(Date.UTC(2026, 10, 9, 12, 0)),
     });
+  });
+
+  it('reads Sonic (146) and the eight-asset book an SDK 0.10.0 is sent', () => {
+    const assets = { ...DEMO.prices!.assets, S: { usd: '0.0247', usdMicros: '24700', source: 'live' }, USDT: { usd: '1', usdMicros: '1000000', source: 'fixed' } };
+    const sonicDemo = { ...DEMO, evmChains: [8453, 146], prices: { ...DEMO.prices!, assets } } as unknown as MainnetDemo;
+    const rules = demoRules(sonicDemo);
+    expect(rules).toMatchObject({ networks: ['Base (8453)', 'Sonic (146)', 'Stellar (public network)'], base: true, sonic: true });
+    expect(rules.prices?.map((p) => p.symbol)).toEqual(['ETH', 'XLM', 'USDC', 'EURC', 'S', 'USDT']);
+    expect(demoAllows({ demo: sonicDemo, known: true }, 'sonic')).toBe(true);
+    // A demo without 146 (every SDK before 0.10.0 is shown this one) doesn't sign on Sonic.
+    expect(demoAllows(on, 'sonic')).toBe(false);
+    expect(demoAllows(notKnown, 'sonic')).toBeNull();
   });
 
   it('has no prices with a vault that doesn’t send them', () => {

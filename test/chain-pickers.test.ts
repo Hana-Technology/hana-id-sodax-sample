@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { ChainPickers, PICKER_WORDING_NEEDED } from '../src/swap/ChainPickers';
 import type { PickedPair } from '../src/swap/flow';
-import { DEMO_CHAINS, tokenById } from '../src/tokens';
+import { DEMO_CHAINS, tokenById, type DemoChain } from '../src/tokens';
 
 const baseToStellar: PickedPair = { from: tokenById('base:ETH'), to: tokenById('stellar:USDC') };
 
@@ -16,9 +16,11 @@ const buttons = (html: string) => [...html.matchAll(/<button[^>]*>([^<]*)<\/butt
 /** Each group's aria-label, in order. */
 const groups = (html: string) => [...html.matchAll(/role="group" aria-label="([^"]*)"/g)].map((m) => m[1]);
 
-describe('ChainPickers on today’s page (Base and Stellar)', () => {
-  it('renders the two-way switch with exactly today’s words', () => {
-    const html = render();
+const TWO: DemoChain[] = ['base', 'stellar'];
+
+describe('ChainPickers with Base and Stellar only (the page before Sonic)', () => {
+  it('renders the two-way switch with exactly the old words', () => {
+    const html = render({ chains: TWO });
     expect(groups(html)).toEqual(['Direction']);
     expect(buttons(html)).toEqual(['Base → Stellar', 'Stellar → Base']);
     expect(html).toContain('aria-pressed="true"');
@@ -26,23 +28,21 @@ describe('ChainPickers on today’s page (Base and Stellar)', () => {
 
   it('never shows the wording placeholder, from either side', () => {
     for (const pair of [baseToStellar, { from: tokenById('stellar:USDC'), to: tokenById('base:USDC') }]) {
-      const html = render({ pair });
+      const html = render({ pair, chains: TWO });
       expect(html).not.toContain('wording needed');
-      expect(html).not.toContain(PICKER_WORDING_NEEDED.source);
-      expect(html).not.toContain(PICKER_WORDING_NEEDED.destination);
     }
   });
 
   it('marks the source that is picked, and disables both while a swap is locked in', () => {
-    const html = render({ pair: { from: tokenById('stellar:XLM'), to: tokenById('base:ETH') } });
+    const html = render({ pair: { from: tokenById('stellar:XLM'), to: tokenById('base:ETH') }, chains: TWO });
     expect(html).toMatch(/aria-pressed="false"[^>]*>Base → Stellar</);
     expect(html).toMatch(/aria-pressed="true"[^>]*>Stellar → Base</);
-    expect(render({ disabled: true }).match(/disabled=""/g)).toHaveLength(2);
+    expect(render({ disabled: true, chains: TWO }).match(/disabled=""/g)).toHaveLength(2);
   });
 
   it('flips the direction on the other button, and does nothing on the picked one', () => {
     const onPick = vi.fn();
-    const seg = ChainPickers({ pair: baseToStellar, disabled: false, onPick }) as ReactElement<{ children: ReactElement<{ onClick(): void }>[] }>;
+    const seg = ChainPickers({ pair: baseToStellar, disabled: false, onPick, chains: TWO }) as ReactElement<{ children: ReactElement<{ onClick(): void }>[] }>;
     const [base, stellar] = seg.props.children;
     base!.props.onClick();
     expect(onPick).not.toHaveBeenCalled();
@@ -51,10 +51,26 @@ describe('ChainPickers on today’s page (Base and Stellar)', () => {
   });
 });
 
-describe('ChainPickers with more networks (not on the page until the Tech Lead answers)', () => {
+describe('ChainPickers on today’s page (Base, Stellar and Sonic)', () => {
+  it('shows a source and a destination picker (their group labels still wait on the Tech Lead’s wording)', () => {
+    const html = render();
+    expect(groups(html)).toEqual([PICKER_WORDING_NEEDED.source, PICKER_WORDING_NEEDED.destination]);
+    expect(buttons(html)).toEqual(['Base', 'Stellar', 'Sonic', 'Stellar', 'Sonic']);
+    // The placeholder is the groups' screen-reader label only: no button shows it.
+    expect(buttons(html).join(' ')).not.toContain('wording needed');
+  });
+
+  it('lists Sonic as a source with Base and Stellar as its destinations', () => {
+    const html = render({ pair: { from: tokenById('sonic:S'), to: tokenById('base:ETH') } });
+    expect(buttons(html)).toEqual(['Base', 'Stellar', 'Sonic', 'Base', 'Stellar']);
+    expect(html).toMatch(/aria-pressed="true"[^>]*>Sonic</);
+  });
+});
+
+describe('ChainPickers with every network (Solana and Sui wait on the Tech Lead)', () => {
   it('shows a source and a destination picker, under the placeholder labels', () => {
     const html = render({ chains: DEMO_CHAINS });
     expect(groups(html)).toEqual([PICKER_WORDING_NEEDED.source, PICKER_WORDING_NEEDED.destination]);
-    expect(buttons(html)).toEqual(['Base', 'Stellar', 'Stellar', 'Solana', 'Sui']);
+    expect(buttons(html)).toEqual(['Base', 'Stellar', 'Sonic', 'Stellar', 'Sonic', 'Solana', 'Sui']);
   });
 });

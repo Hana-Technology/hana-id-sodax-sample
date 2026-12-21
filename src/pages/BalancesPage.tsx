@@ -64,8 +64,9 @@ export function BalancesPage() {
 
   return (
     <>
-      <PageHead title="Balances on Base and Stellar">
-        The same two Journear wallets on mainnet: ETH, USDC and EURC on Base, XLM, USDC and EURC on Stellar, with approximate
+      <PageHead title="Balances on Base, Sonic and Stellar">
+        The same Journear wallets on mainnet: ETH, USDC and EURC on Base, S, wS, USDC, USDT and WETH on Sonic (the same address
+        as on Base), XLM, USDC and EURC on Stellar, with approximate
         USD values. These are the tokens the swap step trades, and the balances it watches after a swap.
       </PageHead>
 

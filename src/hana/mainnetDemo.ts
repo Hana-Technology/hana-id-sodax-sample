@@ -2,7 +2,7 @@
 // (docs/integration.md section 12, "Test and live keys"). `known` is false until `hana.ready` resolves, so a null `demo`
 // then means "not known yet", and after it "off". These helpers are pure, so they are unit-tested.
 import type { MainnetDemo } from '@hana-id/web';
-import { BASE_MAINNET, STELLAR_PUBNET } from './config';
+import { BASE_MAINNET, SONIC_MAINNET, STELLAR_PUBNET } from './config';
 import { describeError, type ErrorInfo } from './errors';
 import type { FlowMode } from '../swap/flow';
 import { CHAIN_NAMES, type DemoChain } from '../tokens';
@@ -27,6 +27,8 @@ export interface DemoRules {
   networks: string[];
   base: boolean;
   stellar: boolean;
+  /** Whether the demo names Sonic (146): only ever told to SDK 0.10.0 and later. */
+  sonic: boolean;
   /** The per-transaction cap, fee included: 9.99, and "$9.99". */
   capUsd: number;
   capText: string;
@@ -42,9 +44,11 @@ export interface DemoRules {
 
 export function demoRules(demo: MainnetDemo): DemoRules {
   const base = demo.evmChains.includes(BASE_MAINNET.id);
+  const sonic = demo.evmChains.includes(SONIC_MAINNET.id);
   const stellar = demo.stellarNetworkPassphrase === STELLAR_PUBNET.networkPassphrase;
+  const evmName = (id: number) => (id === BASE_MAINNET.id ? BASE_MAINNET.name : id === SONIC_MAINNET.id ? SONIC_MAINNET.name : 'EVM chain');
   const networks = [
-    ...demo.evmChains.map((id) => (id === BASE_MAINNET.id ? `${BASE_MAINNET.name} (${id})` : `EVM chain ${id}`)),
+    ...demo.evmChains.map((id) => `${evmName(id)} (${id})`),
     ...(stellar ? [`${STELLAR_PUBNET.name} (public network)`] : []),
   ];
   const capUsd = Number(demo.txCapUsd);
@@ -52,16 +56,17 @@ export function demoRules(demo: MainnetDemo): DemoRules {
     networks,
     base,
     stellar,
+    sonic,
     capUsd,
     capText: `$${demo.txCapUsd}`,
     pricesReviewedAt: demo.pricesReviewedAt,
     pricesValidUntil: new Date(demo.pricesValidUntilMs),
     prices: demo.prices
-      ? (['ETH', 'XLM', 'USDC', 'EURC'] as const).map((symbol) => ({
-          symbol,
-          usd: Number(demo.prices!.assets[symbol].usd),
-          source: demo.prices!.assets[symbol].source,
-        }))
+      ? (['ETH', 'XLM', 'USDC', 'EURC', 'S', 'USDT'] as const).flatMap((symbol) => {
+          // S and USDT come from SDK 0.10.0 on, once Journear's side is current; older books have the first four.
+          const p = (demo.prices!.assets as Record<string, { usd: string; source: 'live' | 'fixed' } | undefined>)[symbol];
+          return p ? [{ symbol, usd: Number(p.usd), source: p.source }] : [];
+        })
       : null,
     pricesSource: demo.prices?.source ?? null,
     pricesAt: demo.prices?.atMs ? new Date(demo.prices.atMs) : null,
@@ -69,12 +74,16 @@ export function demoRules(demo: MainnetDemo): DemoRules {
 }
 
 /**
- * Whether Hana's demo signs on `chain` for this app: true or false, or null while it can't tell. Solana and Sui are
- * false: the SDK this page is on (0.8.0) reports no Solana or Sui mainnet demo, and the page offers no route from
- * them (src/swap/routes.ts); P6 and P7 of M7 read it from the preview SDK.
+ * Whether Hana's demo signs on `chain` for this app: true or false, or null while it can't tell. Sonic is true only
+ * when the demo names 146, which Journear tells SDK 0.10.0 and later only. Solana and Sui are false: the SDK this page
+ * is on (0.8.0) reports no Solana or Sui mainnet demo, and the page offers no route from them (src/swap/routes.ts); P6
+ * and P7 of M7 read it from the preview SDK.
  */
 export function demoAllows(view: DemoView, chain: DemoChain): boolean | null {
-  if (view.demo) return chain === 'base' ? demoRules(view.demo).base : chain === 'stellar' ? demoRules(view.demo).stellar : false;
+  if (view.demo) {
+    const rules = demoRules(view.demo);
+    return chain === 'base' ? rules.base : chain === 'stellar' ? rules.stellar : chain === 'sonic' ? rules.sonic : false;
+  }
   return view.known ? false : null;
 }
 
@@ -147,7 +156,7 @@ export function refusalText(error: unknown, view: DemoView, chain: DemoChain, fl
       return {
         tone: 'error',
         title: 'Journear has no price for an asset in this request.',
-        body: 'Journear’s mainnet demo prices ETH, XLM, USDC and EURC only, and refuses anything else before signing. Nothing was signed.',
+        body: 'Journear’s mainnet demo prices ETH, XLM, USDC and EURC, and on Sonic S and USDT, and refuses anything else before signing. Nothing was signed.',
         info,
       };
     case 'mainnet_demo_prices_stale':

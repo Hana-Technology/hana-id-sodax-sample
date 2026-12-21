@@ -46,8 +46,20 @@ export const SUI_MAINNET = {
   explorer: 'https://suiscan.xyz/mainnet',
 } as const;
 
-// Sodax's hub chain: every cross-chain swap is registered and solved there.
-export const SONIC = { name: 'Sonic', explorer: 'https://sonicscan.org' } as const;
+// Sonic mainnet (146): Sodax's hub chain, where every cross-chain swap is registered and solved, and since S6 a network
+// the swap form pays from and delivers to (S, wS, USDC, USDT, WETH). Sonic Labs' public RPC, the one Sodax's own config
+// uses. Like Base, it must be in `evm.chains` for Hana's Sodax adapter to bind to it, and a test key signs on it only
+// when `hana.mainnetDemo.evmChains` names 146 (an SDK older than 0.10.0 is never told about Sonic). Sonic charges 10% of
+// the gas a transaction leaves unused, so nothing here sets or pads a gas limit: the SDK fills it from eth_estimateGas.
+export const SONIC_MAINNET = {
+  id: 146,
+  name: 'Sonic',
+  rpcUrl: import.meta.env.VITE_SONIC_RPC || 'https://rpc.soniclabs.com',
+  explorer: 'https://sonicscan.org',
+} as const;
+
+/** The hub, for links to Sodax's own transactions there (the same chain as SONIC_MAINNET). */
+export const SONIC = SONIC_MAINNET;
 
 export const STELLAR_TESTNET = {
   networkPassphrase: 'Test SDF Network ; September 2015',
@@ -104,6 +116,7 @@ export function buildConfig(env: Pick<ImportMetaEnv, 'VITE_HANA_PUBLISHABLE_KEY'
       chains: [
         { id: BASE_SEPOLIA.id, rpcUrl: BASE_SEPOLIA.rpcUrl },
         { id: BASE_MAINNET.id, rpcUrl: BASE_MAINNET.rpcUrl },
+        { id: SONIC_MAINNET.id, rpcUrl: SONIC_MAINNET.rpcUrl },
       ],
       defaultChainId: BASE_SEPOLIA.id,
     },

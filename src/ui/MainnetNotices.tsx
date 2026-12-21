@@ -15,7 +15,7 @@ export function RealFundsWarning() {
   return (
     <Notice tone="danger">
       <p>
-        <strong>Real funds, test custody: these funds may be lost.</strong> These are Base and Stellar mainnet balances in
+        <strong>Real funds, test custody: these funds may be lost.</strong> These are Base, Sonic and Stellar mainnet balances in
         a wallet whose keys come from Journear’s test (NEAR testnet) MPC. Keep less than $10 in it and swap less than $10 at a
         time.
       </p>

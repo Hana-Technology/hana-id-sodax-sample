@@ -47,7 +47,7 @@ function fakeSodax() {
       isBridgeable: vi.fn(() => true),
       getBridgeableAmount: vi.fn(async () => ({ ok: true, value: LIMIT })),
       isAllowanceValid: vi.fn(async () => ({ ok: true, value: false })),
-      approve: vi.fn(async () => ({ ok: true, value: { from: EVM, to: '0xusdc', value: 0n, data: '0xapprove' } })),
+      buildApproveTxs: vi.fn(async () => ({ ok: true, value: { approveTx: { from: EVM, to: '0xusdc', value: 0n, data: '0xapprove' } } as { approveTx: unknown; resetTx?: unknown } })),
       createBridgeIntent: vi.fn(async () => ({ ok: true, value: { tx: { from: EVM, to: '0xam', value: 0n, data: '0xcall' }, relayData } })),
       getDetailedStatus: vi.fn(),
     },
@@ -160,19 +160,19 @@ describe('checkBridgeApproval', () => {
     expect(r).toMatchObject({ ok: true, needed: true, tx: { data: '0xapprove' } });
     const expected = expect.objectContaining({ srcChainKey: ChainKeys.BASE_MAINNET, dstChainKey: ChainKeys.STELLAR_MAINNET, srcAddress: EVM, recipient: G, amount: 5_000_000n });
     expect(sodax.bridge.isAllowanceValid).toHaveBeenCalledWith({ params: expected, raw: true });
-    expect(sodax.bridge.approve).toHaveBeenCalledWith({ params: expected, raw: true });
+    expect(sodax.bridge.buildApproveTxs).toHaveBeenCalledWith({ params: expected, raw: true });
   });
 
   it('needs nothing when the allowance covers it', async () => {
     sodax.bridge.isAllowanceValid.mockResolvedValue({ ok: true, value: true });
     await expect(checkBridgeApproval(baseToStellar)).resolves.toEqual({ ok: true, needed: false });
-    expect(sodax.bridge.approve).not.toHaveBeenCalled();
+    expect(sodax.bridge.buildApproveTxs).not.toHaveBeenCalled();
   });
 
   it('never asks anything of a Stellar source (no approve, which would build a trustline)', async () => {
     await expect(checkBridgeApproval(stellarToBase)).resolves.toEqual({ ok: true, needed: false });
     expect(sodax.bridge.isAllowanceValid).not.toHaveBeenCalled();
-    expect(sodax.bridge.approve).not.toHaveBeenCalled();
+    expect(sodax.bridge.buildApproveTxs).not.toHaveBeenCalled();
   });
 });
 

@@ -11,7 +11,7 @@ import './polyfills';
 import { createSodaxEvmProvider, createSodaxStellarProvider, type SodaxStellarProvider } from '@hana-id/sodax';
 import type { HanaClient } from '@hana-id/web';
 import type { IEvmWalletProvider } from '@sodax/sdk';
-import { BASE_MAINNET, BASE_SEPOLIA, STELLAR_PUBNET } from '../hana/config';
+import { BASE_MAINNET, BASE_SEPOLIA, SONIC_MAINNET, STELLAR_PUBNET } from '../hana/config';
 
 /**
  * Base mainnet: the EVM side of the swap, and USDC / EURC approvals. The adapter switches `hana.ethereum` to 8453
@@ -19,6 +19,15 @@ import { BASE_MAINNET, BASE_SEPOLIA, STELLAR_PUBNET } from '../hana/config';
  */
 export function baseMainnetProvider(hana: HanaClient): IEvmWalletProvider {
   return createSodaxEvmProvider(hana, { chainId: BASE_MAINNET.id, rpcUrl: BASE_MAINNET.rpcUrl });
+}
+
+/**
+ * Sonic mainnet (146): swaps and bridges that start on Sonic, and their approvals. Like Base, a test key may switch to it
+ * only when 146 is in `hana.mainnetDemo.evmChains` (SDK 0.10.0 and later; Journear's demo, once it signs there). The
+ * adapter sends Sodax's transaction with no gas limit, so `hana.ethereum` fills it from eth_estimateGas, unpadded.
+ */
+export function sonicMainnetProvider(hana: HanaClient): IEvmWalletProvider {
+  return createSodaxEvmProvider(hana, { chainId: SONIC_MAINNET.id, rpcUrl: SONIC_MAINNET.rpcUrl });
 }
 
 /**

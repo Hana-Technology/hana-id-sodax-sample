@@ -8,18 +8,20 @@ import { BalancesPanel } from '../balances/BalancesPanel';
 import { formatAmount, formatUsd, parseAmount, shortHex, toInputText } from '../balances/format';
 import { EXPLORER_NAMES, txUrl } from '../balances/links';
 import { PreviewForm } from '../balances/PreviewForm';
-import { amountOf, useBalances, valueOf, type Balances, type WalletAddresses } from '../balances/useBalances';
+import { addressOn, amountOf, snapshotOf, useBalances, valueOf, type Balances, type WalletAddresses } from '../balances/useBalances';
 import { BASE_SEPOLIA } from '../hana/config';
 import { BUSY_MESSAGE, describeError, isBusy, usdNumber } from '../hana/errors';
 import { demoAllows, demoRules } from '../hana/mainnetDemo';
 import { useProgress } from '../progress';
 import { bridgeLimit, buildBridge, checkBridgeApproval, checkBridgeBuiltFor, type BridgeBuildResult, type BridgeLimitResult, isBridgeStale } from '../sodax/bridge';
-import { baseMainnetProvider, baseSepoliaProvider, stellarMainnetProvider } from '../sodax/providers';
+import { baseMainnetProvider, baseSepoliaProvider, sonicMainnetProvider, stellarMainnetProvider } from '../sodax/providers';
 import {
   buildSwap,
   checkApproval,
   checkBuiltFor,
+  evmWallet,
   quote,
+  sendApproval,
   sendSwap,
   SLIPPAGE_BPS,
   tokenProblems,
@@ -31,6 +33,7 @@ import {
   type SwapWallets,
 } from '../sodax/swap';
 import { ChainPickers } from '../swap/ChainPickers';
+import { approvalText } from '../swap/approval';
 import { flowMode, keepChoice, pairKey, type FlowChoice, type FlowMode } from '../swap/flow';
 import {
   amountAfterRefusal,
@@ -175,7 +178,7 @@ function truncate(amount: bigint, t: DemoToken): bigint {
 /** What the wallet can spend of `t` (gas tokens: before the gas reserve), or undefined while unknown. */
 function spendableOf(b: Balances, t: DemoToken): bigint | undefined {
   if (t.kind === 'stellar-native') return valueOf(b.stellar)?.spendableXlm;
-  return amountOf({ base: valueOf(b.base), stellar: valueOf(b.stellar) }, t.id);
+  return amountOf(snapshotOf(b), t.id);
 }
 
 type QuoteState = { key: string; status: 'loading' } | { key: string; status: 'done'; result: QuoteResult; at: Date } | { key: string; status: 'error'; error: unknown };
@@ -215,7 +218,10 @@ export function SodaxPage() {
 
   // Hana's Sodax providers, one per chain, created once per client.
   const wallets = useMemo<(SwapWallets & { sepolia: ReturnType<typeof baseSepoliaProvider> }) | null>(
-    () => (client ? { base: baseMainnetProvider(client), stellar: stellarMainnetProvider(client), sepolia: baseSepoliaProvider(client) } : null),
+    () =>
+      client
+        ? { base: baseMainnetProvider(client), stellar: stellarMainnetProvider(client), sonic: sonicMainnetProvider(client), sepolia: baseSepoliaProvider(client) }
+        : null,
     [client],
   );
 
@@ -311,7 +317,7 @@ export function SodaxPage() {
 
   // Building and sending.
   const prepare = useAction<Prepared>();
-  const approve = useAction<{ hash: string; ok: boolean }>();
+  const approve = useAction<{ hash: string; ok: boolean; resetHash?: string }>();
   const send = useAction<string>();
   const [expired, setExpired] = useState(false);
   const [ownerProblem, setOwnerProblem] = useState<string | null>(null);
@@ -343,8 +349,8 @@ export function SodaxPage() {
     addresses && validAmount !== null && quoted !== null
       ? {
           pair,
-          srcAddress: from.chain === 'base' ? addresses.evm : addresses.stellar,
-          dstAddress: to.chain === 'base' ? addresses.evm : addresses.stellar,
+          srcAddress: addressOn(from.chain, addresses),
+          dstAddress: addressOn(to.chain, addresses),
           amountIn: validAmount,
           quoted,
         }
@@ -417,8 +423,8 @@ export function SodaxPage() {
   return (
     <>
       <PageHead title="Swap across chains with Sodax">
-        Sodax swaps between Base and Stellar, either way, from one of the user’s Journear wallets to the other, and bridges
-        USDC between them 1:1. Sodax runs on mainnet only, so this moves real funds, kept under the per-transaction limit
+        Sodax swaps between Base, Stellar and Sonic, any way round, from one of the user’s Journear wallets to another,
+        and bridges USDC between them 1:1. Sodax runs on mainnet only, so this moves real funds, kept under the per-transaction limit
         of Journear’s mainnet demo.
       </PageHead>
 
@@ -599,8 +605,7 @@ export function SodaxPage() {
             >
               {approval?.ok && approval.needed ? (
                 <>
-                  An ERC-20 on Base needs an allowance for Sodax’s asset manager first: one more Journear approval, then the{' '}
-                  {noun}.
+                  {approvalText(from, flow, !!approval.resetTx)}
                   <div className="actions">
                     <button
                       type="button"
@@ -608,14 +613,8 @@ export function SodaxPage() {
                       disabled={mode !== 'hana' || !wallets || approve.running}
                       onClick={() => {
                         if (!wallets || !approval.ok || !approval.needed) return;
-                        const w = wallets.base;
-                        // In the click, before any await.
-                        approve.run(
-                          w.sendTransaction(approval.tx).then(async (hash) => {
-                            const r = await w.waitForTransactionReceipt(hash);
-                            return { hash, ok: r.status === 'success' || r.status === '0x1' };
-                          }),
-                        );
+                        // In the click, before any await: the first Journear window opens now.
+                        approve.run(sendApproval(approval, evmWallet(from.chain, wallets)));
                       }}
                     >
                       <Signature size={18} aria-hidden />
@@ -624,9 +623,9 @@ export function SodaxPage() {
                     {mode !== 'hana' ? <span className="muted small">Sign in to approve.</span> : null}
                   </div>
                   {approve.state.status === 'error' ? (
-                    <SigningError error={approve.state.error} chain="base" title="Not approved." action={smallerAmount(approve.state.error)} />
+                    <SigningError error={approve.state.error} chain={from.chain} title="Not approved." action={smallerAmount(approve.state.error)} />
                   ) : null}
-                  {approve.state.status === 'done' ? <TxLink chain="base" hash={approve.state.value.hash} label={approve.state.value.ok ? 'Approved' : 'Approval failed'} /> : null}
+                  {approve.state.status === 'done' ? <TxLink chain={from.chain} hash={approve.state.value.hash} label={approve.state.value.ok ? 'Approved' : 'Approval failed'} /> : null}
                 </>
               ) : approval?.ok ? (
                 'Already allowed.'
@@ -727,8 +726,8 @@ export function SodaxPage() {
                       if (!built || !wallets) return;
                       // Only ever send what was built for the signed-in user's own two wallets.
                       const owner = hanaAddresses && {
-                        srcAddress: built.chain === 'base' ? hanaAddresses.evm : hanaAddresses.stellar,
-                        dstAddress: built.dstChain === 'base' ? hanaAddresses.evm : hanaAddresses.stellar,
+                        srcAddress: addressOn(built.chain, hanaAddresses),
+                        dstAddress: addressOn(built.dstChain, hanaAddresses),
                       };
                       const problem =
                         status === 'logged_in' && owner
@@ -787,7 +786,7 @@ export function SodaxPage() {
       <TestnetPanel wallets={wallets} addresses={mode === 'hana' ? addresses : null} />
 
       <p className="footer-note">
-        Tokens: ETH, USDC and EURC on Base; XLM, USDC and EURC on Stellar, checked against the config packaged with Sodax’s SDK using{' '}
+        Tokens: ETH, USDC and EURC on Base; XLM, USDC and EURC on Stellar; S, wS, USDC, USDT and WETH on Sonic, checked against the config packaged with Sodax’s SDK using{' '}
         <code>sodax.config.findSupportedTokenBySymbol</code>
         {problems && problems.size ? `: ${[...problems.values()].join('; ')}` : ''}. USD values: Sodax’s oracle, approximate.{' '}
         {hana ? 'Journear’s limit: Journear’s own prices, above.' : 'Journear’s limit: Journear’s value of the request has the last word.'}
@@ -967,7 +966,7 @@ function Step({ n, state, title, children }: { n: number; state: StepState; titl
   );
 }
 
-function TxLink({ chain, hash, label }: { chain: DemoChain | 'sonic'; hash: string; label: string }) {
+function TxLink({ chain, hash, label }: { chain: DemoChain; hash: string; label: string }) {
   return (
     <span>
       {label}:{' '}

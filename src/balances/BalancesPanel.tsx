@@ -14,20 +14,22 @@ import type { AddressMode } from './addresses';
 import { formatAmount, formatUsd, shortAccount, shortHex, toNumber } from './format';
 import { accountUrl, EXPLORER_NAMES, txUrl } from './links';
 import { BASE_RESERVE_STROOPS, type StellarAccount } from './stellar';
-import { amountOf, valueOf, type Balances, type Load, type WalletAddresses } from './useBalances';
+import { amountOf, snapshotOf, valueOf, type Balances, type Load, type WalletAddresses } from './useBalances';
 
-const DISPLAY_FRACTION: Record<string, number> = { ETH: 6, XLM: 4, USDC: 2, EURC: 2 };
+const DISPLAY_FRACTION: Record<string, number> = { ETH: 6, XLM: 4, USDC: 2, EURC: 2, S: 4, wS: 4, USDT: 2, WETH: 6 };
 
-/** Total USD of every known balance, or undefined until prices and both chains are in. */
-export function totalUsd(b: Balances): number | undefined {
+/** The chains the panel shows, in order: one card each. */
+const PANEL_CHAINS = ['base', 'sonic', 'stellar'] as const;
+
+/** Total USD of every known balance, or undefined until prices and every chain are in. */
+export function totalUsd(b: Pick<Balances, 'prices' | 'base' | 'sonic' | 'stellar'>): number | undefined {
   const prices = valueOf(b.prices);
-  const base = valueOf(b.base);
-  const stellar = valueOf(b.stellar);
-  if (!prices || !base || !stellar) return undefined;
+  const snap = snapshotOf(b);
+  if (!prices || !snap.base || !snap.sonic || !snap.stellar) return undefined;
   let total = 0;
-  for (const chain of ['base', 'stellar'] as const) {
+  for (const chain of PANEL_CHAINS) {
     for (const t of tokensOn(chain)) {
-      const amount = amountOf({ base, stellar }, t.id) ?? 0n;
+      const amount = amountOf(snap, t.id) ?? 0n;
       const p = prices.get(t.priceSymbol);
       if (p !== undefined) total += toNumber(amount, t.decimals) * p;
     }
@@ -49,13 +51,14 @@ export function BalancesPanel(props: {
   return (
     <div className="balances" aria-busy={b.refreshing}>
       <div className="balances-grid">
-        <ChainCard chain="base" address={addresses.evm} {...props} />
-        <ChainCard chain="stellar" address={addresses.stellar} {...props} />
+        {PANEL_CHAINS.map((chain) => (
+          <ChainCard key={chain} chain={chain} address={chain === 'stellar' ? addresses.stellar : addresses.evm} {...props} />
+        ))}
       </div>
       <div className="balances-foot">
         <div>
           <span className="balances-total">{total === undefined ? '…' : `≈ ${formatUsd(total)}`}</span>
-          <span className="muted"> in this wallet across both chains</span>
+          <span className="muted"> in this wallet across all three chains</span>
           <div className="muted small">
             USD values are approximate: Sodax’s price oracle
             {prices ? '' : b.prices.status === 'error' ? ' is unavailable right now' : ' is loading'}.
@@ -83,11 +86,11 @@ export function BalancesPanel(props: {
 }
 
 function ChainCard({ chain, address, balances: b, mode, watching }: { chain: DemoChain; address: string; balances: Balances; mode: AddressMode; watching?: string | null }) {
-  const load: Load<unknown> = chain === 'base' ? b.base : b.stellar;
-  const known = chain === 'base' ? valueOf(b.base) : valueOf(b.stellar);
+  const load: Load<unknown> = chain === 'base' ? b.base : chain === 'sonic' ? b.sonic : b.stellar;
+  const known = valueOf(load);
   const stellar = chain === 'stellar' ? valueOf(b.stellar) : undefined;
   const prices = valueOf(b.prices);
-  const short = chain === 'base' ? shortHex(address, 6) : shortAccount(address, 6);
+  const short = chain === 'stellar' ? shortAccount(address, 6) : shortHex(address, 6);
 
   return (
     <section className="bal-card" aria-label={`${CHAIN_NAMES[chain]} mainnet balances`}>
@@ -140,7 +143,7 @@ function ChainCard({ chain, address, balances: b, mode, watching }: { chain: Dem
             <TokenRow
               key={t.id}
               token={t}
-              amount={amountOf({ base: valueOf(b.base), stellar: valueOf(b.stellar) }, t.id) ?? 0n}
+              amount={amountOf(snapshotOf(b), t.id) ?? 0n}
               price={prices?.get(t.priceSymbol)}
               change={b.changes.get(t.id)}
               watching={watching === t.id}

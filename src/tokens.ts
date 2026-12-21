@@ -5,21 +5,29 @@
 // @sodax/sdk 2.4.0's packaged config and Journear's MAINNET_DEMO (README "Tokens"), and `checkAgainstSodax` compares
 // them with the config packaged in @sodax/sdk when the swap page loads.
 //
-// The page shows only PAGE_CHAINS (Base and Stellar) until the Tech Lead says which Solana and Sui routes to offer
-// (M7 question 3); the Solana and Sui tokens are here for the route table and the balance readers.
+// Sonic (146, Sodax's hub) lists S, wS, USDC, USDT and WETH (S6): addresses and decimals as @sodax/sdk 2.4.0's packaged
+// config and Journear's MAINNET_DEMO list them, read from the chain by the S6 plan (section 2.6). wS is priced as S and
+// WETH as ETH, as Journear's demo prices them.
+//
+// The page shows only PAGE_CHAINS (Base, Stellar and Sonic) until the Tech Lead says which Solana and Sui routes to
+// offer (M7 question 3); the Solana and Sui tokens are here for the route table and the balance readers.
 //
 // Pure data and helpers, no SDK import: the Wallet page shows balances without loading the Sodax SDK.
 
-export type DemoChain = 'base' | 'stellar' | 'solana' | 'sui';
+export type DemoChain = 'base' | 'stellar' | 'solana' | 'sui' | 'sonic';
 
 /** Every chain, in the order the page lists them. */
-export const DEMO_CHAINS: readonly DemoChain[] = ['base', 'stellar', 'solana', 'sui'];
+export const DEMO_CHAINS: readonly DemoChain[] = ['base', 'stellar', 'sonic', 'solana', 'sui'];
 
 /**
  * The chains the page shows today: balances, the swap pickers and the token table. Solana and Sui join when the
  * Tech Lead answers which routes to offer (M7 question 3) and the SDK preview is in (P3, P4).
  */
-export const PAGE_CHAINS: readonly DemoChain[] = ['base', 'stellar'];
+export const PAGE_CHAINS: readonly DemoChain[] = ['base', 'stellar', 'sonic'];
+
+/** The EVM chains: the user has one address (their EVM address) on all of them. */
+export const EVM_CHAINS: readonly DemoChain[] = ['base', 'sonic'];
+export const isEvmChain = (chain: DemoChain): boolean => EVM_CHAINS.includes(chain);
 
 export type TokenKind = 'evm-native' | 'erc20' | 'stellar-native' | 'stellar-asset' | 'solana-native' | 'solana-token' | 'sui-native' | 'sui-coin';
 
@@ -30,12 +38,12 @@ export interface DemoToken {
   symbol: string;
   name: string;
   /**
-   * The decimals balances and Sodax amounts use: ERC-20 decimals on Base, 7 (stroops) for every Stellar asset, the
+   * The decimals balances and Sodax amounts use: ERC-20 decimals on Base and Sonic, 7 (stroops) for every Stellar asset, the
    * mint's on Solana (9 for SOL: lamports), the coin's on Sui (9 for SUI: MIST).
    */
   decimals: number;
   kind: TokenKind;
-  /** ERC-20 contract on Base. */
+  /** ERC-20 contract on Base or Sonic. */
   contract?: `0x${string}`;
   /** Stellar classic asset: code and issuer (a USDC balance needs a trustline to this issuer). */
   assetCode?: string;
@@ -45,7 +53,7 @@ export interface DemoToken {
   /** Coin type on Sui (`package::module::NAME`). */
   coinType?: string;
   /**
-   * The address Sodax uses for the token: 0x0 for ETH, the Stellar Asset Contract (C…) for Stellar assets, the System
+   * The address Sodax uses for the token: 0x0 for ETH and S, the Stellar Asset Contract (C…) for Stellar assets, the System
    * Program for SOL, the mint for a Solana token, the coin type for Sui coins (SUI in its long form).
    */
   sodaxAddress: string;
@@ -57,6 +65,8 @@ export interface DemoToken {
 
 const CIRCLE_USDC = 'https://developers.circle.com/stablecoins/usdc-contract-addresses';
 const CIRCLE_EURC = 'https://developers.circle.com/stablecoins/eurc-contract-addresses';
+/** Sonic's wS, USDT and WETH: no issuer list like Circle's, so the source is Sodax's packaged config and the chain. */
+const SODAX_SONIC = '@sodax/sdk 2.4.0 Sonic swap tokens; name() and decimals() read on Sonic (S6 plan 2.6)';
 
 export const DEMO_TOKENS: readonly DemoToken[] = [
   {
@@ -133,6 +143,65 @@ export const DEMO_TOKENS: readonly DemoToken[] = [
     source: CIRCLE_EURC,
   },
   {
+    id: 'sonic:S',
+    chain: 'sonic',
+    symbol: 'S',
+    name: 'Sonic',
+    decimals: 18,
+    kind: 'evm-native',
+    sodaxAddress: '0x0000000000000000000000000000000000000000',
+    priceSymbol: 'S',
+    source: 'Sonic’s native gas token',
+  },
+  {
+    id: 'sonic:wS',
+    chain: 'sonic',
+    symbol: 'wS',
+    name: 'Wrapped Sonic',
+    decimals: 18,
+    kind: 'erc20',
+    contract: '0x039e2fB66102314Ce7b64Ce5Ce3E5183bc94aD38',
+    sodaxAddress: '0x039e2fB66102314Ce7b64Ce5Ce3E5183bc94aD38',
+    priceSymbol: 'S',
+    source: SODAX_SONIC,
+  },
+  {
+    id: 'sonic:USDC',
+    chain: 'sonic',
+    symbol: 'USDC',
+    name: 'USD Coin (Circle)',
+    decimals: 6,
+    kind: 'erc20',
+    contract: '0x29219dd400f2Bf60E5a23d13Be72B486D4038894',
+    sodaxAddress: '0x29219dd400f2Bf60E5a23d13Be72B486D4038894',
+    priceSymbol: 'USDC',
+    source: CIRCLE_USDC,
+  },
+  {
+    id: 'sonic:USDT',
+    chain: 'sonic',
+    symbol: 'USDT',
+    name: 'Tether USD',
+    decimals: 6,
+    kind: 'erc20',
+    contract: '0x6047828dc181963ba44974801FF68e538dA5eaF9',
+    sodaxAddress: '0x6047828dc181963ba44974801FF68e538dA5eaF9',
+    priceSymbol: 'USDT',
+    source: SODAX_SONIC,
+  },
+  {
+    id: 'sonic:WETH',
+    chain: 'sonic',
+    symbol: 'WETH',
+    name: 'Wrapped Ether on Sonic',
+    decimals: 18,
+    kind: 'erc20',
+    contract: '0x50c42dEAcD8Fc9773493ED674b675bE577f2634b',
+    sodaxAddress: '0x50c42dEAcD8Fc9773493ED674b675bE577f2634b',
+    priceSymbol: 'ETH',
+    source: SODAX_SONIC,
+  },
+  {
     id: 'solana:SOL',
     chain: 'solana',
     symbol: 'SOL',
@@ -185,7 +254,7 @@ export const DEMO_TOKENS: readonly DemoToken[] = [
 /** The tokens of PAGE_CHAINS: what the page shows today. */
 export const PAGE_TOKENS: readonly DemoToken[] = DEMO_TOKENS.filter((t) => PAGE_CHAINS.includes(t.chain));
 
-export const CHAIN_NAMES: Record<DemoChain, string> = { base: 'Base', stellar: 'Stellar', solana: 'Solana', sui: 'Sui' };
+export const CHAIN_NAMES: Record<DemoChain, string> = { base: 'Base', stellar: 'Stellar', solana: 'Solana', sui: 'Sui', sonic: 'Sonic' };
 
 export const tokensOn = (chain: DemoChain): DemoToken[] => DEMO_TOKENS.filter((t) => t.chain === chain);
 
@@ -204,13 +273,24 @@ export const isGasToken = (t: DemoToken): boolean => NATIVE_KINDS.includes(t.kin
 export const gasToken = (chain: DemoChain): DemoToken => tokensOn(chain).find(isGasToken)!;
 
 /**
- * Whether Sodax's stablecoin bridge can carry this pair: USDC on one chain to USDC on the other. Bridgeable tokens share
- * a vault on Sodax's hub; EURC has a separate vault per chain, and the gas tokens have no counterpart in this demo's
- * list, so those pairs are swap-only. Pure, so the page can decide before loading anything. Whether the demo offers
- * the bridge for the two chains is the route table's (src/swap/routes.ts `canBridge`).
+ * The symbols Sodax's stablecoin bridge carries in this demo, each 1:1 into the same symbol on another chain. Bridgeable
+ * tokens share a vault on Sodax's hub (USDC: the sodaUSDC vault, which lists Base's, Stellar's and Sonic's USDC); EURC
+ * has a separate vault per chain, and the gas tokens have no counterpart in this demo's list, so those pairs are
+ * swap-only.
+ *
+ * USDT is decided (D1214: Base and Arbitrum USDT through the sodaUSDT vault, with direct Base ⇄ Arbitrum moves) but not
+ * signed by Journear yet, so it is left off. Adding it is a small change: `'USDT'` here, Base's USDT in DEMO_TOKENS, and
+ * its rows in src/swap/routes.ts (`bridge(from, to, [], USDT)`).
+ */
+export const BRIDGE_SYMBOLS: readonly string[] = ['USDC'];
+
+/**
+ * Whether Sodax's stablecoin bridge can carry this pair: one of BRIDGE_SYMBOLS on one chain to the same symbol on
+ * another. Pure, so the page can decide before loading anything. Whether the demo offers the bridge for the two chains
+ * is the route table's (src/swap/routes.ts `canBridge`).
  */
 export function isBridgePair(from: DemoToken, to: DemoToken): boolean {
-  return from.symbol === 'USDC' && to.symbol === 'USDC' && from.chain !== to.chain;
+  return BRIDGE_SYMBOLS.includes(from.symbol) && from.symbol === to.symbol && from.chain !== to.chain;
 }
 
 /** What Sodax's config says about one token: `sodax.config.findSupportedTokenBySymbol(chainKey, symbol)`. */
@@ -220,12 +300,12 @@ export interface SodaxTokenInfo {
 }
 
 /**
- * Whether Sodax's `address` is the token's: case-insensitive on Base (EVM checksums are only a case convention),
+ * Whether Sodax's `address` is the token's: case-insensitive on Base and Sonic (EVM checksums are only a case convention),
  * exact everywhere else (base58 on Solana and Stellar's strkeys are case-sensitive; Sui coin types are compared as
  * Sodax writes them).
  */
 function sameAddress(t: DemoToken, address: string): boolean {
-  return t.chain === 'base' ? address.toLowerCase() === t.sodaxAddress.toLowerCase() : address === t.sodaxAddress;
+  return isEvmChain(t.chain) ? address.toLowerCase() === t.sodaxAddress.toLowerCase() : address === t.sodaxAddress;
 }
 
 /**

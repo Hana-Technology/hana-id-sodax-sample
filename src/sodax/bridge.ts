@@ -1,10 +1,13 @@
-// Sodax's stablecoin bridge between Base and Stellar: USDC on one chain for USDC on the other, 1:1, through a shared
-// vault on Sodax's hub (Sonic). There is no solver, no intent and no deadline. Every function here except the send (which
+// Sodax's stablecoin bridge between Base, Stellar and Sonic: USDC on one chain for USDC on the other, 1:1, through a
+// shared vault on Sodax's hub (Sonic). A bridge to Sonic ends with a plain USDC transfer on Sonic to the user's EVM
+// address; a bridge from Sonic is two Sonic transactions: an approval of the user's own router wallet, then the router's
+// `route` call (S6 plan 3.9). There is no solver, no intent and no deadline. Every function here except the send (which
 // is `sendSwap`, shared with swaps) is a Sodax read or builds an unsigned transaction.
 //
 // The order a page follows, mirroring swap.ts:
 // 1. bridgeLimit()                    how much Sodax's vault can move right now
-// 2. checkBridgeApproval()            USDC on Base needs an allowance for Sodax's asset manager; Stellar needs none
+// 2. checkBridgeApproval()            USDC on Base needs an allowance for Sodax's asset manager, on Sonic for the
+//                                     user's router wallet; Stellar needs none
 // 3. buildBridge()                    createBridgeIntent({ raw: true }): the exact transaction, built BEFORE the click
 // 4. sendSwap()                       in the click, synchronously: Hana's approval window opens in that click
 // 5. submitBridge()                   hands the sent transaction to Sodax's relay (backend first, client relay fallback)
@@ -17,7 +20,6 @@
 // hub. Only the destination balance going up says the bridge is done (src/swap/useSwapTracker.ts).
 import './polyfills';
 import {
-  ChainKeys,
   DETAILED_STATUS_NOT_DELIVERED,
   encodeAddress,
   relayTxAndWaitPacket,
@@ -31,11 +33,11 @@ import {
 } from '@sodax/sdk';
 import { bridgeOutput, withinBridgeLimit } from '../swap/limits';
 import { bridgeOwnerMismatch } from '../swap/owner';
-import type { DemoChain } from '../tokens';
+import { isEvmChain, type DemoChain } from '../tokens';
 import { canBridge } from '../swap/routes';
 import { isSodaxTransportFailure, noteSodaxAnswered, noteSodaxFailure, SODAX_UNAVAILABLE_CODE, sodaxCooldownLeft, sodaxUnavailableMessage } from './cooldown';
 import { getSodax } from './sodax';
-import { chainKeyOf, failed, type ApprovalResult, type SodaxFailure, type SubmitResult, type SwapPair } from './swap';
+import { approvalFrom, chainKeyOf, failed, type ApprovalResult, type SodaxFailure, type SubmitResult, type SwapPair } from './swap';
 
 export interface BridgeArgs {
   pair: SwapPair;
@@ -53,18 +55,17 @@ function intentParams(a: BridgeArgs) {
   return { srcAddress: a.srcAddress, srcToken: a.pair.from.sodaxAddress, amount: a.amountIn, dstToken: a.pair.to.sodaxAddress, recipient: a.dstAddress };
 }
 
-/** The params for a bridge out of Base. Exported for tests; the page goes through the functions below. */
-export const baseParams = (a: BridgeArgs): CreateBridgeIntentParams<typeof ChainKeys.BASE_MAINNET> => ({
-  srcChainKey: ChainKeys.BASE_MAINNET,
-  dstChainKey: ChainKeys.STELLAR_MAINNET,
-  ...intentParams(a),
-});
+type SourceKey = ReturnType<typeof chainKeyOf<'base' | 'stellar' | 'sonic'>>;
 
-export const stellarParams = (a: BridgeArgs): CreateBridgeIntentParams<typeof ChainKeys.STELLAR_MAINNET> => ({
-  srcChainKey: ChainKeys.STELLAR_MAINNET,
-  dstChainKey: ChainKeys.BASE_MAINNET,
-  ...intentParams(a),
-});
+/**
+ * `createBridgeIntent`'s params for the pair's two chains, with no partner fee (none is configured, and no
+ * `extras.partnerFee` is passed). Exported for tests; the page goes through the functions below.
+ */
+export function bridgeParams(a: BridgeArgs): CreateBridgeIntentParams<SourceKey> {
+  const src = a.pair.from.chain;
+  if (src !== 'base' && src !== 'stellar' && src !== 'sonic') throw new Error(`No bridges from ${src} here`);
+  return { srcChainKey: chainKeyOf(src), dstChainKey: chainKeyOf(a.pair.to.chain), ...intentParams(a) } as CreateBridgeIntentParams<SourceKey>;
+}
 
 type Sodax = Awaited<ReturnType<typeof getSodax>>;
 
@@ -98,22 +99,22 @@ export async function bridgeLimit(pair: SwapPair): Promise<BridgeLimitResult> {
 }
 
 /**
- * USDC on Base needs an allowance for Sodax's asset manager before the bridge (an allowance from an earlier swap counts:
- * same spender). Returns the unsigned `approve` when one is needed. A Stellar source needs none: `sodax.bridge.approve`
- * would build a trustline instead, so it is never called for one.
+ * USDC on Base or Sonic needs an allowance before the bridge: on Base for Sodax's asset manager (an allowance from an
+ * earlier swap counts: same spender), on Sonic for the user's own router wallet (not the swap's spender, so a swap's
+ * allowance doesn't count). Sodax's `bridge.isAllowanceValid` checks it; `bridge.buildApproveTxs` builds the approval,
+ * with a reset to 0 first when the token needs one (the raw form of `bridge.approve`). A Stellar source needs none:
+ * Sodax's approve would build a trustline instead, so it is never called for one.
  */
 export async function checkBridgeApproval(a: BridgeArgs): Promise<ApprovalResult> {
-  if (a.pair.from.kind !== 'erc20') return { ok: true, needed: false };
+  if (a.pair.from.kind !== 'erc20' || !isEvmChain(a.pair.from.chain)) return { ok: true, needed: false };
   const sodax = await getSodax();
-  const params = baseParams(a);
+  const params = bridgeParams(a);
   const valid = await sodax.bridge.isAllowanceValid({ params, raw: true });
   if (!valid.ok) return failed(valid.error);
   if (valid.value) return { ok: true, needed: false };
-  const tx = await sodax.bridge.approve({ params, raw: true });
-  if (!tx.ok) return failed(tx.error);
-  // raw: true on an EVM spoke is the unsigned transaction (a hash only with raw: false).
-  if (typeof tx.value !== 'object') return failed(new Error('Sodax returned no approval transaction'));
-  return { ok: true, needed: true, tx: tx.value };
+  const txs = await sodax.bridge.buildApproveTxs({ params, raw: true });
+  if (!txs.ok) return failed(txs.error);
+  return approvalFrom(txs.value as { approveTx?: unknown; resetTx?: unknown });
 }
 
 /** A built bridge is sent within this long, or built again, which re-reads Sodax's limit. A bridge has no refund path. */
@@ -130,7 +131,10 @@ export interface BuiltBridge {
   /** The addresses it was built for: it pays from `srcAddress` and delivers to `dstAddress`. */
   srcAddress: string;
   dstAddress: string;
-  /** What the source wallet sends: a call to Sodax's asset manager (Base), or an assembled Soroban transaction (Stellar). */
+  /**
+   * What the source wallet sends: a call to Sodax's asset manager (Base), the router's `route` (Sonic), or an assembled
+   * Soroban transaction (Stellar), with no gas limit added.
+   */
   tx: EvmRawTransaction | StellarRawTransaction;
   /** The user's hub wallet and the calls it runs on the hub. */
   relayData: RelayExtraData;
@@ -155,10 +159,7 @@ export async function buildBridge(a: BridgeArgs): Promise<BridgeBuildResult> {
   if (!withinBridgeLimit(a.amountIn, a.pair.from.decimals, limit.limit)) {
     return { ok: false, code: 'OVER_BRIDGE_LIMIT', message: 'Sodax can’t bridge that much right now: its limit for this pair is lower.' };
   }
-  const r =
-    a.pair.from.chain === 'base'
-      ? await sodax.bridge.createBridgeIntent({ params: baseParams(a), raw: true })
-      : await sodax.bridge.createBridgeIntent({ params: stellarParams(a), raw: true });
+  const r = await sodax.bridge.createBridgeIntent({ params: bridgeParams(a), raw: true });
   if (!r.ok) return failed(r.error);
   return {
     ok: true,

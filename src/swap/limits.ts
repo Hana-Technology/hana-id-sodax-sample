@@ -31,12 +31,15 @@ export const SODAX_TOO_LOW_CODE = '-23';
  *   can't drop below the rent-exempt minimum (0.00089088 SOL) without going to 0, and the readers take that off
  *   first (src/balances/solana.ts `spendableSol`), so this reserve is for the fee alone.
  * - Sui: 0.05 SUI, a gas budget well above what a Sodax deposit (one programmable transaction) costs on mainnet.
+ * - Sonic: 2 S (about $0.05), far above an approval or a Sodax call on Sonic, including the first `route` that creates
+ *   the user's router wallet (about 470,000 gas). Nothing pads the gas limit itself: Sonic charges 10% of unused gas.
  */
 export const GAS_RESERVE: Record<DemoChain, bigint> = {
   base: 50_000_000_000_000n, // 0.00005 ETH
   stellar: 5_000_000n, // 0.5 XLM, on top of the account's locked reserve
   solana: 2_000_000n, // 0.002 SOL (lamports)
   sui: 50_000_000n, // 0.05 SUI (MIST)
+  sonic: 2_000_000_000_000_000_000n, // 2 S
 };
 
 export function usdValue(amount: bigint, decimals: number, priceUsd: number | undefined): number | undefined {
@@ -91,8 +94,9 @@ export function hanaPricing(demo: MainnetDemo, token: DemoToken): HanaPricing | 
   if (!demo.prices) return null;
   const assets = demo.prices.assets as Record<string, { usdMicros: string; source: 'live' | 'fixed' } | undefined>;
   const native = gasToken(token.chain);
-  const own = assets[token.symbol];
-  const fee = assets[native.symbol];
+  // By price symbol: wS is valued at S, WETH on Sonic at ETH (Journear's demo has no price of their own).
+  const own = assets[token.priceSymbol];
+  const fee = assets[native.priceSymbol];
   if (!own || !fee) return null;
   return {
     decimals: token.decimals,

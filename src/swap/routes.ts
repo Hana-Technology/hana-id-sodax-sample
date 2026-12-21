@@ -2,7 +2,7 @@
 // which network to which, swap or bridge, which tokens, and whether Journear's merged code signs it with nothing left
 // to sign or answer (`live`). Pure, so it is unit-tested; nothing here reads the network.
 //
-// The page offers a route only when it is live and both its networks are in PAGE_CHAINS (Base and Stellar today), so
+// The page offers a route only when it is live and both its networks are in PAGE_CHAINS (Base, Stellar and Sonic), so
 // the Solana and Sui rows change nothing on the page until the Tech Lead says which routes to show (M7 question 3).
 //
 // Refused by Journear, so never a row here (routes.test.ts pins each):
@@ -30,13 +30,16 @@ export interface Route {
 
 const symbols = (chain: DemoChain): readonly string[] => tokensOn(chain).map((t) => t.symbol);
 const USDC = ['USDC'] as const;
+/** For the USDT bridge (D1214), once Journear signs it: see tokens.ts BRIDGE_SYMBOLS. Unused today. */
+export const USDT = ['USDT'] as const;
 
 function swap(from: DemoChain, to: DemoChain, waitsFor: readonly string[] = []): Route {
   return { from, to, flow: 'swap', pay: symbols(from), receive: symbols(to), live: waitsFor.length === 0, waitsFor };
 }
 
-function bridge(from: DemoChain, to: DemoChain, waitsFor: readonly string[] = []): Route {
-  return { from, to, flow: 'bridge', pay: USDC, receive: USDC, live: waitsFor.length === 0, waitsFor };
+/** A 1:1 bridge of `symbols` (USDC unless said) from one chain to the other: each pays and receives the same symbol. */
+function bridge(from: DemoChain, to: DemoChain, waitsFor: readonly string[] = [], symbols: readonly string[] = USDC): Route {
+  return { from, to, flow: 'bridge', pay: symbols, receive: symbols, live: waitsFor.length === 0, waitsFor };
 }
 
 export const ROUTES: readonly Route[] = [
@@ -45,6 +48,18 @@ export const ROUTES: readonly Route[] = [
   swap('stellar', 'base'),
   bridge('base', 'stellar'),
   bridge('stellar', 'base'),
+  // Sonic (S6), both ways with Base and Stellar: swaps of S, wS, USDC, USDT and WETH, and the USDC bridge. In hana-id's
+  // merged code: the createIntent reader (B1) and payouts on Sonic (B2); the bridge to Sonic (D1) and from it (D3) are
+  // in review. Journear signs on Sonic only when its demo names 146 (`hana.mainnetDemo.evmChains`, SDK 0.10.0 and
+  // later); until then the page says so before the click, and Journear refuses before any window (4100).
+  swap('base', 'sonic'),
+  swap('sonic', 'base'),
+  swap('stellar', 'sonic'),
+  swap('sonic', 'stellar'),
+  bridge('base', 'sonic'),
+  bridge('sonic', 'base'),
+  bridge('stellar', 'sonic'),
+  bridge('sonic', 'stellar'),
   // Base or Stellar → Solana or Sui: payouts, which wait on no entry (D1137 A1).
   swap('base', 'solana'),
   swap('stellar', 'solana'),

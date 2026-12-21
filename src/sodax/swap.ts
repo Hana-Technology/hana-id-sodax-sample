@@ -1,10 +1,11 @@
-// The Sodax swap this sample shows: between Base and Stellar, either way, from the user's Hana wallet on one chain to
-// their Hana wallet on the other. Every function here except `sendSwap` is a Sodax read or builds an unsigned
+// The Sodax swap this sample shows: between Base, Stellar and Sonic, any way round, from the user's Hana wallet on one
+// chain to their Hana wallet on the other. Every function here except `sendSwap` is a Sodax read or builds an unsigned
 // transaction; `sendSwap` hands a built transaction to Hana's Sodax provider (src/sodax/providers.ts).
 //
 // The order a page follows (and why):
 // 1. quote()                      read-only; needs no wallet
-// 2. checkApproval()              an ERC-20 on Base needs an allowance for Sodax's asset manager first
+// 2. checkApproval()              an ERC-20 on Base or Sonic needs an allowance first (Base: Sodax's asset manager;
+//                                 Sonic: the Intents contract), sometimes after a reset to 0
 // 3. buildSwap()                  createIntent({ raw: true }): the exact transaction, built BEFORE the click
 // 4. sendSwap()                   in the click, synchronously: Hana's approval window opens in that click
 // 5. submitToSodax()              hands the sent transaction to Sodax's relay (backend first, client relay fallback)
@@ -26,7 +27,7 @@ import {
   type RelayExtraData,
   type StellarRawTransaction,
 } from '@sodax/sdk';
-import { checkAgainstSodax, DEMO_TOKENS, type DemoChain, type DemoToken } from '../tokens';
+import { checkAgainstSodax, DEMO_TOKENS, isEvmChain, type DemoChain, type DemoToken } from '../tokens';
 import { minOutput } from '../swap/limits';
 import { ownerMismatch } from '../swap/owner';
 import { getSodax } from './sodax';
@@ -42,6 +43,7 @@ const CHAIN_KEYS = {
   stellar: ChainKeys.STELLAR_MAINNET,
   solana: ChainKeys.SOLANA_MAINNET,
   sui: ChainKeys.SUI_MAINNET,
+  sonic: ChainKeys.SONIC_MAINNET,
 } as const satisfies Record<DemoChain, string>;
 
 /** Sodax's chain key for a demo chain. */
@@ -101,6 +103,10 @@ export interface SwapArgs {
   quoted: bigint;
 }
 
+/**
+ * The intent's fields. No partner fee: none is configured (src/sodax/sodax.ts) and no `extras.partnerFee` is passed, so
+ * the quote and the intent are the user's whole amount. The deadline is DEADLINE_SECONDS from now.
+ */
 function intentParams(a: SwapArgs, deadline: bigint) {
   return {
     srcAddress: a.srcAddress,
@@ -116,36 +122,70 @@ function intentParams(a: SwapArgs, deadline: bigint) {
   };
 }
 
-const baseParams = (a: SwapArgs, deadline: bigint): CreateIntentParams<typeof ChainKeys.BASE_MAINNET> => ({
-  srcChainKey: ChainKeys.BASE_MAINNET,
-  dstChainKey: ChainKeys.STELLAR_MAINNET,
-  ...intentParams(a, deadline),
-});
+type SourceKey = (typeof CHAIN_KEYS)['base' | 'stellar' | 'sonic'];
 
-const stellarParams = (a: SwapArgs, deadline: bigint): CreateIntentParams<typeof ChainKeys.STELLAR_MAINNET> => ({
-  srcChainKey: ChainKeys.STELLAR_MAINNET,
-  dstChainKey: ChainKeys.BASE_MAINNET,
-  ...intentParams(a, deadline),
-});
+/** `createIntent`'s params for the pair's two chains (exported for tests). Throws for a source the page doesn't swap from. */
+export function swapParams(a: SwapArgs, deadline: bigint): CreateIntentParams<SourceKey> {
+  const src = a.pair.from.chain;
+  if (src !== 'base' && src !== 'stellar' && src !== 'sonic') throw new Error(`No swaps from ${src} here`);
+  return { srcChainKey: chainKeyOf(src), dstChainKey: chainKeyOf(a.pair.to.chain), ...intentParams(a, deadline) } as CreateIntentParams<SourceKey>;
+}
 
-export type ApprovalResult = { ok: true; needed: false } | { ok: true; needed: true; tx: EvmRawTransaction } | SodaxFailure;
+const deadlineFromNow = (now = Date.now()): bigint => BigInt(Math.floor(now / 1000) + DEADLINE_SECONDS);
 
 /**
- * An ERC-20 input (USDC, EURC on Base) needs an allowance for Sodax's asset manager before the swap. Returns the
- * unsigned `approve` transaction when one is needed. ETH and Stellar inputs need none.
+ * What an ERC-20 input needs before the swap or bridge can be sent. `tx` is the `approve`; `resetTx`, when present,
+ * is an `approve(spender, 0)` that must be mined first (a token that refuses to change one non-zero allowance into
+ * another, USDT-style). Both are unsigned, for Journear to sign on the source chain.
+ */
+export type ApprovalResult =
+  | { ok: true; needed: false }
+  | { ok: true; needed: true; tx: EvmRawTransaction; resetTx?: EvmRawTransaction }
+  | SodaxFailure;
+
+/**
+ * An ERC-20 input on Base (USDC, EURC) or Sonic (wS, USDC, USDT, WETH) needs an allowance before the swap: for Sodax's
+ * asset manager on Base, for the Intents contract on Sonic. Sodax's `isAllowanceValid` checks it (its source part,
+ * `isSourceAllowanceValid`, is private in @sodax/sdk 2.4.0) and, when it falls short, `buildApproveTxs` builds the
+ * approval: the raw form of `swaps.approve`, which on its own returns one transaction and can't carry the reset to 0.
+ * Gas tokens (ETH, S) and Stellar inputs need none. Nothing here sets a gas limit (Sonic charges for unused gas).
  */
 export async function checkApproval(a: SwapArgs): Promise<ApprovalResult> {
-  if (a.pair.from.kind !== 'erc20') return { ok: true, needed: false };
+  if (a.pair.from.kind !== 'erc20' || !isEvmChain(a.pair.from.chain)) return { ok: true, needed: false };
   const sodax = await getSodax();
-  const params = baseParams(a, BigInt(Math.floor(Date.now() / 1000) + DEADLINE_SECONDS));
+  const params = swapParams(a, deadlineFromNow());
   const valid = await sodax.swaps.isAllowanceValid({ params, raw: true });
   if (!valid.ok) return failed(valid.error);
   if (valid.value) return { ok: true, needed: false };
-  const tx = await sodax.swaps.approve({ params, raw: true });
-  if (!tx.ok) return failed(tx.error);
-  // raw: true on an EVM spoke is the unsigned transaction (a hash only with raw: false).
-  if (typeof tx.value !== 'object') return failed(new Error('Sodax returned no approval transaction'));
-  return { ok: true, needed: true, tx: tx.value };
+  const txs = await sodax.swaps.buildApproveTxs({ params, raw: true });
+  if (!txs.ok) return failed(txs.error);
+  return approvalFrom(txs.value as { approveTx?: unknown; resetTx?: unknown });
+}
+
+/** Sodax's `{ resetTx?, approveTx }` as an ApprovalResult; anything that isn't an unsigned EVM transaction is a failure. */
+export function approvalFrom(txs: { approveTx?: unknown; resetTx?: unknown }): ApprovalResult {
+  const isTx = (t: unknown): t is EvmRawTransaction => typeof t === 'object' && t !== null && typeof (t as { data?: unknown }).data === 'string';
+  if (!isTx(txs.approveTx)) return failed(new Error('Sodax returned no approval transaction'));
+  if (txs.resetTx !== undefined && !isTx(txs.resetTx)) return failed(new Error('Sodax returned an unreadable reset transaction'));
+  return txs.resetTx ? { ok: true, needed: true, tx: txs.approveTx, resetTx: txs.resetTx } : { ok: true, needed: true, tx: txs.approveTx };
+}
+
+/**
+ * Sends an approval with the source chain's provider: the reset first when there is one, waiting for it to be mined,
+ * then the approve. Call it in the click: the first Journear window opens in that click; the second follows once the
+ * reset lands. Resolves with the approve's hash and whether it succeeded.
+ */
+export async function sendApproval(approval: { tx: EvmRawTransaction; resetTx?: EvmRawTransaction }, wallet: IEvmWalletProvider): Promise<{ hash: string; ok: boolean; resetHash?: string }> {
+  const mined = (r: { status?: unknown }) => r.status === 'success' || r.status === '0x1';
+  let resetHash: string | undefined;
+  if (approval.resetTx) {
+    resetHash = await wallet.sendTransaction(approval.resetTx);
+    const r = await wallet.waitForTransactionReceipt(resetHash as `0x${string}`);
+    if (!mined(r)) return { hash: resetHash, ok: false, resetHash };
+  }
+  const hash = await wallet.sendTransaction(approval.tx);
+  const r = await wallet.waitForTransactionReceipt(hash);
+  return { hash, ok: mined(r), ...(resetHash ? { resetHash } : {}) };
 }
 
 export interface BuiltSwap {
@@ -155,7 +195,10 @@ export interface BuiltSwap {
   /** The addresses it was built for: it pays from `srcAddress` and delivers to `dstAddress`. */
   srcAddress: string;
   dstAddress: string;
-  /** What the source wallet sends: a call to Sodax's asset manager (Base), or an assembled Soroban transaction (Stellar). */
+  /**
+   * What the source wallet sends: a call to Sodax's asset manager (Base), to the Intents contract (Sonic), or an
+   * assembled Soroban transaction (Stellar). Sodax builds it without a gas limit, and it is sent as built.
+   */
   tx: EvmRawTransaction | StellarRawTransaction;
   intent: Intent;
   intentHash: string;
@@ -173,11 +216,8 @@ export type BuildResult = { ok: true; swap: BuiltSwap } | SodaxFailure;
  */
 export async function buildSwap(a: SwapArgs): Promise<BuildResult> {
   const sodax = await getSodax();
-  const deadline = BigInt(Math.floor(Date.now() / 1000) + DEADLINE_SECONDS);
-  const r =
-    a.pair.from.chain === 'base'
-      ? await sodax.swaps.createIntent({ params: baseParams(a, deadline), raw: true })
-      : await sodax.swaps.createIntent({ params: stellarParams(a, deadline), raw: true });
+  const deadline = deadlineFromNow();
+  const r = await sodax.swaps.createIntent({ params: swapParams(a, deadline), raw: true });
   if (!r.ok) return failed(r.error);
   const { tx, intent, relayData } = r.value;
   return {
@@ -227,16 +267,25 @@ export function checkBuiltFor(built: BuiltSwap, owner: { srcAddress: string; dst
 export interface SwapWallets {
   base: IEvmWalletProvider;
   stellar: SodaxStellarProvider;
+  sonic: IEvmWalletProvider;
+}
+
+/** The provider that signs on an EVM chain of the page (Base or Sonic). */
+export function evmWallet(chain: DemoChain, wallets: Pick<SwapWallets, 'base' | 'sonic'>): IEvmWalletProvider {
+  if (chain === 'base') return wallets.base;
+  if (chain === 'sonic') return wallets.sonic;
+  throw new Error(`No EVM wallet for ${chain}`);
 }
 
 /**
- * Sends a built swap or bridge with Hana's Sodax provider for its chain. Call it in the click handler, before any await: the
- * provider opens Hana's approval window synchronously. Resolves with the source-chain transaction hash.
+ * Sends a built swap or bridge with Hana's Sodax provider for its chain, exactly as Sodax built it (no gas limit added:
+ * the SDK fills it from eth_estimateGas, unpadded). Call it in the click handler, before any await: the provider opens
+ * Hana's approval window synchronously. Resolves with the source-chain transaction hash.
  */
 export function sendSwap(built: Pick<BuiltSwap, 'chain' | 'tx'>, wallets: SwapWallets): Promise<string> {
-  return built.chain === 'base'
-    ? wallets.base.sendTransaction(built.tx as EvmRawTransaction)
-    : wallets.stellar.signAndSendTransaction(built.tx as StellarRawTransaction);
+  return built.chain === 'stellar'
+    ? wallets.stellar.signAndSendTransaction(built.tx as StellarRawTransaction)
+    : evmWallet(built.chain, wallets).sendTransaction(built.tx as EvmRawTransaction);
 }
 
 export type SubmitResult = { ok: true; via: 'backend' | 'relay' } | SodaxFailure;
@@ -323,8 +372,12 @@ export async function swapStatus(chain: DemoChain, srcTxHash: string): Promise<S
   return { stage, source: 'solver', raw: SolverIntentStatusCode[s] ?? String(s), hubTxHash: r.value.dstTxHash, fillTxHash: r.value.data.fill_tx_hash };
 }
 
-/** The transaction that delivered the output on the destination chain, once the solver has filled the intent. */
+/**
+ * The transaction that delivered the output on the destination chain, once the solver has filled the intent. A swap to
+ * Sonic is paid out by the fill itself, on Sonic (Sodax's hub), so that is the delivery.
+ */
 export async function deliveryTx(dstChain: DemoChain, fillTxHash: string): Promise<string | null> {
+  if (dstChain === 'sonic') return fillTxHash;
   const sodax = await getSodax();
   const r = await sodax.swaps.getSolvedIntentPacket({ chainId: chainKeyOf(dstChain), fillTxHash, timeout: 60_000 });
   return r.ok ? r.value.dst_tx_hash : null;
