@@ -846,7 +846,7 @@ function swapBlockers(a: {
   limitRead: LimitState | null;
 }): string[] {
   const out: string[] = [];
-  if (!a.offered) out.push('This pair isn’t offered right now: pick another.');
+  if (!a.offered) out.push('This pair isn’t available right now. Pick another.');
   if (!a.addresses) out.push('Sign in (step 1), or preview an address above.');
   for (const t of [a.from, a.to]) {
     const p = a.problems?.get(t.id);

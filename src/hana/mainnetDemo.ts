@@ -168,8 +168,8 @@ export interface RefusalText {
  */
 export const bridgeRefusalBody = (symbol: string | undefined): string =>
   symbol === 'USDT'
-    ? 'Journear can’t check this bridge yet. Nothing was signed and nothing moved. USDT can only be bridged here, so try again later.'
-    : 'Journear can’t check this bridge yet. Nothing was signed and nothing moved. To move USDC now, choose Swap above.';
+    ? 'Nothing was signed and nothing moved. USDT can only be bridged here, so try again later.'
+    : 'Nothing was signed and nothing moved. To move USDC now, choose Swap above.';
 
 /**
  * Hana's mainnet refusal (errors.ts MAINNET_REFUSAL_REASONS) in plain words, given what the page knows of the demo.
@@ -219,7 +219,7 @@ export function refusalText(error: unknown, view: DemoView, chain: DemoChain, fl
       if (flow === 'bridge')
         return {
           tone: 'error',
-          title: 'Journear couldn’t value this bridge.',
+          title: 'Journear can’t check this bridge yet.',
           body: bridgeRefusalBody(symbol),
           info,
         };

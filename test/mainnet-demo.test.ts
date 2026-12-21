@@ -124,16 +124,16 @@ describe('refusalText: a bridge Journear can’t value yet', () => {
 
   it('USDC: says plainly that the bridge can’t be checked yet, and offers Swap', () => {
     const t = refusalText(unknown, on, 'base', 'bridge', 'USDC')!;
-    expect(t.title).toBe('Journear couldn’t value this bridge.');
-    expect(t.body).toBe('Journear can’t check this bridge yet. Nothing was signed and nothing moved. To move USDC now, choose Swap above.');
+    expect(t.title).toBe('Journear can’t check this bridge yet.');
+    expect(t.body).toBe('Nothing was signed and nothing moved. To move USDC now, choose Swap above.');
     // With no token named (older callers), the USDC line.
     expect(refusalText(unknown, on, 'base', 'bridge')!.body).toBe(t.body);
   });
 
   it('USDT: bridge-only, so no Swap to offer: try again later', () => {
     const t = refusalText(unknown, on, 'arbitrum', 'bridge', 'USDT')!;
-    expect(t.title).toBe('Journear couldn’t value this bridge.');
-    expect(t.body).toBe('Journear can’t check this bridge yet. Nothing was signed and nothing moved. USDT can only be bridged here, so try again later.');
+    expect(t.title).toBe('Journear can’t check this bridge yet.');
+    expect(t.body).toBe('Nothing was signed and nothing moved. USDT can only be bridged here, so try again later.');
     expect(t.body).not.toMatch(/Swap/);
   });
 

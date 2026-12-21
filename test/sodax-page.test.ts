@@ -82,7 +82,7 @@ const TRACKING: Tracking = {
 };
 
 const USDT_PAIR = { from: 'base:USDT', to: 'arbitrum:USDT' };
-const NOT_OFFERED = 'This pair isn’t offered right now: pick another.';
+const NOT_OFFERED = 'This pair isn’t available right now. Pick another.';
 
 beforeEach(() => {
   state.view = { demo: demo([8453, 42161, 146]), known: true };
