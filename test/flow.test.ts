@@ -111,9 +111,14 @@ describe('pickDestination: the destination picker', () => {
 
 describe('resetsPair: a pair whose route closed goes back to the default', () => {
   it('resets a pair no longer offered, but not while it is being tracked', () => {
-    expect(resetsPair(false, null)).toBe(true);
-    expect(resetsPair(false, { phase: 'watching' })).toBe(false);
-    expect(resetsPair(true, null)).toBe(false);
-    expect(resetsPair(true, { phase: 'watching' })).toBe(false);
+    expect(resetsPair(false, null, false)).toBe(true);
+    expect(resetsPair(false, { phase: 'watching' }, false)).toBe(false);
+    expect(resetsPair(true, null, false)).toBe(false);
+    expect(resetsPair(true, { phase: 'watching' }, false)).toBe(false);
+  });
+
+  it('nor while Journear’s window is open for it (approve or send in flight, not tracked yet)', () => {
+    expect(resetsPair(false, null, true)).toBe(false);
+    expect(resetsPair(true, null, true)).toBe(false);
   });
 });

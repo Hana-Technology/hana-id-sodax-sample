@@ -92,6 +92,7 @@ export function pickSource(current: PickedPair, from: DemoChain, chains: readonl
 
 /**
  * Whether the form goes back to its default pair: when the pair is no longer offered (a route's gate shut), but not while
- * a transaction of it is being tracked (the form is locked then; "New swap" ends the tracking, and the reset follows).
+ * a transaction of it is being tracked (the form is locked then; "New swap" ends the tracking, and the reset follows),
+ * nor while Journear's window is open for it (`inFlight`: an approve or a send whose result the page still needs).
  */
-export const resetsPair = (offered: boolean, tracking: unknown): boolean => !offered && tracking === null;
+export const resetsPair = (offered: boolean, tracking: unknown, inFlight: boolean): boolean => !offered && tracking === null && !inFlight;

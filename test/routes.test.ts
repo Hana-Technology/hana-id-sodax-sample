@@ -252,3 +252,10 @@ describe('a route with more than one gate', () => {
     expect(isOffered(t('solana:USDC'), t('stellar:USDC'), chains, ['sodax-solana-bridge'], 'bridge')).toBe(false);
   });
 });
+
+describe('the page’s starting pair', () => {
+  it('Base ETH → Stellar USDC is offered with every gate shut (a closed pair resets to it, so it must never be gated)', () => {
+    expect(isOffered(t('base:ETH'), t('stellar:USDC'))).toBe(true);
+    expect(isOffered(t('base:ETH'), t('stellar:USDC'), PAGE_CHAINS, [])).toBe(true);
+  });
+});

@@ -301,10 +301,14 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
   // The route gates open now: the USDT bridge once Journear lists USDT, read from the SDK (no code change when it does).
   const usdtOpen = usdtBridgeOpen(demoView);
   const open = useMemo(() => (usdtOpen ? [USDT_GATE] : []), [usdtOpen]);
+  // Building and sending.
+  const prepare = useAction<Prepared>();
+  const approve = useAction<{ hash: string; ok: boolean; resetHash?: string }>();
+  const send = useAction<string>();
   // A pair the page no longer offers (the USDT bridge closed again) goes back to the start, during render so it never
-  // shows; one being tracked stays (locked, Send off) until "New swap", then goes back too.
+  // shows; one being tracked, or with Journear's window open (approve or send), stays (Send off) until it is done.
   const offered = isOffered(from, to, PAGE_CHAINS, open);
-  if (resetsPair(offered, tracker.tracking)) {
+  if (resetsPair(offered, tracker.tracking, send.running || approve.running)) {
     setFromId(START.from);
     setToId(START.to);
     setAmountText('');
@@ -336,10 +340,6 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
   const max = walletMax !== null && limitMax !== null && limitMax < walletMax ? limitMax : walletMax;
   const minHint = fromPrice !== undefined ? amountForUsd(SODAX_MIN_USD_HINT, from.decimals, fromPrice) : null;
 
-  // Building and sending.
-  const prepare = useAction<Prepared>();
-  const approve = useAction<{ hash: string; ok: boolean; resetHash?: string }>();
-  const send = useAction<string>();
   const [expired, setExpired] = useState(false);
   const [ownerProblem, setOwnerProblem] = useState<string | null>(null);
   const sent = tracker.tracking !== null;

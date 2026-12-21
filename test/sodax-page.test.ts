@@ -12,6 +12,10 @@ const state = vi.hoisted(() => ({
   view: { demo: null, known: false } as DemoView,
   gateOpen: false,
   tracking: null as Tracking | null,
+  /** Which of the page's actions are in flight (Journear's window open): 'approve', 'send'. */
+  running: [] as string[],
+  /** The page's useAction calls in this render, in order: prepare, approve, send (counted from the tracker call). */
+  actionCalls: 0,
 }));
 
 vi.stubGlobal(
@@ -31,14 +35,25 @@ vi.mock('../src/hana/mainnetDemo', async (importOriginal) => ({
   usdtBridgeOpen: () => state.gateOpen,
 }));
 
+vi.mock('../src/ui/useAction', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../src/ui/useAction')>();
+  const names = ['prepare', 'approve', 'send'];
+  return {
+    ...real,
+    useAction: <T>() => {
+      const action = real.useAction<T>();
+      const name = names[state.actionCalls++];
+      return name && state.running.includes(name) ? { ...action, running: true } : action;
+    },
+  };
+});
+
 vi.mock('../src/swap/useSwapTracker', () => ({
-  useSwapTracker: () => ({
-    tracking: state.tracking,
-    start: () => {},
-    reset: () => {},
-    keepWatching: () => {},
-    baselineOf: () => undefined,
-  }),
+  // Called once per render of the page, before its actions: restart their count.
+  useSwapTracker: () => {
+    state.actionCalls = 0;
+    return { tracking: state.tracking, start: () => {}, reset: () => {}, keepWatching: () => {}, baselineOf: () => undefined };
+  },
 }));
 
 const { HanaProvider } = await import('@hana-id/react');
@@ -88,6 +103,7 @@ beforeEach(() => {
   state.view = { demo: demo([8453, 42161, 146]), known: true };
   state.gateOpen = false;
   state.tracking = null;
+  state.running = [];
 });
 
 describe('the Sodax page: the form with the USDT gate open and shut', () => {
@@ -129,6 +145,18 @@ describe('the Sodax page: the form with the USDT gate open and shut', () => {
     state.gateOpen = true;
     expect(render(USDT_PAIR)).not.toContain(NOT_OFFERED);
   });
+
+  for (const action of ['send', 'approve']) {
+    it(`gate shut while the ${action} is in Journear’s window (not tracked yet): the pair stays, so its result isn’t lost`, () => {
+      state.running = [action];
+      const html = render(USDT_PAIR);
+      expect(html).toContain('You receive, on Arbitrum');
+      expect(html).toContain(NOT_OFFERED);
+      // Once it is done (and not tracked), the reset follows.
+      state.running = [];
+      expect(render(USDT_PAIR)).toContain('You receive, on Stellar');
+    });
+  }
 });
 
 describe('the Sodax page on a chain Journear’s demo doesn’t sign on', () => {
