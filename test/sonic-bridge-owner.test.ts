@@ -1,11 +1,11 @@
 // The click's owner check (checkBridgeBuiltFor) on USDC bridges to and from Sonic, with what @sodax/sdk 2.4.0 itself
 // builds: the hub calls from `sodax.bridge.buildBridgeData` and the source transaction from its spoke `deposit` (raw;
 // Base's with its simulation skipped). Built offline: fetch is blocked, so nothing reaches an RPC.
-import { ChainKeys, encodeAddress, Sodax, type EvmRawTransaction, type RelayExtraData } from '@sodax/sdk';
+import { ChainKeys, encodeAddress, Sodax, SodaTokens, type EvmRawTransaction, type RelayExtraData } from '@sodax/sdk';
 import { decodeAbiParameters, decodeFunctionData, encodeAbiParameters, encodeFunctionData, parseAbi, parseAbiParameters, type Hex } from 'viem';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { checkBridgeBuiltFor, type BuiltBridge } from '../src/sodax/bridge';
-import { SONIC_USDC, SONIC_WALLET_ROUTER, sonicRouteMismatch } from '../src/swap/owner';
+import { HUB_ASSET_MANAGER, SODA_USDC_VAULT, SONIC_USDC, SONIC_WALLET_ROUTER, sonicRouteMismatch, USDC_HUB, usdcBridgeTemplate } from '../src/swap/owner';
 import { tokenById } from '../src/tokens';
 
 vi.stubGlobal(
@@ -47,6 +47,7 @@ function built(chain: 'base' | 'sonic' | 'stellar', dstChain: 'base' | 'sonic' |
     amountIn: AMOUNT,
     srcToken,
     delivered: AMOUNT,
+    ...(chain === 'sonic' ? { routerWallet: hubWallet } : {}),
   };
 }
 
@@ -98,9 +99,14 @@ describe('the SDK’s own Sonic bridges pass the click’s check', () => {
   });
 
   it('to Sonic from Stellar: the same last call, read from the payload the Soroban transaction carries', () => {
-    const stellarTx = Buffer.concat([Buffer.from('xdr-before'), Buffer.from(toSonic.relayData.payload.slice(2), 'hex'), Buffer.from('after')]).toString('base64');
     const G = 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN';
-    const b: BuiltBridge = { ...toSonic, chain: 'stellar', srcAddress: G, tx: { from: G, data: stellarTx } as unknown as BuiltBridge['tx'] };
+    const from = find(ChainKeys.STELLAR_MAINNET, 'USDC');
+    const to = find(ChainKeys.SONIC_MAINNET, 'USDC');
+    // 5,000,000 stroops is 0.5 USDC: 500,000 on Sonic.
+    const p = { srcChainKey: ChainKeys.STELLAR_MAINNET, dstChainKey: ChainKeys.SONIC_MAINNET, srcAddress: G, srcToken: from.address, amount: AMOUNT, dstToken: to.address, recipient: EVM };
+    const payload = sodax.bridge.buildBridgeData(p as never, from, to, undefined) as Hex;
+    const stellarTx = Buffer.concat([Buffer.from('xdr-before'), Buffer.from(payload.slice(2), 'hex'), Buffer.from('after')]).toString('base64');
+    const b: BuiltBridge = { ...toSonic, chain: 'stellar', srcAddress: G, delivered: 500_000n, relayData: { ...toSonic.relayData, payload }, tx: { from: G, data: stellarTx } as unknown as BuiltBridge['tx'] };
     expect(checkBridgeBuiltFor(b, { srcAddress: G, dstAddress: EVM })).toBeNull();
   });
 });
@@ -181,3 +187,82 @@ describe('a tampered bridge to Sonic is refused', () => {
     expect(checkBridgeBuiltFor({ ...toSonic, tx: { ...(toSonic.tx as EvmRawTransaction), data: '0xdeadbeef' } }, owner)).toMatch(/doesn’t carry/);
   });
 });
+
+describe('the hub-call template, pinned to the SDK', () => {
+  it('holds the vault, the hub asset manager and each network’s USDC hub asset equal to @sodax/sdk 2.4.0', () => {
+    expect(SODA_USDC_VAULT).toBe((SodaTokens as unknown as Record<string, { address: string }>).sodaUSDC!.address);
+    expect(HUB_ASSET_MANAGER).toBe(sodax.bridge.hubProvider.chainConfig.addresses.assetManager);
+    const keys = { base: ChainKeys.BASE_MAINNET, stellar: ChainKeys.STELLAR_MAINNET, sonic: ChainKeys.SONIC_MAINNET };
+    for (const [chain, key] of Object.entries(keys)) {
+      const t = find(key, 'USDC') as unknown as { hubAsset: string; vault: string; decimals: number };
+      expect(USDC_HUB[chain]).toEqual({ hubAsset: t.hubAsset, decimals: t.decimals });
+      expect(t.vault).toBe(SODA_USDC_VAULT);
+    }
+  });
+
+  it('is byte for byte what buildBridgeData makes, for every pair of the page’s networks', () => {
+    const G = 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN';
+    const keys = { base: ChainKeys.BASE_MAINNET, stellar: ChainKeys.STELLAR_MAINNET, sonic: ChainKeys.SONIC_MAINNET } as const;
+    for (const src of ['base', 'stellar', 'sonic'] as const)
+      for (const dst of ['base', 'stellar', 'sonic'] as const) {
+        if (src === dst) continue;
+        const from = find(keys[src], 'USDC');
+        const to = find(keys[dst], 'USDC');
+        const recipient = dst === 'stellar' ? G : EVM;
+        const p = { srcChainKey: keys[src], dstChainKey: keys[dst], srcAddress: src === 'stellar' ? G : EVM, srcToken: from.address, amount: 1_234_567n, dstToken: to.address, recipient };
+        const sdk = sodax.bridge.buildBridgeData(p as never, from, to, undefined);
+        const mine = usdcBridgeTemplate(src, dst, encodeAddress(keys[dst], recipient), 1_234_567n);
+        expect(mine?.payload.toLowerCase(), `${src} → ${dst}`).toBe(sdk.toLowerCase());
+      }
+    expect(usdcBridgeTemplate('sonic', 'solana', EVM, 1n)).toBeNull();
+    expect(usdcBridgeTemplate('sonic', 'sonic', EVM, 1n)).toBeNull();
+  });
+});
+
+describe('Sonic bridges whose hub calls differ from the template are refused', () => {
+  const VAULT_ABI = parseAbi(['function deposit(address token, uint256 amount)', 'function withdraw(address token, uint256 amount)']);
+  const HUB_PAY = parseAbi(['function transfer(address token, bytes to, uint256 amount, bytes data)']);
+  const OTHER_VAULT = '0x9999999999999999999999999999999999999999';
+  const hub = (b: BuiltBridge): Call[] => decodeAbiParameters(CALLS, b.relayData.payload as Hex)[0].map(([addr, value, data]) => ({ addr, value, data }));
+  /** The bridge with these hub calls, carried consistently: in the route from Sonic, inside the deposit from Base. */
+  const withHub = (b: BuiltBridge, calls: Call[]): BuiltBridge => {
+    const payload = encodeAbiParameters(CALLS, [calls.map((c) => [c.addr, c.value, c.data] as const)]);
+    const next = { ...b, relayData: { ...b.relayData, payload } };
+    return b.chain === 'sonic' ? withRoute(next, [routeCalls(b)[0]!, ...calls]) : { ...next, tx: { ...(b.tx as EvmRawTransaction), data: `0x00${payload.slice(2)}` as Hex } };
+  };
+  const hubCallsRefused = (b: BuiltBridge) => expect(checkBridgeBuiltFor(b, owner)).toMatch(/hub calls aren’t the ones/);
+
+  for (const which of ['from Sonic', 'to Sonic'] as const) {
+    const pick = () => (which === 'from Sonic' ? fromSonic : toSonic);
+
+    it(`${which}: the SDK's own calls pass, and an extra middle call is refused`, () => {
+      const b = pick();
+      expect(checkBridgeBuiltFor(withHub(b, hub(b)), owner)).toBeNull();
+      const calls = hub(b);
+      hubCallsRefused(withHub(b, [...calls.slice(0, 2), { addr: SODA_USDC_VAULT, value: 0n, data: encodeFunctionData({ abi: ERC20, functionName: 'transfer', args: [OTHER, 1n] }) }, ...calls.slice(2)]));
+    });
+
+    it(`${which}: a wrong withdrawal amount, a wrong delivered amount, a wrong vault`, () => {
+      const b = pick();
+      const calls = hub(b);
+      const w = decodeFunctionData({ abi: VAULT_ABI, data: calls[2]!.data }).args as readonly [Hex, bigint];
+      hubCallsRefused(withHub(b, [calls[0]!, calls[1]!, { ...calls[2]!, data: encodeFunctionData({ abi: VAULT_ABI, functionName: 'withdraw', args: [w[0], w[1] - 1n] }) }, calls[3]!]));
+      hubCallsRefused({ ...b, delivered: b.delivered + 1n });
+      const payout = which === 'to Sonic'
+        ? encodeFunctionData({ abi: ERC20, functionName: 'transfer', args: [EVM, AMOUNT - 1n] })
+        : encodeFunctionData({ abi: HUB_PAY, functionName: 'transfer', args: [USDC_HUB.base!.hubAsset as Hex, encodeAddress(ChainKeys.BASE_MAINNET, EVM) as Hex, AMOUNT - 1n, '0x'] });
+      hubCallsRefused(withHub(b, [...calls.slice(0, 3), { ...calls[3]!, data: payout }]));
+      hubCallsRefused(withHub(b, calls.map((c) => (same(c.addr, SODA_USDC_VAULT) ? { ...c, addr: OTHER_VAULT } : c))));
+    });
+  }
+
+  it('from Sonic: a router wallet other than the one the page read, even when the build and the route agree on it', () => {
+    const calls = routeCalls(fromSonic);
+    const moved = withRoute({ ...fromSonic, relayData: { ...fromSonic.relayData, address: OTHER } }, [{ ...calls[0]!, data: pull(EVM, OTHER, AMOUNT) }, ...calls.slice(1)]);
+    expect(moved.routerWallet).toBe(ROUTER_WALLET);
+    expect(checkBridgeBuiltFor(moved, owner)).not.toBeNull();
+    expect(checkBridgeBuiltFor({ ...fromSonic, routerWallet: undefined }, owner)).not.toBeNull();
+  });
+});
+
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();

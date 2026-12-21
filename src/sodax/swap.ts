@@ -307,6 +307,9 @@ export function sendSwap(built: Pick<BuiltSwap, 'chain' | 'tx'>, wallets: SwapWa
  * How Sodax got the sent transaction: its backend took it, this page relayed it, or (`hub`) it was sent on Sonic, Sodax's
  * hub, so there was nothing to relay (a swap: the page asked the solver itself; a bridge: nothing to submit at all).
  */
+/** How long a Sonic swap's receipt is waited for before the solver is asked (Sonic's blocks take about a second). */
+export const SONIC_RECEIPT_TIMEOUT_MS = 120_000;
+
 export type SubmitResult = { ok: true; via: 'backend' | 'relay' | 'hub' } | SodaxFailure;
 
 /**
@@ -315,8 +318,9 @@ export type SubmitResult = { ok: true; via: 'backend' | 'relay' | 'hub' } | Soda
  * take it, the client-side relay (`relayTxAndWaitPacket`, then `postExecution`). Both are idempotent.
  *
  * A swap sent on Sonic is already on the hub: there is no packet to relay, so after a backend miss the page waits for
- * its receipt (`swaps.spoke.verifyTxHash`) and asks the solver with that very hash (`postExecution`), as the SDK's own
- * fallback does for a hub source.
+ * the transaction to be mined on Sonic (`waitForTransactionReceipt` on the SDK's hub client; `swaps.spoke.verifyTxHash`
+ * answers true at once for an EVM chain in 2.4.0, so it doesn't wait) and, only once it succeeded, asks the solver with
+ * that very hash (`postExecution`).
  */
 export async function submitToSodax(built: BuiltSwap, srcTxHash: string, srcAddress: string): Promise<SubmitResult> {
   const sodax = await getSodax();
@@ -330,9 +334,14 @@ export async function submitToSodax(built: BuiltSwap, srcTxHash: string, srcAddr
   });
   if (submitted.ok && submitted.value.success) return { ok: true, via: 'backend' };
   if (built.chain === 'sonic') {
-    const landed = await sodax.swaps.spoke.verifyTxHash({ txHash: srcTxHash, chainKey: srcChainKey });
-    if (!landed.ok) return failed(landed.error);
-    if (!landed.value) return failed(new Error('The Sonic transaction didn’t succeed.'));
+    let status: string;
+    try {
+      const receipt = await sodax.swaps.hubProvider.publicClient.waitForTransactionReceipt({ hash: srcTxHash as `0x${string}`, timeout: SONIC_RECEIPT_TIMEOUT_MS });
+      status = receipt.status;
+    } catch (e) {
+      return failed(e);
+    }
+    if (status !== 'success') return failed(new Error('The Sonic transaction didn’t succeed, so it wasn’t handed to the solver.'));
     const posted = await sodax.swaps.postExecution({ intent_tx_hash: srcTxHash as `0x${string}` });
     return posted.ok ? { ok: true, via: 'hub' } : failed(posted.error);
   }

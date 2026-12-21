@@ -147,6 +147,8 @@ export interface BuiltBridge {
   amountIn: bigint;
   /** The token it spends on the source (Sodax's address for it). */
   srcToken: string;
+  /** From Sonic: the user's router wallet, read on its own (not from the build), for the click's check. */
+  routerWallet?: string;
   /** Exactly what the recipient gets, in the destination token's decimals. */
   delivered: bigint;
 }
@@ -169,6 +171,14 @@ export async function buildBridge(a: BridgeArgs): Promise<BridgeBuildResult> {
   }
   const r = await sodax.bridge.createBridgeIntent({ params: bridgeParams(a), raw: true });
   if (!r.ok) return failed(r.error);
+  let routerWallet: string | undefined;
+  if (a.pair.from.chain === 'sonic') {
+    try {
+      routerWallet = await sodax.bridge.hubProvider.getUserHubWalletAddress(a.srcAddress as `0x${string}`, chainKeyOf('sonic'));
+    } catch (e) {
+      return failed(e);
+    }
+  }
   return {
     ok: true,
     bridge: {
@@ -181,6 +191,7 @@ export async function buildBridge(a: BridgeArgs): Promise<BridgeBuildResult> {
       relayData: r.value.relayData,
       amountIn: a.amountIn,
       srcToken: a.pair.from.sodaxAddress,
+      ...(routerWallet ? { routerWallet } : {}),
       delivered: bridgeOutput(a.amountIn, a.pair.from.decimals, a.pair.to.decimals),
     },
   };
@@ -210,6 +221,8 @@ export function checkBridgeBuiltFor(built: BuiltBridge, owner: { srcAddress: str
       hubWallet: built.relayData.address,
       srcToken: built.srcToken,
       amount: built.amountIn,
+      delivered: built.delivered,
+      routerWallet: built.routerWallet,
     },
     { srcAddress: owner.srcAddress, encodedDst },
   );

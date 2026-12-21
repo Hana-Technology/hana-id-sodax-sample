@@ -346,7 +346,7 @@ describe('the USDC bridge, both ways', () => {
     expect(sodax.bridge.isAllowanceValid).toHaveBeenCalledWith({ params: bridgeParams(a), raw: true });
     expect(sodax.bridge.buildApproveTxs).toHaveBeenCalledWith({ params: bridgeParams(a), raw: true });
     const r = await buildBridge(a);
-    expect(r).toMatchObject({ ok: true, bridge: { chain: 'sonic', dstChain: 'base', delivered: 5_000_000n, tx: { data: '0xroute' } } });
+    expect(r).toMatchObject({ ok: true, bridge: { chain: 'sonic', dstChain: 'base', delivered: 5_000_000n, tx: { data: '0xroute' }, routerWallet: ROUTER_WALLET } });
     expect(sodax.bridge.createBridgeIntent).toHaveBeenCalledWith({ params: bridgeParams(a), raw: true });
   });
 
@@ -413,7 +413,7 @@ describe('a send from Sonic after Sodax’s backend doesn’t take it', () => {
 
   beforeEach(() => {
     Object.assign(sodax.swaps, {
-      spoke: { verifyTxHash: vi.fn(async () => ({ ok: true, value: true })) },
+      hubProvider: { publicClient: { waitForTransactionReceipt: vi.fn(async () => ({ status: 'success' })) } },
       postExecution: vi.fn(async () => ({ ok: true, value: {} })),
       relayerApiEndpoint: 'https://relayer.example',
     });
@@ -425,15 +425,23 @@ describe('a send from Sonic after Sodax’s backend doesn’t take it', () => {
     });
   });
 
-  it('a swap: no spoke relay; waits for the receipt, then asks the solver with that hash', async () => {
+  it('a swap: no spoke relay; waits for the Sonic receipt, then asks the solver with that hash', async () => {
+    const wait = (sodax.swaps as any).hubProvider.publicClient.waitForTransactionReceipt;
+    const order: string[] = [];
+    wait.mockImplementation(async () => (order.push('receipt'), { status: 'success' }));
+    (sodax.swaps as any).postExecution.mockImplementation(async () => (order.push('post'), { ok: true, value: {} }));
     await expect(submitToSodax(builtSwap('sonic'), '0xsonictx', EVM)).resolves.toEqual({ ok: true, via: 'hub' });
     expect(h.relay).not.toHaveBeenCalled();
-    expect((sodax.swaps as any).spoke.verifyTxHash).toHaveBeenCalledWith({ txHash: '0xsonictx', chainKey: ChainKeys.SONIC_MAINNET });
+    expect(wait).toHaveBeenCalledWith({ hash: '0xsonictx', timeout: 120_000 });
     expect((sodax.swaps as any).postExecution).toHaveBeenCalledWith({ intent_tx_hash: '0xsonictx' });
+    expect(order).toEqual(['receipt', 'post']);
   });
 
-  it('a swap whose Sonic transaction failed is not handed to the solver', async () => {
-    (sodax.swaps as any).spoke.verifyTxHash.mockResolvedValue({ ok: true, value: false });
+  it('a swap whose Sonic transaction reverted, or whose receipt never came, is not handed to the solver', async () => {
+    const wait = (sodax.swaps as any).hubProvider.publicClient.waitForTransactionReceipt;
+    wait.mockResolvedValue({ status: 'reverted' });
+    await expect(submitToSodax(builtSwap('sonic'), '0xsonictx', EVM)).resolves.toMatchObject({ ok: false });
+    wait.mockRejectedValue(new Error('Timed out while waiting for transaction'));
     await expect(submitToSodax(builtSwap('sonic'), '0xsonictx', EVM)).resolves.toMatchObject({ ok: false });
     expect((sodax.swaps as any).postExecution).not.toHaveBeenCalled();
   });
@@ -453,7 +461,7 @@ describe('a send from Sonic after Sodax’s backend doesn’t take it', () => {
 
   it('says so in the hand-off step', () => {
     const t0 = (flow: 'swap' | 'bridge') => ({ flow, submit: { status: 'done', result: { ok: true, via: 'hub' } } }) as unknown as Tracking;
-    expect(handOffLine(t0('swap'), false).text).toBe('Sent on Sonic, Sodax’s hub: this page asked the solver to fill it.');
-    expect(handOffLine(t0('bridge'), true).text).toBe('Sent on Sonic, Sodax’s hub: nothing to relay.');
+    expect(handOffLine(t0('swap'), false).text).toBe('Sent on Sonic. Asked the solver to fill it.');
+    expect(handOffLine(t0('bridge'), true).text).toBe('Sent on Sonic. Nothing to relay.');
   });
 });

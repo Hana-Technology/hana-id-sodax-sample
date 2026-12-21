@@ -734,8 +734,14 @@ and Stellar, and the USDC bridge both ways. Sonic ⇄ Solana and Sonic ⇄ Sui a
   - *From Sonic*: two Sonic transactions. First `approve` of the user's own router wallet (`sodax.bridge.isAllowanceValid`,
     then `bridge.buildApproveTxs`). Then the router's `route` (`sodax.bridge.createBridgeIntent`), which the click
     decodes: sent to Sodax's router with no S, first call `transferFrom(user, router wallet, amount)` on the USDC, then
-    exactly the hub calls just checked (`sonicRouteMismatch`). It is submitted nowhere: `route` runs those calls on
+    exactly the hub calls just checked (`sonicRouteMismatch`). The router wallet is read on its own when the bridge is
+    built (`hubProvider.getUserHubWalletAddress`), and the build's `relayData.address` and the `transferFrom` must both
+    name it. It is submitted nowhere: `route` runs those calls on
     the hub itself, so the page follows Sodax's status and the destination balance.
+  - Every bridge, Base and Stellar included: its hub calls must be byte for byte the SDK's `buildBridgeData` template
+    with no partner fee (`usdcBridgeTemplate`): approve and deposit into the sodaUSDC vault, withdraw the destination's
+    hub asset at the 18-decimal amount, then the payout of exactly the amount the page shows. The vault, the hub asset
+    manager and each network's USDC hub asset are pinned and held equal to the SDK's config by test.
   - USDC only. **USDT** is decided (D1214: Base and Arbitrum USDT, with direct Base ⇄ Arbitrum moves) but not signed
     by Journear yet; adding it is `'USDT'` in `BRIDGE_SYMBOLS` (`src/tokens.ts`), Base's USDT token, and its rows in
     `src/swap/routes.ts`.
@@ -744,8 +750,11 @@ and Stellar, and the USDC bridge both ways. Sonic ⇄ Solana and Sonic ⇄ Sui a
   a Sonic swap, the router wallet for a Sonic bridge, the asset manager on Base (`approvalMismatch`). `isAllowanceValid`
   also checks that the receiving side is ready (a Stellar trustline, say), so it can ask for an approval that isn't
   strictly needed; it is still exact, so that costs one signature and nothing more.
-- **A swap sent on Sonic** after Sodax's backend doesn't take it: no relay (it is already on the hub); the page waits
-  for the receipt and asks the solver with that hash (`postExecution`), as Sodax's own fallback does.
+- **A swap sent on Sonic** after Sodax's backend doesn't take it: no relay (it is already on the hub). The page waits
+  for it to be mined on Sonic (`waitForTransactionReceipt` on the SDK's hub client; in 2.4.0 `spoke.verifyTxHash`
+  answers at once for an EVM chain, so it doesn't wait) and, only if it succeeded, asks the solver with that hash
+  (`postExecution`). The step then says "Sent on Sonic. Asked the solver to fill it."; a bridge from Sonic says "Sent on
+  Sonic. Nothing to relay."
 - **Balances and links**: the Sonic card reads S and each ERC-20's `balanceOf` for the user's EVM address
   (`src/balances/base.ts` `readEvmBalances`); transactions link to SonicScan. "Max" keeps 2 S back for gas.
 - **Pickers**: with three networks the source and destination pickers replace the two-way switch; screen readers read

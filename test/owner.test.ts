@@ -76,13 +76,19 @@ const HUB_AM = '0x60c5681bD1DB4e50735c4cA3386005A4BA4937C0';
 const BASE_HUB = '0x72E852545B024ddCbc5b70C1bCBDAA025164259C';
 const STELLAR_HUB = '0x348007B53F25A9A857aB8eA81ec9E3CCBCf440f2';
 
+/** 1,000,000 of the source's smallest units: 1 USDC from Base (6 decimals), 0.1 USDC from Stellar (7). */
+const BRIDGED = 1_000_000n;
+/** What arrives: 10,000,000 on Stellar (7 decimals) from Base, 100,000 on Base from Stellar. */
+const deliveredFor = (srcHub: string) => (srcHub === BASE_HUB ? 10_000_000n : 100_000n);
+
 function bridgePayload(srcHub: string, dstHub: string, encodedRecipient: string): Hex {
-  const amount = 1_000_000n;
+  const amount = BRIDGED;
+  const w = amount * 10n ** (srcHub === BASE_HUB ? 12n : 11n);
   return encodeContractCalls([
     Erc20Service.encodeApprove(srcHub as HubAddress, VAULT as HubAddress, amount),
     EvmVaultTokenService.encodeDeposit(VAULT as HubAddress, srcHub as HubAddress, amount),
-    EvmVaultTokenService.encodeWithdraw(VAULT as HubAddress, dstHub as HubAddress, amount * 10n ** 12n),
-    EvmAssetManagerService.encodeTransfer(dstHub as HubAddress, encodedRecipient as Hex, 10_000_000n, HUB_AM as HubAddress),
+    EvmVaultTokenService.encodeWithdraw(VAULT as HubAddress, dstHub as HubAddress, w),
+    EvmAssetManagerService.encodeTransfer(dstHub as HubAddress, encodedRecipient as Hex, deliveredFor(srcHub), HUB_AM as HubAddress),
   ]);
 }
 
@@ -107,9 +113,9 @@ function builtBridge(chain: 'base' | 'stellar', from: string, payload: Hex, data
     dstAddress: '',
     tx: { from, to: '0x0', value: 0n, data } as BuiltBridge['tx'],
     relayData: { address: '0x', payload } as RelayExtraData,
-    amountIn: 0n,
+    amountIn: BRIDGED,
     srcToken: '0x',
-    delivered: 0n,
+    delivered: deliveredFor(chain === 'base' ? BASE_HUB : STELLAR_HUB),
   };
 }
 
@@ -164,7 +170,28 @@ describe('checkBridgeBuiltFor: a built bridge belongs only to the signed-in wall
     expect(checkBridgeBuiltFor(builtBridge('base', EVM, baseToStellar, baseTxData(baseToStellar)), { srcAddress: EVM, dstAddress: 'not-an-address' })).toMatch(/couldn’t be checked/);
   });
 
+  it('refuses hub calls that differ from the SDK’s template: an extra call, another vault, another withdrawal or payout', () => {
+    const recipient = encodeAddress(ChainKeys.STELLAR_MAINNET, G);
+    const approve = Erc20Service.encodeApprove(BASE_HUB as HubAddress, VAULT as HubAddress, BRIDGED);
+    const deposit = EvmVaultTokenService.encodeDeposit(VAULT as HubAddress, BASE_HUB as HubAddress, BRIDGED);
+    const withdraw = (amount: bigint, vault = VAULT) => EvmVaultTokenService.encodeWithdraw(vault as HubAddress, STELLAR_HUB as HubAddress, amount);
+    const payout = (amount: bigint) => EvmAssetManagerService.encodeTransfer(STELLAR_HUB as HubAddress, recipient as Hex, amount, HUB_AM as HubAddress);
+    const OTHER_VAULT = '0x9999999999999999999999999999999999999999';
+    for (const calls of [
+      [approve, deposit, Erc20Service.encodeTransfer(VAULT as HubAddress, OTHER_EVM as HubAddress, 1n), withdraw(10n ** 18n), payout(10_000_000n)],
+      [approve, deposit, withdraw(10n ** 18n - 1n), payout(10_000_000n)],
+      [approve, deposit, withdraw(10n ** 18n), payout(9_999_999n)],
+      [Erc20Service.encodeApprove(BASE_HUB as HubAddress, OTHER_VAULT as HubAddress, BRIDGED), EvmVaultTokenService.encodeDeposit(OTHER_VAULT as HubAddress, BASE_HUB as HubAddress, BRIDGED), withdraw(10n ** 18n, OTHER_VAULT), payout(10_000_000n)],
+    ]) {
+      const payload = encodeContractCalls(calls);
+      expect(checkBridgeBuiltFor(builtBridge('base', EVM, payload, baseTxData(payload)), mine)).toMatch(/hub calls aren’t the ones/);
+    }
+    // The page's delivered amount must be the template's too.
+    expect(checkBridgeBuiltFor({ ...builtBridge('base', EVM, baseToStellar, baseTxData(baseToStellar)), delivered: 10_000_001n }, mine)).toMatch(/hub calls aren’t the ones/);
+  });
+
   it('compares addresses case-insensitively', () => {
-    expect(bridgeOwnerMismatch({ txFrom: EVM.toLowerCase(), txData: baseTxData(baseToStellar), payload: baseToStellar }, { srcAddress: EVM, encodedDst: encodeAddress(ChainKeys.STELLAR_MAINNET, G).toUpperCase().replace('0X', '0x') })).toBeNull();
+    const fields = { chain: 'base', dstChain: 'stellar', amount: BRIDGED, delivered: 10_000_000n };
+    expect(bridgeOwnerMismatch({ txFrom: EVM.toLowerCase(), txData: baseTxData(baseToStellar), payload: baseToStellar, ...fields }, { srcAddress: EVM, encodedDst: encodeAddress(ChainKeys.STELLAR_MAINNET, G).toUpperCase().replace('0X', '0x') })).toBeNull();
   });
 });
