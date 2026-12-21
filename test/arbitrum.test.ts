@@ -131,7 +131,7 @@ beforeEach(() => {
 describe('Arbitrum in the page’s config', () => {
   it('is in createHana’s EVM chains on Offchain Labs’ public RPC (Sodax’s own default; no dRPC)', () => {
     expect(ARBITRUM_MAINNET).toMatchObject({ id: 42161, name: 'Arbitrum', rpcUrl: 'https://arb1.arbitrum.io/rpc', explorer: 'https://arbiscan.io' });
-    const { hana } = buildConfig({ VITE_HANA_PUBLISHABLE_KEY: 'pk_test_abc', VITE_HANA_ENVIRONMENT: 'sandbox-dev' });
+    const { hana } = buildConfig({ VITE_HANA_PUBLISHABLE_KEY: 'pk_test_9fJk2mNpQrStUvWxYz', VITE_HANA_ENVIRONMENT: 'sandbox-dev' });
     expect(hana.evm?.chains).toContainEqual({ id: 42161, rpcUrl: 'https://arb1.arbitrum.io/rpc' });
     expect(ARBITRUM_MAINNET.rpcUrl).not.toMatch(/drpc\.org/);
   });

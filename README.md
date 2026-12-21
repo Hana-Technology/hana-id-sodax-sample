@@ -1,5 +1,17 @@
 # Journear Passport × Sodax integration sample
 
+## Quick start (5 minutes)
+
+You need Node 22.12+ (`nvm use`) and the key and app ID Journear sent you.
+
+```sh
+npm run setup -- --key pk_test_… --app app_…   # writes .env.local, installs
+npm start                                       # page and backend; Ctrl-C stops both
+```
+
+Open http://localhost:5173. The wallet-kit example: the same `npm run setup -- --key pk_test_…` in
+[`examples/sodax-wallet-kit/`](examples/sodax-wallet-kit/), then `npm run dev`.
+
 A small web app that shows, step by step, how a partner adds **Journear Passport** (embedded wallets from a Google or email
 sign-in) to their own app and uses those wallets with the **Sodax SDK**: a cross-chain swap between Base, Arbitrum, Stellar
 and Sonic, any way round, from one of the user's Journear wallets to another, and, for USDC, Sodax's 1:1 stablecoin bridge
@@ -41,7 +53,7 @@ uses `http://localhost:5173` (the address the test app allows), so run one of th
 
 ## Prerequisites
 
-- Node 22 or later and npm.
+- Node 22.12 or later and npm.
 - Chrome, Edge, Firefox or Safari (recent versions), with pop-ups allowed for `http://localhost:5173`.
 - A Journear test app on `sandbox-dev` (Journear creates it for you, below) whose allowed origins include
   `http://localhost:5173`.

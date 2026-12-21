@@ -1,5 +1,6 @@
 // Everything Hana needs to start, in one place: the publishable key and environment from .env.local, and the chains
 // this app signs on. See docs/integration.md section 3 ("Create the client").
+import { isPublishableKey } from '@hana-id/core';
 import { HANA_ENVIRONMENTS, type HanaConfig } from '@hana-id/web';
 
 export const BASE_SEPOLIA = {
@@ -139,7 +140,9 @@ export function buildConfig(env: Pick<ImportMetaEnv, 'VITE_HANA_PUBLISHABLE_KEY'
   };
   let problem: ConfigProblem | null = null;
   if (!publishableKey || publishableKey === 'pk_test_replace_me') problem = { kind: 'missing_key' };
-  else if (!/^pk_(test|live)_[A-Za-z0-9]+$/.test(publishableKey)) problem = { kind: 'bad_key' };
+  // The SDK's own rule (pk_test_ or pk_live_, then 16 to 64 base58 characters), so a mistyped key gets this page's
+  // setup screen rather than the SDK's start-up error.
+  else if (!isPublishableKey(publishableKey)) problem = { kind: 'bad_key' };
   else if (!(HANA_ENVIRONMENTS as readonly string[]).includes(environment)) problem = { kind: 'unknown_env', env: environment };
   return { hana, problem };
 }

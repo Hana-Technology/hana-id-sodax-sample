@@ -5,9 +5,12 @@
   "description": "A sample partner app integrating Journear Passport, formerly Hana ID (embedded wallets from social login) and Sodax, on testnet.",
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.12"
   },
+  "packageManager": "npm@10.9.0",
   "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "start": "node scripts/start.mjs",
     "dev": "vite",
     "server": "tsx --env-file-if-exists=.env.local server/index.ts",
     "build": "tsc -b && vite build",
