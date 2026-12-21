@@ -38,6 +38,7 @@ describe('demoRules and demoAllows', () => {
     expect(demoRules(DEMO)).toEqual({
       networks: ['Base (8453)', 'Stellar (public network)'],
       base: true,
+      arbitrum: false,
       stellar: true,
       sonic: false,
       capUsd: 9.99,

@@ -1,13 +1,14 @@
-// Sodax's stablecoin bridge between Base, Stellar and Sonic: USDC on one chain for USDC on the other, 1:1, through a
-// shared vault on Sodax's hub (Sonic). A bridge to Sonic ends with a plain USDC transfer on Sonic to the user's EVM
-// address; a bridge from Sonic is two Sonic transactions: an approval of the user's own router wallet, then the router's
+// Sodax's stablecoin bridge between Base, Arbitrum, Stellar and Sonic: USDC on one chain for USDC on the other, 1:1,
+// through a shared vault on Sodax's hub (Sonic), and USDT between Base, Arbitrum and Sonic the same way through Sodax's
+// USDT vault (offered only once Journear lists USDT: src/swap/routes.ts USDT_GATE). A bridge to Sonic ends with a plain
+// transfer of the token on Sonic to the user's EVM address; a bridge from Sonic is two Sonic transactions: an approval of the user's own router wallet, then the router's
 // `route` call (S6 plan 3.9). There is no solver, no intent and no deadline. Every function here except the send (which
 // is `sendSwap`, shared with swaps) is a Sodax read or builds an unsigned transaction.
 //
 // The order a page follows, mirroring swap.ts:
 // 1. bridgeLimit()                    how much Sodax's vault can move right now
-// 2. checkBridgeApproval()            USDC on Base needs an allowance for Sodax's asset manager, on Sonic for the
-//                                     user's router wallet; Stellar needs none
+// 2. checkBridgeApproval()            the token on Base or Arbitrum needs an allowance for Sodax's asset manager
+//                                     there, on Sonic for the user's router wallet; Stellar needs none
 // 3. buildBridge()                    createBridgeIntent({ raw: true }): the exact transaction, built BEFORE the click
 // 4. sendSwap()                       in the click, synchronously: Hana's approval window opens in that click
 // 5. submitBridge()                   hands the sent transaction to Sodax's relay (backend first, client relay fallback)
@@ -37,7 +38,7 @@ import { isEvmChain, type DemoChain } from '../tokens';
 import { canBridge } from '../swap/routes';
 import { isSodaxTransportFailure, noteSodaxAnswered, noteSodaxFailure, SODAX_UNAVAILABLE_CODE, sodaxCooldownLeft, sodaxUnavailableMessage } from './cooldown';
 import { getSodax } from './sodax';
-import { approvalFrom, chainKeyOf, checkedApproval, failed, type ApprovalResult, type SodaxFailure, type SubmitResult, type SwapPair } from './swap';
+import { approvalFrom, assetManagerOf, chainKeyOf, checkedApproval, failed, isSourceChain, type ApprovalResult, type SodaxFailure, type SourceChain, type SubmitResult, type SwapPair } from './swap';
 
 export interface BridgeArgs {
   pair: SwapPair;
@@ -55,7 +56,7 @@ function intentParams(a: BridgeArgs) {
   return { srcAddress: a.srcAddress, srcToken: a.pair.from.sodaxAddress, amount: a.amountIn, dstToken: a.pair.to.sodaxAddress, recipient: a.dstAddress };
 }
 
-type SourceKey = ReturnType<typeof chainKeyOf<'base' | 'stellar' | 'sonic'>>;
+type SourceKey = ReturnType<typeof chainKeyOf<SourceChain>>;
 
 /**
  * `createBridgeIntent`'s params for the pair's two chains, with no partner fee (none is configured, and no
@@ -63,7 +64,7 @@ type SourceKey = ReturnType<typeof chainKeyOf<'base' | 'stellar' | 'sonic'>>;
  */
 export function bridgeParams(a: BridgeArgs): CreateBridgeIntentParams<SourceKey> {
   const src = a.pair.from.chain;
-  if (src !== 'base' && src !== 'stellar' && src !== 'sonic') throw new Error(`No bridges from ${src} here`);
+  if (!isSourceChain(src)) throw new Error(`No bridges from ${src} here`);
   return { srcChainKey: chainKeyOf(src), dstChainKey: chainKeyOf(a.pair.to.chain), ...intentParams(a) } as CreateBridgeIntentParams<SourceKey>;
 }
 
@@ -99,8 +100,8 @@ export async function bridgeLimit(pair: SwapPair): Promise<BridgeLimitResult> {
 }
 
 /**
- * USDC on Base or Sonic needs an allowance before the bridge: on Base for Sodax's asset manager (an allowance from an
- * earlier swap counts: same spender), on Sonic for the user's own router wallet (not the swap's spender, so a swap's
+ * USDC or USDT on Base, Arbitrum or Sonic needs an allowance before the bridge: on Base and Arbitrum for Sodax's asset
+ * manager there (an allowance from an earlier swap counts: same spender), on Sonic for the user's own router wallet (not the swap's spender, so a swap's
  * allowance doesn't count). Sodax's `bridge.isAllowanceValid` checks it; `bridge.buildApproveTxs` builds the approval,
  * with a reset to 0 first when the token needs one (the raw form of `bridge.approve`). A Stellar source needs none:
  * Sodax's approve would build a trustline instead, so it is never called for one.
@@ -115,11 +116,11 @@ export async function checkBridgeApproval(a: BridgeArgs): Promise<ApprovalResult
   const txs = await sodax.bridge.buildApproveTxs({ params, raw: true });
   if (!txs.ok) return failed(txs.error);
   // The bridge's spender: on Sonic the user's own router wallet (the SDK's hub provider derives it, and has it cached from
-  // the call above), on Base the asset manager.
+  // the call above), on Base and Arbitrum the asset manager there.
   const spender =
     a.pair.from.chain === 'sonic'
       ? await sodax.bridge.hubProvider.getUserHubWalletAddress(a.srcAddress as `0x${string}`, chainKeyOf('sonic'))
-      : sodax.config.getChainConfig(chainKeyOf('base')).addresses.assetManager;
+      : assetManagerOf(sodax, a.pair.from.chain);
   return checkedApproval(approvalFrom(txs.value as { approveTx?: unknown; resetTx?: unknown }), { owner: a.srcAddress, token: a.pair.from.sodaxAddress, spender, amount: a.amountIn });
 }
 
@@ -138,7 +139,7 @@ export interface BuiltBridge {
   srcAddress: string;
   dstAddress: string;
   /**
-   * What the source wallet sends: a call to Sodax's asset manager (Base), the router's `route` (Sonic), or an assembled
+   * What the source wallet sends: a call to Sodax's asset manager (Base, Arbitrum), the router's `route` (Sonic), or an assembled
    * Soroban transaction (Stellar), with no gas limit added.
    */
   tx: EvmRawTransaction | StellarRawTransaction;
@@ -147,6 +148,8 @@ export interface BuiltBridge {
   amountIn: bigint;
   /** The token it spends on the source (Sodax's address for it). */
   srcToken: string;
+  /** Its symbol, which picks the vault: USDC (absent: USDC) or USDT. */
+  symbol?: string;
   /** From Sonic: the user's router wallet, read on its own (not from the build), for the click's check. */
   routerWallet?: string;
   /** Exactly what the recipient gets, in the destination token's decimals. */
@@ -191,6 +194,7 @@ export async function buildBridge(a: BridgeArgs): Promise<BridgeBuildResult> {
       relayData: r.value.relayData,
       amountIn: a.amountIn,
       srcToken: a.pair.from.sodaxAddress,
+      symbol: a.pair.from.symbol,
       ...(routerWallet ? { routerWallet } : {}),
       delivered: bridgeOutput(a.amountIn, a.pair.from.decimals, a.pair.to.decimals),
     },
@@ -220,6 +224,7 @@ export function checkBridgeBuiltFor(built: BuiltBridge, owner: { srcAddress: str
       txValue: evm ? BigInt(evm.value) : undefined,
       hubWallet: built.relayData.address,
       srcToken: built.srcToken,
+      symbol: built.symbol,
       amount: built.amountIn,
       delivered: built.delivered,
       routerWallet: built.routerWallet,

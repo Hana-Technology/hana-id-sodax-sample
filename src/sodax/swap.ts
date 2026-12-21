@@ -1,11 +1,11 @@
-// The Sodax swap this sample shows: between Base, Stellar and Sonic, any way round, from the user's Hana wallet on one
+// The Sodax swap this sample shows: between Base, Arbitrum, Stellar and Sonic, any way round, from the user's Hana wallet on one
 // chain to their Hana wallet on the other. Every function here except `sendSwap` is a Sodax read or builds an unsigned
 // transaction; `sendSwap` hands a built transaction to Hana's Sodax provider (src/sodax/providers.ts).
 //
 // The order a page follows (and why):
 // 1. quote()                      read-only; needs no wallet
-// 2. checkApproval()              an ERC-20 on Base or Sonic needs an allowance first (Base: Sodax's asset manager;
-//                                 Sonic: the Intents contract), sometimes after a reset to 0
+// 2. checkApproval()              an ERC-20 on Base, Arbitrum or Sonic needs an allowance first (Base and Arbitrum:
+//                                 Sodax's asset manager there; Sonic: the Intents contract), sometimes after a reset to 0
 // 3. buildSwap()                  createIntent({ raw: true }): the exact transaction, built BEFORE the click
 // 4. sendSwap()                   in the click, synchronously: Hana's approval window opens in that click
 // 5. submitToSodax()              hands the sent transaction to Sodax's relay (backend first, client relay fallback)
@@ -40,6 +40,7 @@ export const DEADLINE_SECONDS = 10 * 60;
 
 const CHAIN_KEYS = {
   base: ChainKeys.BASE_MAINNET,
+  arbitrum: ChainKeys.ARBITRUM_MAINNET,
   stellar: ChainKeys.STELLAR_MAINNET,
   solana: ChainKeys.SOLANA_MAINNET,
   sui: ChainKeys.SUI_MAINNET,
@@ -122,12 +123,16 @@ function intentParams(a: SwapArgs, deadline: bigint) {
   };
 }
 
-type SourceKey = (typeof CHAIN_KEYS)['base' | 'stellar' | 'sonic'];
+/** The chains the page swaps and bridges from. */
+export type SourceChain = 'base' | 'arbitrum' | 'stellar' | 'sonic';
+export const isSourceChain = (chain: DemoChain): chain is SourceChain => chain === 'base' || chain === 'arbitrum' || chain === 'stellar' || chain === 'sonic';
+
+type SourceKey = (typeof CHAIN_KEYS)[SourceChain];
 
 /** `createIntent`'s params for the pair's two chains (exported for tests). Throws for a source the page doesn't swap from. */
 export function swapParams(a: SwapArgs, deadline: bigint): CreateIntentParams<SourceKey> {
   const src = a.pair.from.chain;
-  if (src !== 'base' && src !== 'stellar' && src !== 'sonic') throw new Error(`No swaps from ${src} here`);
+  if (!isSourceChain(src)) throw new Error(`No swaps from ${src} here`);
   return { srcChainKey: chainKeyOf(src), dstChainKey: chainKeyOf(a.pair.to.chain), ...intentParams(a, deadline) } as CreateIntentParams<SourceKey>;
 }
 
@@ -144,8 +149,8 @@ export type ApprovalResult =
   | SodaxFailure;
 
 /**
- * An ERC-20 input on Base (USDC, EURC) or Sonic (wS, USDC, USDT, WETH) needs an allowance before the swap: for Sodax's
- * asset manager on Base, for the Intents contract on Sonic. Sodax's `isAllowanceValid` checks it (its source part,
+ * An ERC-20 input on Base (USDC, EURC), Arbitrum (USDC) or Sonic (wS, USDC, USDT, WETH) needs an allowance before the
+ * swap: for Sodax's asset manager on Base or Arbitrum (each chain's own), for the Intents contract on Sonic. Sodax's `isAllowanceValid` checks it (its source part,
  * `isSourceAllowanceValid`, is private in @sodax/sdk 2.4.0) and, when it falls short, `buildApproveTxs` builds the
  * approval: the raw form of `swaps.approve`, which on its own returns one transaction and can't carry the reset to 0.
  * `isAllowanceValid` also checks that both ends can receive (a Stellar trustline, say), so a false can come from that
@@ -161,10 +166,15 @@ export async function checkApproval(a: SwapArgs): Promise<ApprovalResult> {
   if (valid.value) return { ok: true, needed: false };
   const txs = await sodax.swaps.buildApproveTxs({ params, raw: true });
   if (!txs.ok) return failed(txs.error);
-  // The spender Sodax approves for a swap: the Intents contract on Sonic, the asset manager on an EVM spoke.
-  const spender =
-    a.pair.from.chain === 'sonic' ? sodax.config.solver.intentsContract : sodax.config.getChainConfig(chainKeyOf('base')).addresses.assetManager;
+  // The spender Sodax approves for a swap: the Intents contract on Sonic, the source spoke's own asset manager otherwise.
+  const spender = a.pair.from.chain === 'sonic' ? sodax.config.solver.intentsContract : assetManagerOf(sodax, a.pair.from.chain);
   return checkedApproval(approvalFrom(txs.value as { approveTx?: unknown; resetTx?: unknown }), { owner: a.srcAddress, token: a.pair.from.sodaxAddress, spender, amount: a.amountIn });
+}
+
+/** Sodax's asset manager on an EVM spoke (Base, Arbitrum): the spender of its swaps' and bridges' approvals. */
+export function assetManagerOf(sodax: { config: { getChainConfig(key: string): unknown } }, chain: DemoChain): string {
+  if (chain !== 'base' && chain !== 'arbitrum') throw new Error(`No asset manager on ${chain} here`);
+  return (sodax.config.getChainConfig(chainKeyOf(chain)) as { addresses: { assetManager: string } }).addresses.assetManager;
 }
 
 /**
@@ -281,13 +291,15 @@ export function checkBuiltFor(built: BuiltSwap, owner: { srcAddress: string; dst
 
 export interface SwapWallets {
   base: IEvmWalletProvider;
+  arbitrum: IEvmWalletProvider;
   stellar: SodaxStellarProvider;
   sonic: IEvmWalletProvider;
 }
 
-/** The provider that signs on an EVM chain of the page (Base or Sonic). */
-export function evmWallet(chain: DemoChain, wallets: Pick<SwapWallets, 'base' | 'sonic'>): IEvmWalletProvider {
+/** The provider that signs on an EVM chain of the page (Base, Arbitrum or Sonic). */
+export function evmWallet(chain: DemoChain, wallets: Pick<SwapWallets, 'base' | 'arbitrum' | 'sonic'>): IEvmWalletProvider {
   if (chain === 'base') return wallets.base;
+  if (chain === 'arbitrum') return wallets.arbitrum;
   if (chain === 'sonic') return wallets.sonic;
   throw new Error(`No EVM wallet for ${chain}`);
 }

@@ -7,7 +7,7 @@ describe('buildConfig', () => {
     expect(problem).toBeNull();
     expect(hana.environment).toBe('sandbox-dev');
     expect(hana.evm?.defaultChainId).toBe(84532);
-    expect(hana.evm?.chains.map((c) => c.id)).toEqual([84532, 8453, 146]);
+    expect(hana.evm?.chains.map((c) => c.id)).toEqual([84532, 8453, 42161, 146]);
     expect(hana.stellar?.networkPassphrase).toBe('Test SDF Network ; September 2015');
     expect(hana.announce, 'the session chip speaks for sign-in, not the SDK as well').toBe(false);
   });

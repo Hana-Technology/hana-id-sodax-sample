@@ -291,7 +291,7 @@ export const MAINNET_REFUSAL_REASONS: ReadonlySet<string> = new Set([
 const REASON_HINTS: Record<string, string> = {
   '4900:signed_out': SIGNED_OUT_HINT,
   mainnet_not_allowed:
-    'This is a test app (pk_test_ key): Journear signs for test networks only (and, under Journear’s mainnet demo, Base, Sonic and Stellar) and refused before signing.',
+    'This is a test app (pk_test_ key): Journear signs for test networks only (and, under Journear’s mainnet demo, Base, Arbitrum, Sonic and Stellar) and refused before signing.',
   mainnet_demo_over_cap: 'Over Journear’s mainnet demo limit per transaction (fee included). Nothing was signed: try a smaller amount.',
   mainnet_demo_unknown_call: 'Journear’s mainnet demo can’t tell how much this request could move, so it refused before signing.',
   mainnet_demo_wrong_destination: 'Journear’s mainnet demo refused before signing: this would send funds to a wallet that isn’t yours.',

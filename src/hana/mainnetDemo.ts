@@ -1,8 +1,9 @@
 // Hana's sandbox "mainnet demo" for this app, as the SDK reports it: `useMainnetDemo()` gives `{ demo, known }`
 // (docs/integration.md section 12, "Test and live keys"). `known` is false until `hana.ready` resolves, so a null `demo`
 // then means "not known yet", and after it "off". These helpers are pure, so they are unit-tested.
+import { knownToken } from '@hana-id/core';
 import type { MainnetDemo } from '@hana-id/web';
-import { BASE_MAINNET, SONIC_MAINNET, STELLAR_PUBNET } from './config';
+import { ARBITRUM_MAINNET, BASE_MAINNET, SONIC_MAINNET, STELLAR_PUBNET } from './config';
 import { describeError, type ErrorInfo } from './errors';
 import type { FlowMode } from '../swap/flow';
 import { CHAIN_NAMES, type DemoChain } from '../tokens';
@@ -26,6 +27,8 @@ export interface DemoRules {
   /** The mainnets Hana signs on for this app, for display: "Base (8453)", "Stellar (public network)". */
   networks: string[];
   base: boolean;
+  /** Whether the demo names Arbitrum (42161): only ever told to SDK 0.9.0 and later. */
+  arbitrum: boolean;
   stellar: boolean;
   /** Whether the demo names Sonic (146): only ever told to SDK 0.10.0 and later. */
   sonic: boolean;
@@ -44,9 +47,10 @@ export interface DemoRules {
 
 export function demoRules(demo: MainnetDemo): DemoRules {
   const base = demo.evmChains.includes(BASE_MAINNET.id);
+  const arbitrum = demo.evmChains.includes(ARBITRUM_MAINNET.id);
   const sonic = demo.evmChains.includes(SONIC_MAINNET.id);
   const stellar = demo.stellarNetworkPassphrase === STELLAR_PUBNET.networkPassphrase;
-  const evmName = (id: number) => (id === BASE_MAINNET.id ? BASE_MAINNET.name : id === SONIC_MAINNET.id ? SONIC_MAINNET.name : 'EVM chain');
+  const evmName = (id: number) => [BASE_MAINNET, ARBITRUM_MAINNET, SONIC_MAINNET].find((c) => c.id === id)?.name ?? 'EVM chain';
   const networks = [
     ...demo.evmChains.map((id) => `${evmName(id)} (${id})`),
     ...(stellar ? [`${STELLAR_PUBNET.name} (public network)`] : []),
@@ -55,6 +59,7 @@ export function demoRules(demo: MainnetDemo): DemoRules {
   return {
     networks,
     base,
+    arbitrum,
     stellar,
     sonic,
     capUsd,
@@ -74,22 +79,59 @@ export function demoRules(demo: MainnetDemo): DemoRules {
 }
 
 /**
- * Whether Hana's demo signs on `chain` for this app: true or false, or null while it can't tell. Sonic is true only
- * when the demo names 146, which Journear tells SDK 0.10.0 and later only. Solana and Sui are false: the SDK this page
+ * Whether Hana's demo signs on `chain` for this app: true or false, or null while it can't tell. Arbitrum is true only
+ * when the demo names 42161, which Journear tells SDK 0.9.0 and later only; Sonic only when it names 146, which
+ * Journear tells SDK 0.10.0 and later only. Solana and Sui are false: the SDK this page
  * is on (0.8.0) reports no Solana or Sui mainnet demo, and the page offers no route from them (src/swap/routes.ts); P6
  * and P7 of M7 read it from the preview SDK.
  */
 export function demoAllows(view: DemoView, chain: DemoChain): boolean | null {
   if (view.demo) {
     const rules = demoRules(view.demo);
-    return chain === 'base' ? rules.base : chain === 'stellar' ? rules.stellar : chain === 'sonic' ? rules.sonic : false;
+    return chain === 'base' ? rules.base : chain === 'arbitrum' ? rules.arbitrum : chain === 'stellar' ? rules.stellar : chain === 'sonic' ? rules.sonic : false;
   }
   return view.known ? false : null;
 }
 
 /**
+ * The three USDT tokens of the USDT bridge, by chain id: Sonic's, Base's and Arbitrum's (src/tokens.ts; Journear's
+ * BRIDGE_USDT in core mainnet-demo.ts).
+ */
+export const BRIDGE_USDT: readonly { chainId: number; address: string }[] = [
+  { chainId: SONIC_MAINNET.id, address: '0x6047828dc181963ba44974801FF68e538dA5eaF9' },
+  { chainId: BASE_MAINNET.id, address: '0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2' },
+  { chainId: ARBITRUM_MAINNET.id, address: '0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9' },
+];
+
+/** Whether the SDK's token list (`knownToken` from `@hana-id/core`) lists this EVM token as USDT with 6 decimals. */
+export const sdkListsUsdt = (chainId: number, address: string): boolean => {
+  const t = knownToken({ kind: 'evm', chainId }, address);
+  return t !== null && t.kind === 'token' && t.symbol === 'USDT' && t.decimals === 6;
+};
+
+/**
+ * Whether Journear signs the USDT bridge for this app, so the page may offer it (src/swap/routes.ts USDT_GATE), read at
+ * runtime from the SDK, as Journear's own rule (core mainnet-demo.ts `allUsdtCleared`, `checkBridgeToken`) has it:
+ * - all three USDT tokens are on the SDK's token list (`listed`; Journear moves each row there from its list awaiting
+ *   the Tech Lead once the issuer's page is checked, and lists USDT in its demo only when all three have moved);
+ * - the demo names Base, Arbitrum and Sonic (the USDT bridge is read only under Sonic's switch, SDK 0.10.0 and later);
+ * - the demo prices USDT (`hana.mainnetDemo.prices.assets.USDT`, SDK 0.10.0 and later, once Journear's side is current).
+ * Any one missing, or the demo off or not known yet: false, and the USDT bridge stays hidden. On the SDK this page is on
+ * (0.8.0) it is always false: no USDT row is listed and the demo never names Arbitrum or Sonic.
+ */
+export function usdtBridgeOpen(view: DemoView, listed: (chainId: number, address: string) => boolean = sdkListsUsdt): boolean {
+  const demo = view.demo;
+  if (!demo) return false;
+  const chains = [BASE_MAINNET.id, ARBITRUM_MAINNET.id, SONIC_MAINNET.id];
+  if (!chains.every((id) => demo.evmChains.includes(id))) return false;
+  const usdt = (demo.prices?.assets as Record<string, unknown> | undefined)?.USDT;
+  if (usdt === undefined || usdt === null) return false;
+  return BRIDGE_USDT.every((t) => listed(t.chainId, t.address));
+}
+
+/**
  * What the "Sign and send with Journear" step says, for a swap or a bridge alike. On a source chain the demo doesn't sign
- * on (Sonic before SDK 0.10.0) it says, before the click, that Journear will refuse.
+ * on (Arbitrum before SDK 0.9.0, Sonic before SDK 0.10.0) it says, before the click, that Journear will refuse.
  */
 export function sendStepLine(a: {
   built: boolean;

@@ -1,16 +1,17 @@
-// Balances on Base and Sonic mainnet, read straight from a public RPC with viem. Read-only, no wallet involved: it works
+// Balances on Base, Arbitrum and Sonic mainnet, read straight from a public RPC with viem. Read-only, no wallet involved: it works
 // for any address, signed in or not. (Hana's `hana.ethereum` forwards reads too, but only to its current chain, and a
 // test app can't switch it to a mainnet chain.)
 import { createPublicClient, erc20Abi, http, type Address, type PublicClient } from 'viem';
-import { base, sonic } from 'viem/chains';
-import { BASE_MAINNET, SONIC_MAINNET } from '../hana/config';
+import { arbitrum, base, sonic } from 'viem/chains';
+import { ARBITRUM_MAINNET, BASE_MAINNET, SONIC_MAINNET } from '../hana/config';
 import { tokensOn, type DemoToken } from '../tokens';
 
-/** The two EVM networks the page reads. */
-export type EvmBalanceChain = 'base' | 'sonic';
+/** The EVM networks the page reads. */
+export type EvmBalanceChain = 'base' | 'arbitrum' | 'sonic';
 
 const clients: Record<EvmBalanceChain, PublicClient> = {
   base: createPublicClient({ chain: base, transport: http(BASE_MAINNET.rpcUrl, { timeout: 15_000, retryCount: 1 }) }) as PublicClient,
+  arbitrum: createPublicClient({ chain: arbitrum, transport: http(ARBITRUM_MAINNET.rpcUrl, { timeout: 15_000, retryCount: 1 }) }) as PublicClient,
   sonic: createPublicClient({ chain: sonic, transport: http(SONIC_MAINNET.rpcUrl, { timeout: 15_000, retryCount: 1 }) }) as PublicClient,
 };
 
@@ -36,4 +37,5 @@ export async function readEvmBalances(chain: EvmBalanceChain, address: string, t
 }
 
 export const readBaseBalances = (address: string, tokens: DemoToken[] = tokensOn('base')): Promise<BaseBalances> => readEvmBalances('base', address, tokens);
+export const readArbitrumBalances = (address: string, tokens: DemoToken[] = tokensOn('arbitrum')): Promise<BaseBalances> => readEvmBalances('arbitrum', address, tokens);
 export const readSonicBalances = (address: string, tokens: DemoToken[] = tokensOn('sonic')): Promise<BaseBalances> => readEvmBalances('sonic', address, tokens);

@@ -3,7 +3,7 @@
 // section 11; the mainnet rules for a test key are section 12.
 //
 // A test key (pk_test_…) signs on mainnet only under Hana's sandbox mainnet demo, which Hana turns on per app:
-// `hana.mainnetDemo` then names the networks (Base 8453, Stellar's public network) and the per-transaction cap. With
+// `hana.mainnetDemo` then names the networks (Base 8453, Arbitrum 42161 from SDK 0.9.0, Stellar's public network) and the per-transaction cap. With
 // it, the SDK lets Base through to the vault and the vault values each request against the cap; without it, every
 // mainnet signature is refused before any window (4100 `mainnet_not_allowed`). src/ui/MainnetNotices.tsx explains
 // each refusal.
@@ -11,7 +11,7 @@ import './polyfills';
 import { createSodaxEvmProvider, createSodaxStellarProvider, type SodaxStellarProvider } from '@hana-id/sodax';
 import type { HanaClient } from '@hana-id/web';
 import type { IEvmWalletProvider } from '@sodax/sdk';
-import { BASE_MAINNET, BASE_SEPOLIA, SONIC_MAINNET, STELLAR_PUBNET } from '../hana/config';
+import { ARBITRUM_MAINNET, BASE_MAINNET, BASE_SEPOLIA, SONIC_MAINNET, STELLAR_PUBNET } from '../hana/config';
 
 /**
  * Base mainnet: the EVM side of the swap, and USDC / EURC approvals. The adapter switches `hana.ethereum` to 8453
@@ -19,6 +19,14 @@ import { BASE_MAINNET, BASE_SEPOLIA, SONIC_MAINNET, STELLAR_PUBNET } from '../ha
  */
 export function baseMainnetProvider(hana: HanaClient): IEvmWalletProvider {
   return createSodaxEvmProvider(hana, { chainId: BASE_MAINNET.id, rpcUrl: BASE_MAINNET.rpcUrl });
+}
+
+/**
+ * Arbitrum One (42161): as Base, the EVM side of swaps and bridges that start there, and USDC approvals. A test key may
+ * switch to it only when 42161 is in `hana.mainnetDemo.evmChains` (SDK 0.9.0 and later).
+ */
+export function arbitrumMainnetProvider(hana: HanaClient): IEvmWalletProvider {
+  return createSodaxEvmProvider(hana, { chainId: ARBITRUM_MAINNET.id, rpcUrl: ARBITRUM_MAINNET.rpcUrl });
 }
 
 /**

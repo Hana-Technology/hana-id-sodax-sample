@@ -5,28 +5,35 @@
 // @sodax/sdk 2.4.0's packaged config and Journear's MAINNET_DEMO (README "Tokens"), and `checkAgainstSodax` compares
 // them with the config packaged in @sodax/sdk when the swap page loads.
 //
+// Arbitrum (42161) has ETH and Circle's USDC (no EURC: Circle has none there that Journear's demo lists), as Journear's
+// MAINNET_DEMO and its known-token list name them, and @sodax/sdk 2.4.0's packaged config lists them.
+//
+// USDT on Base and Arbitrum is bridge-only (`bridgeOnly`): Journear's demo moves it through Sodax's USDT vault and never
+// swaps it, so no swap row pays or receives it. Its addresses are the ones on Journear's token list (awaiting the Tech
+// Lead today) and in @sodax/sdk 2.4.0's packaged config.
+//
 // Sonic (146, Sodax's hub) lists S, wS, USDC, USDT and WETH (S6): addresses and decimals as @sodax/sdk 2.4.0's packaged
 // config and Journear's MAINNET_DEMO list them, read from the chain by the S6 plan (section 2.6). wS is priced as S and
 // WETH as ETH, as Journear's demo prices them.
 //
-// The page shows only PAGE_CHAINS (Base, Stellar and Sonic) until the Tech Lead says which Solana and Sui routes to
+// The page shows only PAGE_CHAINS (Base, Arbitrum, Stellar and Sonic) until the Tech Lead says which Solana and Sui routes to
 // offer (M7 question 3); the Solana and Sui tokens are here for the route table and the balance readers.
 //
 // Pure data and helpers, no SDK import: the Wallet page shows balances without loading the Sodax SDK.
 
-export type DemoChain = 'base' | 'stellar' | 'solana' | 'sui' | 'sonic';
+export type DemoChain = 'base' | 'arbitrum' | 'stellar' | 'solana' | 'sui' | 'sonic';
 
 /** Every chain, in the order the page lists them. */
-export const DEMO_CHAINS: readonly DemoChain[] = ['base', 'stellar', 'sonic', 'solana', 'sui'];
+export const DEMO_CHAINS: readonly DemoChain[] = ['base', 'arbitrum', 'stellar', 'sonic', 'solana', 'sui'];
 
 /**
  * The chains the page shows today: balances, the swap pickers and the token table. Solana and Sui join when the
  * Tech Lead answers which routes to offer (M7 question 3) and the SDK preview is in (P3, P4).
  */
-export const PAGE_CHAINS: readonly DemoChain[] = ['base', 'stellar', 'sonic'];
+export const PAGE_CHAINS: readonly DemoChain[] = ['base', 'arbitrum', 'stellar', 'sonic'];
 
 /** The EVM chains: the user has one address (their EVM address) on all of them. */
-export const EVM_CHAINS: readonly DemoChain[] = ['base', 'sonic'];
+export const EVM_CHAINS: readonly DemoChain[] = ['base', 'arbitrum', 'sonic'];
 export const isEvmChain = (chain: DemoChain): boolean => EVM_CHAINS.includes(chain);
 
 export type TokenKind = 'evm-native' | 'erc20' | 'stellar-native' | 'stellar-asset' | 'solana-native' | 'solana-token' | 'sui-native' | 'sui-coin';
@@ -38,13 +45,18 @@ export interface DemoToken {
   symbol: string;
   name: string;
   /**
-   * The decimals balances and Sodax amounts use: ERC-20 decimals on Base and Sonic, 7 (stroops) for every Stellar asset, the
+   * The decimals balances and Sodax amounts use: ERC-20 decimals on Base, Arbitrum and Sonic, 7 (stroops) for every Stellar asset, the
    * mint's on Solana (9 for SOL: lamports), the coin's on Sui (9 for SUI: MIST).
    */
   decimals: number;
   kind: TokenKind;
-  /** ERC-20 contract on Base or Sonic. */
+  /** ERC-20 contract on Base, Arbitrum or Sonic. */
   contract?: `0x${string}`;
+  /**
+   * Moved only by Sodax's bridge in Journear's demo, never swapped: Base's and Arbitrum's USDT (Journear's
+   * MAINNET_DEMO_SPOKE_USDT). No swap row pays or receives it (src/swap/routes.ts).
+   */
+  bridgeOnly?: true;
   /** Stellar classic asset: code and issuer (a USDC balance needs a trustline to this issuer). */
   assetCode?: string;
   issuer?: string;
@@ -53,7 +65,7 @@ export interface DemoToken {
   /** Coin type on Sui (`package::module::NAME`). */
   coinType?: string;
   /**
-   * The address Sodax uses for the token: 0x0 for ETH and S, the Stellar Asset Contract (C…) for Stellar assets, the System
+   * The address Sodax uses for the token: 0x0 for ETH (Base and Arbitrum) and S, the Stellar Asset Contract (C…) for Stellar assets, the System
    * Program for SOL, the mint for a Solana token, the coin type for Sui coins (SUI in its long form).
    */
   sodaxAddress: string;
@@ -67,6 +79,8 @@ const CIRCLE_USDC = 'https://developers.circle.com/stablecoins/usdc-contract-add
 const CIRCLE_EURC = 'https://developers.circle.com/stablecoins/eurc-contract-addresses';
 /** Sonic's wS, USDT and WETH: no issuer list like Circle's, so the source is Sodax's packaged config and the chain. */
 const SODAX_SONIC = '@sodax/sdk 2.4.0 Sonic swap tokens; name() and decimals() read on Sonic (S6 plan 2.6)';
+/** Base's and Arbitrum's USDT: Journear's token list (awaiting the Tech Lead) and @sodax/sdk 2.4.0's packaged config. */
+const SPOKE_USDT = 'Journear’s token list (KNOWN_TOKENS_AWAITING_TECH_LEAD) and @sodax/sdk 2.4.0’s packaged config';
 
 export const DEMO_TOKENS: readonly DemoToken[] = [
   {
@@ -103,6 +117,55 @@ export const DEMO_TOKENS: readonly DemoToken[] = [
     sodaxAddress: '0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42',
     priceSymbol: 'EURC',
     source: CIRCLE_EURC,
+  },
+  {
+    id: 'base:USDT',
+    chain: 'base',
+    symbol: 'USDT',
+    name: 'Tether USD',
+    decimals: 6,
+    kind: 'erc20',
+    contract: '0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2',
+    sodaxAddress: '0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2',
+    priceSymbol: 'USDT',
+    bridgeOnly: true,
+    source: SPOKE_USDT,
+  },
+  {
+    id: 'arbitrum:ETH',
+    chain: 'arbitrum',
+    symbol: 'ETH',
+    name: 'Ether',
+    decimals: 18,
+    kind: 'evm-native',
+    sodaxAddress: '0x0000000000000000000000000000000000000000',
+    priceSymbol: 'ETH',
+    source: 'Arbitrum’s native gas token',
+  },
+  {
+    id: 'arbitrum:USDC',
+    chain: 'arbitrum',
+    symbol: 'USDC',
+    name: 'USD Coin (Circle)',
+    decimals: 6,
+    kind: 'erc20',
+    contract: '0xaf88d065e77c8cC2239327C5EDb3A432268e5831',
+    sodaxAddress: '0xaf88d065e77c8cC2239327C5EDb3A432268e5831',
+    priceSymbol: 'USDC',
+    source: CIRCLE_USDC,
+  },
+  {
+    id: 'arbitrum:USDT',
+    chain: 'arbitrum',
+    symbol: 'USDT',
+    name: 'Tether USD',
+    decimals: 6,
+    kind: 'erc20',
+    contract: '0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9',
+    sodaxAddress: '0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9',
+    priceSymbol: 'USDT',
+    bridgeOnly: true,
+    source: SPOKE_USDT,
   },
   {
     id: 'stellar:XLM',
@@ -254,7 +317,7 @@ export const DEMO_TOKENS: readonly DemoToken[] = [
 /** The tokens of PAGE_CHAINS: what the page shows today. */
 export const PAGE_TOKENS: readonly DemoToken[] = DEMO_TOKENS.filter((t) => PAGE_CHAINS.includes(t.chain));
 
-export const CHAIN_NAMES: Record<DemoChain, string> = { base: 'Base', stellar: 'Stellar', solana: 'Solana', sui: 'Sui', sonic: 'Sonic' };
+export const CHAIN_NAMES: Record<DemoChain, string> = { base: 'Base', arbitrum: 'Arbitrum', stellar: 'Stellar', solana: 'Solana', sui: 'Sui', sonic: 'Sonic' };
 
 export const tokensOn = (chain: DemoChain): DemoToken[] => DEMO_TOKENS.filter((t) => t.chain === chain);
 
@@ -274,15 +337,14 @@ export const gasToken = (chain: DemoChain): DemoToken => tokensOn(chain).find(is
 
 /**
  * The symbols Sodax's stablecoin bridge carries in this demo, each 1:1 into the same symbol on another chain. Bridgeable
- * tokens share a vault on Sodax's hub (USDC: the sodaUSDC vault, which lists Base's, Stellar's and Sonic's USDC); EURC
- * has a separate vault per chain, and the gas tokens have no counterpart in this demo's list, so those pairs are
- * swap-only.
+ * tokens share a vault on Sodax's hub: USDC the sodaUSDC vault (Base's, Arbitrum's, Stellar's and Sonic's USDC), USDT
+ * the sodaUSDT vault (Base's, Arbitrum's and Sonic's USDT; D1214). EURC has a separate vault per chain, and the gas
+ * tokens have no counterpart in this demo's list, so those pairs are swap-only.
  *
- * USDT is decided (D1214: Base and Arbitrum USDT through the sodaUSDT vault, with direct Base ⇄ Arbitrum moves) but not
- * signed by Journear yet, so it is left off. Adding it is a small change: `'USDT'` here, Base's USDT in DEMO_TOKENS, and
- * its rows in src/swap/routes.ts (`bridge(from, to, [], USDT)`).
+ * Which bridges the page offers is the route table's (src/swap/routes.ts): the USDT rows only once Journear lists USDT
+ * (src/hana/mainnetDemo.ts `usdtBridgeOpen`).
  */
-export const BRIDGE_SYMBOLS: readonly string[] = ['USDC'];
+export const BRIDGE_SYMBOLS: readonly string[] = ['USDC', 'USDT'];
 
 /**
  * Whether Sodax's stablecoin bridge can carry this pair: one of BRIDGE_SYMBOLS on one chain to the same symbol on
@@ -300,7 +362,7 @@ export interface SodaxTokenInfo {
 }
 
 /**
- * Whether Sodax's `address` is the token's: case-insensitive on Base and Sonic (EVM checksums are only a case convention),
+ * Whether Sodax's `address` is the token's: case-insensitive on Base, Arbitrum and Sonic (EVM checksums are only a case convention),
  * exact everywhere else (base58 on Solana and Stellar's strkeys are case-sensitive; Sui coin types are compared as
  * Sodax writes them).
  */

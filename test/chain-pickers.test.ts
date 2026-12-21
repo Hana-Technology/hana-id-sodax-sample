@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { ChainPickers, PICKER_LABELS } from '../src/swap/ChainPickers';
 import type { PickedPair } from '../src/swap/flow';
+import { USDT_GATE } from '../src/swap/routes';
 import { DEMO_CHAINS, tokenById, type DemoChain } from '../src/tokens';
 
 const baseToStellar: PickedPair = { from: tokenById('base:ETH'), to: tokenById('stellar:USDC') };
@@ -51,19 +52,62 @@ describe('ChainPickers with Base and Stellar only (the page before Sonic)', () =
   });
 });
 
-describe('ChainPickers on today’s page (Base, Stellar and Sonic)', () => {
+describe('ChainPickers on today’s page (Base, Arbitrum, Stellar and Sonic)', () => {
   it('shows a source and a destination picker, labelled “From” and “To”', () => {
     const html = render();
     expect(groups(html)).toEqual([PICKER_LABELS.source, PICKER_LABELS.destination]);
-    expect(buttons(html)).toEqual(['Base', 'Stellar', 'Sonic', 'Stellar', 'Sonic']);
+    expect(buttons(html)).toEqual(['Base', 'Arbitrum', 'Stellar', 'Sonic', 'Arbitrum', 'Stellar', 'Sonic']);
     expect(groups(html)).toEqual(['From', 'To']);
     expect(html).not.toContain('wording needed');
   });
 
-  it('lists Sonic as a source with Base and Stellar as its destinations', () => {
+  it('lists Sonic as a source with Base, Arbitrum and Stellar as its destinations', () => {
     const html = render({ pair: { from: tokenById('sonic:S'), to: tokenById('base:ETH') } });
-    expect(buttons(html)).toEqual(['Base', 'Stellar', 'Sonic', 'Base', 'Stellar']);
+    expect(buttons(html)).toEqual(['Base', 'Arbitrum', 'Stellar', 'Sonic', 'Base', 'Arbitrum', 'Stellar']);
     expect(html).toMatch(/aria-pressed="true"[^>]*>Sonic</);
+  });
+
+  it('lists Arbitrum as a source with Base, Stellar and Sonic as its destinations', () => {
+    const html = render({ pair: { from: tokenById('arbitrum:ETH'), to: tokenById('sonic:USDC') } });
+    expect(buttons(html)).toEqual(['Base', 'Arbitrum', 'Stellar', 'Sonic', 'Base', 'Stellar', 'Sonic']);
+    expect(html).toMatch(/aria-pressed="true"[^>]*>Arbitrum</);
+  });
+
+  type Seg = ReactElement<{ chains: DemoChain[]; onPick(c: DemoChain): void }>;
+  const segs = (pair: PickedPair, onPick: (p: PickedPair) => void, open: string[] = []) =>
+    (ChainPickers({ pair, disabled: false, onPick, open }) as ReactElement<{ children: Seg[] }>).props.children;
+
+  it('picking Arbitrum as the source from Base keeps the tokens where Arbitrum has them', () => {
+    const onPick = vi.fn();
+    const [source] = segs({ from: tokenById('base:USDC'), to: tokenById('sonic:USDC') }, onPick);
+    source!.props.onPick('arbitrum');
+    expect(onPick).toHaveBeenCalledWith({ from: tokenById('arbitrum:USDC'), to: tokenById('sonic:USDC') });
+    // EURC has no Arbitrum counterpart: the gas token instead.
+    const [src2] = segs({ from: tokenById('base:EURC'), to: tokenById('stellar:EURC') }, onPick);
+    src2!.props.onPick('arbitrum');
+    expect(onPick).toHaveBeenLastCalledWith({ from: tokenById('arbitrum:ETH'), to: tokenById('stellar:EURC') });
+  });
+
+  it('picking Arbitrum as the destination from Sonic', () => {
+    const onPick = vi.fn();
+    const [, destination] = segs({ from: tokenById('sonic:USDC'), to: tokenById('base:USDC') }, onPick);
+    destination!.props.onPick('arbitrum');
+    expect(onPick).toHaveBeenCalledWith({ from: tokenById('sonic:USDC'), to: tokenById('arbitrum:USDC') });
+  });
+
+  it('with the USDT bridge open, Base’s USDT goes to USDT on the destination picked (and only USDT)', () => {
+    const onPick = vi.fn();
+    const [, destination] = segs({ from: tokenById('base:USDT'), to: tokenById('sonic:USDT') }, onPick, [USDT_GATE]);
+    expect(destination!.props.chains).toEqual(['arbitrum', 'stellar', 'sonic']);
+    destination!.props.onPick('arbitrum');
+    expect(onPick).toHaveBeenCalledWith({ from: tokenById('base:USDT'), to: tokenById('arbitrum:USDT') });
+    // Stellar has no USDT: picking it falls back to a swap of Base's gas token.
+    destination!.props.onPick('stellar');
+    expect(onPick).toHaveBeenLastCalledWith({ from: tokenById('base:ETH'), to: tokenById('stellar:XLM') });
+  });
+
+  it('renders the same networks whether the USDT bridge is open or not (every pair already has a route)', () => {
+    expect(render({ open: [USDT_GATE] })).toBe(render());
   });
 });
 
@@ -71,6 +115,6 @@ describe('ChainPickers with every network (Solana and Sui wait on the Tech Lead)
   it('shows a source and a destination picker, under the same labels', () => {
     const html = render({ chains: DEMO_CHAINS });
     expect(groups(html)).toEqual([PICKER_LABELS.source, PICKER_LABELS.destination]);
-    expect(buttons(html)).toEqual(['Base', 'Stellar', 'Sonic', 'Stellar', 'Sonic', 'Solana', 'Sui']);
+    expect(buttons(html)).toEqual(['Base', 'Arbitrum', 'Stellar', 'Sonic', 'Arbitrum', 'Stellar', 'Sonic', 'Solana', 'Sui']);
   });
 });
