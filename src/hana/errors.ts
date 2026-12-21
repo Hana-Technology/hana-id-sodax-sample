@@ -4,6 +4,8 @@
 // - `hana.ethereum` (EIP-1193) and the Sodax EVM adapter reject with a ProviderRpcError: `code` is always a number and
 //   the Hana code is in `data.code`.
 // - Either way `data.reason` refines the code, and an error that came from Hana's API carries `data.requestId`.
+// - A `4001` from a request whose window was open says why from SDK 0.9.0 (`data.reason`: `rejected`, `window_closed`,
+//   `timed_out`; USER_REJECTED_HINTS). A missing reason is unknown, never a Reject.
 // - A mainnet demo refusal over the cap carries Hana's value of the request and the cap (`data.usd`, `data.capUsd`).
 // Codes and advice follow docs/integration.md section 13 ("Errors") and section 12 ("Test and live keys").
 //
@@ -288,8 +290,23 @@ export const MAINNET_REFUSAL_REASONS: ReadonlySet<string> = new Set([
   'mainnet_demo_unconfirmed',
 ]);
 
+/**
+ * Why a request with Journear's window open wasn't signed (SDK 0.9.0, section 13 "Why a request wasn't signed"): a
+ * `4001`'s `data.reason`. The SDK's own sentence is the same for all three, so the sample words each. A `4001` with no
+ * reason (an older Journear side, or a cause none of the three names) is unknown, never a Reject: it keeps the SDK's
+ * sentence. Keyed by code, since `rejected` and `timed_out` mean other things under other codes.
+ */
+export const USER_REJECTED_HINTS: Readonly<Record<'rejected' | 'window_closed' | 'timed_out', string>> = {
+  rejected: 'You rejected this in Journear. Nothing was signed.',
+  window_closed: 'The Journear window closed before you answered. Nothing was signed.',
+  timed_out: 'No answer in 5 minutes, so it timed out. Nothing was signed.',
+};
+
 const REASON_HINTS: Record<string, string> = {
   '4900:signed_out': SIGNED_OUT_HINT,
+  '4001:rejected': USER_REJECTED_HINTS.rejected,
+  '4001:window_closed': USER_REJECTED_HINTS.window_closed,
+  '4001:timed_out': USER_REJECTED_HINTS.timed_out,
   mainnet_not_allowed:
     'This is a test app (pk_test_ key): Journear signs for test networks only (and, under Journear’s mainnet demo, Base and Stellar) and refused before signing.',
   mainnet_demo_over_cap: 'Over Journear’s mainnet demo limit per transaction (fee included). Nothing was signed: try a smaller amount.',

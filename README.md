@@ -146,7 +146,7 @@ npm run build                   # production build into dist/
 | Variable | Used by | What |
 |---|---|---|
 | `VITE_HANA_PUBLISHABLE_KEY` | page | Your `pk_test_…` key |
-| `VITE_HANA_ENVIRONMENT` | page | `sandbox-dev` (NEAR testnet), the environment this sample uses (`HANA_ENVIRONMENTS` lists what SDK 0.8.0 ships: `sandbox-dev` only) |
+| `VITE_HANA_ENVIRONMENT` | page | `sandbox-dev` (NEAR testnet), the environment this sample uses (`HANA_ENVIRONMENTS` lists what the SDK in `vendor/next/` ships: `sandbox-dev` only) |
 | `VITE_BASE_SEPOLIA_RPC` | page | Optional: your own Base Sepolia RPC (default `https://sepolia.base.org`) |
 | `VITE_BASE_RPC` | page | Optional: your own Base mainnet RPC (default `https://mainnet.base.org`) |
 | `VITE_STELLAR_HORIZON` | page | Optional: your own Stellar mainnet Horizon (default `https://horizon.stellar.org`) |
@@ -237,36 +237,67 @@ same (`src/hana/errors.ts`, `4900:signed_out`). A `disconnect` without a reason 
 
 ## The Journear SDK in `vendor/`
 
-The `@hana-id/*` packages aren't on a registry yet, so Journear sends tarballs of one release and you commit them:
+The `@hana-id/*` packages aren't on a registry yet, so Journear sends tarballs and you commit them. Both apps here use
+a **preview** in `vendor/next/`, until Journear tags 0.10.0:
 
 ```
-vendor/hana-id-core-0.8.0.tgz     always (the others depend on it); @hana-id/core/near: the NEAR borsh codec, nearDelegateNonce
-vendor/hana-id-web-0.8.0.tgz      createHana, the EIP-1193 provider, the Stellar signer, the NEAR signer (hana.near), gas-free EVM actions (hana.evm)
-vendor/hana-id-react-0.8.0.tgz    HanaProvider, useHana, useWallet, useIdentityToken, useEmailSharing, useMainnetDemo
-vendor/hana-id-sodax-0.8.0.tgz    the Sodax wallet providers
-vendor/SHA256SUMS                 check with: (cd vendor && shasum -a 256 -c SHA256SUMS)
+vendor/next/hana-id-core-0.9.0.tgz    always (the others depend on it); @hana-id/core/near: the NEAR borsh codec, nearDelegateNonce
+vendor/next/hana-id-web-0.9.0.tgz     createHana, the EIP-1193 provider, the Stellar, NEAR, Solana and Sui signers, gas-free EVM actions (hana.evm)
+vendor/next/hana-id-react-0.9.0.tgz   HanaProvider, useHana, useWallet, useIdentityToken, useEmailSharing, useMainnetDemo
+vendor/next/hana-id-sodax-0.9.0.tgz   the Sodax wallet providers (and @hana-id/sodax/solana, /sui)
+vendor/next/SHA256SUMS                check with: (cd vendor/next && shasum -a 256 -c SHA256SUMS)
+vendor/hana-id-*-0.8.0.tgz            the 0.8.0 release, with vendor/SHA256SUMS; nothing installs it now
 ```
 
-Check them against Journear's checksums before you commit them (the guide's section 2: `shasum -a 256 *.tgz`).
-`package.json` depends on them by path (`"@hana-id/web": "file:vendor/hana-id-web-0.8.0.tgz"`), so every install gets
-the same bytes, and plain `npm install` installs all four (the guide's `npm install ./hana-id-core-0.8.0.tgz …` lines
-are how you add them to your own app). Install all four together: `@hana-id/web` and `@hana-id/sodax` depend on
+`package.json` depends on them by path (`"@hana-id/web": "file:vendor/next/hana-id-web-0.9.0.tgz"`), so every install
+gets the same bytes, and plain `npm install` installs all four (the guide's `npm install ./hana-id-core-0.9.0.tgz …`
+lines are how you add them to your own app). Install all four together: `@hana-id/web` and `@hana-id/sodax` depend on
 `@hana-id/core`, and npm would otherwise look for it on the registry. `@hana-id/sodax` also needs the `@sodax/types`
-your `@sodax/sdk` pins (2.4.0 here).
+your `@sodax/sdk` pins (2.4.0 here). `test/vendor.test.ts` checks both folders against their `SHA256SUMS` and that both
+apps install the preview's files.
 
-These are SDK **0.8.0**: packed from Journear's hana-id repository at the release tag `sdk-v0.8.0` (commit
-`732c8273`) with its own steps (`pnpm run pack:check`, then `pnpm pack` per package), with `vendor/SHA256SUMS` beside
-them (core `3ec96fe4…`, web `9bdf02e6…`, react `531a390a…`, sodax `2fa59d58…`). 0.8.0 isn't on a registry yet: until
-it is, the files in `vendor/` are the ones to use. Over 0.7.0, `@hana-id/core` gained `dist/removal-text.*`,
-`reviewed-programs.*`, `sodax-deposit.*`, `sodax-hub-assets.*` and `sodax-own-addresses.*`; web, react and sodax have
-the same files.
+**Where the preview came from.** Packed from Journear's hana-id repository, branch `next`, at commit `81288dac7`
+(2026-12-21, not a release), with the release steps (`pnpm run pack:check`, then `pnpm pack` per package):
 
-**`vendor/next/`: a preview, for the wallet-kit example only.** `hana-id-core`, `hana-id-web` and `hana-id-sodax`
-packed the same way from Journear's `next` branch at commit `df2110a9` (2026-12-17, not a release), with their own
-`vendor/next/SHA256SUMS` (core `31c29820…`, web `2a1d4558…`, sodax `178c61e6…`). They add Journear Passport's Solana
-and Sui wallets for Sodax apps (`@hana-id/sodax/solana`, `/sui`) and `hana.sui.publicKey`. Inside they still say
-0.8.0, so tell them from the release by path and checksum, not by version. Only `examples/sodax-wallet-kit` uses
-them (its README, "Solana devnet and Sui testnet"); this app stays on the 0.8.0 release above.
+```
+9063bc2b49aed4c83c6eb7f744a409faab0ed37ae169723d7e933c99de77d3ab  hana-id-core-0.9.0.tgz
+692207fd1e4dc0901ca0e3a79458567f070073e030abb7effd5dca775abec29b  hana-id-web-0.9.0.tgz
+cefef41cfd18cf2a9756389a295796181b2b4817de17a0ba51f8091f84c9e9dc  hana-id-react-0.9.0.tgz
+ff91bd2fd86e5b537a70c1299035582dcd3742e6d26664f88ca2c8e4ce8c50cc  hana-id-sodax-0.9.0.tgz
+```
+
+It holds everything in 0.9.0 and what is coming in 0.10.0 (`network: 'mainnet'` for Solana and Sui, for Journear's own
+demo). Inside it says **0.9.0**, but it is not the 0.9.0 release: tell them apart by path and checksum. That version
+number matters in one place. Journear's vault sends SOL and SUI prices only to an SDK that says 0.10.0 or later, so with
+this preview `hana.mainnetDemo.prices` has no SOL or SUI. The vault still values every request itself, at its own
+prices; only the page's own "Max" and cap check for a Solana or Sui source use Sodax's price instead
+(`src/swap/limits.ts`, `hanaPricing` is null for them). The page offers Base and Stellar only for now, so nothing
+uses that yet.
+
+When 0.10.0 is tagged: put its four tarballs and `SHA256SUMS` in `vendor/`, point `package.json` and
+`examples/sodax-wallet-kit/package.json` at them, remove `vendor/next/`, `npm install` in both, and clear Vite's cache.
+No code changes: the page then gets SOL and SUI prices.
+
+**From 0.8.0 to the preview** (the guide's "Upgrading from 0.8.0 to 0.9.0"). The typecheck and tests passed on the
+preview before any change. What changed here:
+
+- **Why a request wasn't signed.** A `4001` from Journear's window now carries `data.reason`: `rejected`,
+  `window_closed` or `timed_out`. The SDK's sentence is the same for all three, so `src/hana/errors.ts` words each
+  (`USER_REJECTED_HINTS`). A missing reason keeps the SDK's sentence: it means unknown, never a Reject.
+- **Solana and Sui addresses.** `hana.addresses` gains `solana` and `sui`, and `exportKey()` takes them, once Journear
+  switches them on for the environment (off on `sandbox-dev` for now). The Wallet page shows their cards and export
+  buttons only when the session has the address. React's `exportKey` still takes EVM and Stellar only, so the page
+  calls `client.exportKey('solana')` for the others.
+- **A fix found on the way.** The export panel meant to stay quiet when the user closes Journear's window, but checked
+  `rpcCode`, which is empty for a `hana.*` 4001. It now checks the code too (`exportFailureShown`).
+- `test/tokens.test.ts` checks the Solana and Sui tokens against the preview's own `MAINNET_DEMO`
+  (`@hana-id/core/mainnet-demo`) instead of a copy.
+- The wallet-kit example moved from the earlier preview (`next` at `df2110a9`, files named 0.8.0) to this one.
+
+Earlier: 0.8.0, packed at the release tag `sdk-v0.8.0` (commit `732c8273`), still in `vendor/` with
+`vendor/SHA256SUMS` (core `3ec96fe4…`, web `9bdf02e6…`, react `531a390a…`, sodax `2fa59d58…`). Over 0.7.0,
+`@hana-id/core` gained `dist/removal-text.*`, `reviewed-programs.*`, `sodax-deposit.*`, `sodax-hub-assets.*` and
+`sodax-own-addresses.*`.
 
 0.8.0 over 0.7.0 (the guide's 0.8.0 release notes): code written for 0.7.0 builds as it is, and this sample's
 typecheck and tests passed on 0.8.0 before any other change. The one addition is **passkey sign-in**, off until
@@ -825,5 +856,5 @@ src/
   ui/                   presentational pieces (panels, code blocks, notices, copy buttons, theme switch)
 server/                 the identity token backend (Node, jose): verify.ts, app.ts, index.ts
 test/                   unit tests (vitest); fixtures/: recorded Solana and Sui mainnet answers for the readers
-vendor/                 the Journear SDK tarballs (vendor/next/: the preview the wallet-kit example uses)
+vendor/                 the Journear SDK tarballs (vendor/next/: the preview both apps use)
 ```

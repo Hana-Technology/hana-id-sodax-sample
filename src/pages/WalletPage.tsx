@@ -7,6 +7,7 @@ import { BASE_SEPOLIA, NEAR_TESTNET, STELLAR_TESTNET } from '../hana/config';
 import { balanceWei } from '../hana/evm';
 import { stellarTestnetBalance } from '../hana/stellar';
 import { BalancesPanel } from '../balances/BalancesPanel';
+import { accountUrl, EXPLORER_NAMES } from '../balances/links';
 import { useBalances } from '../balances/useBalances';
 import { useProgress } from '../progress';
 import { href } from '../route';
@@ -19,6 +20,7 @@ import { SignInFirst } from '../ui/SignInFirst';
 const ADDRESSES_CODE = `
 const { addresses, supportId } = useHana();
 addresses;  // { stellar: 'G…', evm: '0x…', near: '6e5e…' }
+// SDK 0.9.0: solana and sui too, once Journear has them on.
 supportId;  // 'HANA-XXXX-XXXX' while signed in
 
 // Or per chain, with the signer / EIP-1193 provider:
@@ -41,27 +43,58 @@ client.on('supportIdChanged', (id) => …);
 
 const EXPORT_CODE = `
 // In the click handler, before any await: it opens Journear's window.
-const { exportKey } = useHana();
+const { exportKey, client } = useHana();
 await exportKey('evm'); // or 'stellar'
+await client.exportKey('solana'); // or 'sui' (SDK 0.9.0), 'near'
 
 // Resolves null: no SDK method ever returns a key. Journear shows it in
 // its own window, after a fresh sign-in and a typed confirmation.`;
 
+/** The keys the page offers to export. React's `exportKey` takes EVM and Stellar; Solana and Sui go to the client. */
+export type ExportChain = 'evm' | 'stellar' | 'solana' | 'sui';
+
+const EXPORT_LABELS: Record<ExportChain, string> = { evm: 'EVM', stellar: 'Stellar', solana: 'Solana', sui: 'Sui' };
+
+/** EVM and Stellar always; Solana and Sui only once the session has their address (Journear has them on). */
+export function exportChains(addresses: { solana?: string; sui?: string } | null): ExportChain[] {
+  return ['evm', 'stellar', ...(addresses?.solana ? (['solana'] as const) : []), ...(addresses?.sui ? (['sui'] as const) : [])];
+}
+
+/**
+ * Whether a failed export is worth a notice: not a 4001, which is the user's own Reject or close in Journear's window
+ * (a HanaError's 4001 is its `code`; describeError only sets `rpcCode` when it differs from the code).
+ */
+export function exportFailureShown(e: unknown): boolean {
+  const info = describeError(e);
+  return info.code !== '4001' && info.rpcCode !== 4001;
+}
+
 function ExportPanel() {
-  const { exportKey, supportId } = useHana();
+  const { exportKey, client, addresses, supportId } = useHana();
   const [error, setError] = useState<unknown>(null);
-  const start = (chain: 'evm' | 'stellar') => {
+  const start = (chain: ExportChain) => {
     setError(null);
     // Called straight from the click, so the browser lets Hana open its window.
-    exportKey(chain).catch((e: unknown) => {
-      if (describeError(e).rpcCode !== 4001) setError(e); // 4001: the user closed the window
+    const run = chain === 'evm' || chain === 'stellar' ? exportKey(chain) : client?.exportKey(chain);
+    run?.catch((e: unknown) => {
+      if (exportFailureShown(e)) setError(e);
     });
   };
-  return <ExportPanelView start={start} error={error} supportId={supportId} />;
+  return <ExportPanelView start={start} error={error} supportId={supportId} chains={exportChains(addresses)} />;
 }
 
 /** The export panel without the Hana context: `start` runs in the click. */
-export function ExportPanelView({ start, error, supportId }: { start(chain: 'evm' | 'stellar'): void; error: unknown; supportId: string | null }) {
+export function ExportPanelView({
+  start,
+  error,
+  supportId,
+  chains = ['evm', 'stellar'],
+}: {
+  start(chain: ExportChain): void;
+  error: unknown;
+  supportId: string | null;
+  chains?: readonly ExportChain[];
+}) {
   return (
     <Panel id="export" title="Export private key" code={EXPORT_CODE} codeTitle="Export a key">
       <p style={{ marginTop: 0 }}>
@@ -70,16 +103,47 @@ export function ExportPanelView({ start, error, supportId }: { start(chain: 'evm
         Each wallet can export at most 3 times an hour.
       </p>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-        <button type="button" className="btn" onClick={() => start('evm')}>
-          Export EVM key
-        </button>
-        <button type="button" className="btn" onClick={() => start('stellar')}>
-          Export Stellar key
-        </button>
+        {chains.map((chain) => (
+          <button key={chain} type="button" className="btn" onClick={() => start(chain)}>
+            Export {EXPORT_LABELS[chain]} key
+          </button>
+        ))}
       </div>
       {/* A limit is usually shown in Hana's export window; if it reaches the page, it says the wait (3 an hour). */}
       {error ? <ErrorNoticeView info={describeError(error, 'key_export')} title="The key wasn’t exported." supportId={supportId} /> : null}
     </Panel>
+  );
+}
+
+/**
+ * The Solana and Sui wallets (SDK 0.9.0): shown only when the session has the address, which Journear sends once it
+ * has the chain on for the environment. The links are mainnet's, where the Sodax demo uses them.
+ */
+export function SolanaSuiWalletsView({ solana, sui }: { solana?: string; sui?: string }) {
+  const cards = [
+    { chain: 'solana' as const, name: 'Solana', net: 'Solana devnet and mainnet', address: solana },
+    { chain: 'sui' as const, name: 'Sui', net: 'Sui testnet and mainnet', address: sui },
+  ];
+  return (
+    <>
+      {cards.map(({ chain, name, net, address }) =>
+        address ? (
+          <div className="wallet" key={chain}>
+            <div className="wallet-head">
+              <span className="wallet-chain">{name}</span>
+              <span className="wallet-net">{net}</span>
+            </div>
+            <div className="wallet-address">{address}</div>
+            <div className="wallet-tools">
+              <CopyButton value={address} label="Copy address" />
+              <a href={accountUrl(chain, address)} target="_blank" rel="noreferrer">
+                {EXPLORER_NAMES[chain]} <ArrowSquareOut size={13} aria-hidden />
+              </a>
+            </div>
+          </div>
+        ) : null,
+      )}
+    </>
   );
 }
 
@@ -192,6 +256,7 @@ export function WalletPage() {
             </div>
           </div>
         ) : null}
+        <SolanaSuiWalletsView solana={addresses.solana} sui={addresses.sui} />
         <Notice tone="info">
           <p>
             Balances above are on test networks. A test app’s keys come from the NEAR testnet MPC and may change before

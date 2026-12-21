@@ -1,4 +1,5 @@
 import { ChainKeys, Sodax } from '@sodax/sdk';
+import { MAINNET_DEMO } from '@hana-id/core/mainnet-demo';
 import { describe, expect, it } from 'vitest';
 import { checkAgainstSodax, DEMO_CHAINS, DEMO_TOKENS, gasToken, isBridgePair, isGasToken, PAGE_CHAINS, PAGE_TOKENS, tokenById, tokensOn, type DemoChain } from '../src/tokens';
 
@@ -40,18 +41,15 @@ describe('DEMO_TOKENS', () => {
     expect(tokenById('sui:USDC').coinType).toBe('0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC');
   });
 
-  // Journear's MAINNET_DEMO (hana-id packages/core/src/mainnet-demo.ts at origin/next b9a503e81): the Solana and Sui
-  // listings by mint and coin type, with their decimals. Not in the vendored 0.8.0 SDK, so pinned here.
+  // Journear's MAINNET_DEMO as the preview SDK in vendor/next/ ships it (`@hana-id/core/mainnet-demo`): the Solana and
+  // Sui listings by mint and coin type, with their decimals.
   it('matches Journear’s MAINNET_DEMO for Solana and Sui', () => {
-    const MAINNET_DEMO = {
-      solana: { native: { symbol: 'SOL', decimals: 9 }, tokens: { EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: { symbol: 'USDC', decimals: 6 } } },
-      sui: { native: { symbol: 'SUI', decimals: 9 }, tokens: { '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC': { symbol: 'USDC', decimals: 6 } } },
-    };
     for (const chain of ['solana', 'sui'] as const) {
       const listing = MAINNET_DEMO[chain];
-      expect(gasToken(chain)).toMatchObject(listing.native);
+      expect(gasToken(chain)).toMatchObject({ symbol: listing.native.symbol, decimals: listing.native.decimals });
       const tokens = tokensOn(chain).filter((t) => !isGasToken(t));
-      expect(Object.fromEntries(tokens.map((t) => [t.mint ?? t.coinType, { symbol: t.symbol, decimals: t.decimals }]))).toEqual(listing.tokens);
+      const listed = Object.fromEntries(Object.entries(listing.tokens).map(([id, t]) => [id, { symbol: t.symbol, decimals: t.decimals }]));
+      expect(Object.fromEntries(tokens.map((t) => [t.mint ?? t.coinType, { symbol: t.symbol, decimals: t.decimals }]))).toEqual(listed);
     }
   });
 

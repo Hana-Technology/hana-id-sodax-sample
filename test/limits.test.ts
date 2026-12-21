@@ -117,6 +117,21 @@ const DEMO: MainnetDemo = {
 const LOTS = 10n ** 30n;
 
 describe('hanaPricing', () => {
+  // The preview SDK in vendor/next/ says 0.9.0, and the vault sends SOL and SUI prices only to 0.10.0 or later: with
+  // none, a Solana or Sui source has no Journear pricing, so "Max" and the cap check use Sodax's price.
+  it('is null for a Solana or Sui token without SOL or SUI in the prices (an SDK below 0.10.0)', () => {
+    expect(PRICES.assets).not.toHaveProperty('SOL');
+    expect(PRICES.assets).not.toHaveProperty('SUI');
+    for (const id of ['solana:SOL', 'solana:USDC', 'sui:SUI', 'sui:USDC']) expect(hanaPricing(DEMO, tokenById(id)), id).toBeNull();
+  });
+
+  it('prices a Solana or Sui token once SOL and SUI arrive (0.10.0)', () => {
+    const assets = { ...PRICES.assets, SOL: { usd: '200', usdMicros: '200000000', source: 'live' }, SUI: { usd: '3', usdMicros: '3000000', source: 'live' } };
+    const demo = { ...DEMO, prices: { ...PRICES, assets } } as typeof DEMO;
+    expect(hanaPricing(demo, tokenById('solana:USDC'))).toMatchObject({ decimals: 6, feeDecimals: 9, feePriceMicros: 200_000_000n, maxFee: GAS_RESERVE.solana });
+    expect(hanaPricing(demo, tokenById('sui:SUI'))).toMatchObject({ decimals: 9, priceMicros: 3_000_000n, maxFee: GAS_RESERVE.sui });
+  });
+
   it('is null when the vault sends no prices', () => {
     expect(hanaPricing({ ...DEMO, prices: null }, tokenById('base:ETH'))).toBeNull();
   });

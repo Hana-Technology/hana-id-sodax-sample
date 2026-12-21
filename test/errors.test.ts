@@ -1,4 +1,4 @@
-import { HanaError, HanaSponsorError, ProviderRpcError, userMessageFor } from '@hana-id/web';
+import { HanaError, HanaSponsorError, ProviderRpcError, USER_REJECTED_REASONS, userMessageFor } from '@hana-id/web';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -13,6 +13,7 @@ import {
   sdkSentence,
   supportLine,
   usdNumber,
+  USER_REJECTED_HINTS,
   usdText,
   waitText,
 } from '../src/hana/errors';
@@ -341,5 +342,38 @@ describe('what the user reads: the SDK’s userMessage (SDK 0.5.0)', () => {
     expect(sdkSentence({ code: 429, message: 'Too many requests' })).toBeNull();
     expect(describeError(Object.assign(new Error('x'), { code: 'near_rpc_failed' })).hint).toMatch(/couldn’t read NEAR testnet/);
     expect(describeError(new Error('boom')).hint).toMatch(/send Journear the details below/);
+  });
+});
+
+describe('why a request wasn’t signed: a 4001’s data.reason (SDK 0.9.0)', () => {
+  it('the SDK exports the three reasons the sample words', () => {
+    expect([...USER_REJECTED_REASONS].sort()).toEqual(Object.keys(USER_REJECTED_HINTS).sort());
+  });
+
+  it.each([
+    ['rejected', 'You rejected this in Journear. Nothing was signed.'],
+    ['window_closed', 'The Journear window closed before you answered. Nothing was signed.'],
+    ['timed_out', 'No answer in 5 minutes, so it timed out. Nothing was signed.'],
+  ] as const)('%s, from hana.* and from the EIP-1193 provider', (reason, hint) => {
+    expect(describeError(new HanaError(4001, 'User rejected', { reason }))).toMatchObject({ code: '4001', reason, hint, demoBusy: false });
+    expect(describeError(new ProviderRpcError(4001, 'User rejected', { reason }))).toMatchObject({ code: '4001', reason, hint });
+  });
+
+  it('a missing or unknown reason is unknown, not a Reject: the SDK’s sentence', () => {
+    for (const data of [undefined, { reason: 'something_new' }]) {
+      const info = describeError(new HanaError(4001, 'User rejected', data));
+      expect(info.hint).toBe(userMessageFor(4001, undefined));
+      expect(Object.values(USER_REJECTED_HINTS)).not.toContain(info.hint);
+    }
+  });
+
+  it('a closed sign-in window keeps its own code (login_cancelled), not the 4001 lines', () => {
+    const info = describeError(new ProviderRpcError(4001, 'closed', { code: 'login_cancelled', reason: 'window_closed' }));
+    expect(info.code).toBe('login_cancelled');
+    expect(Object.values(USER_REJECTED_HINTS)).not.toContain(info.hint);
+  });
+
+  it('the same names under other codes keep their own meaning', () => {
+    expect(describeError(new HanaError('api_unavailable', 'x', { reason: 'timed_out' })).hint).not.toBe(USER_REJECTED_HINTS.timed_out);
   });
 });
