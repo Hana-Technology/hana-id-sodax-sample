@@ -3,7 +3,7 @@
 // next command. Works in this folder and in examples/sodax-wallet-kit (its own `npm run setup` runs this file there).
 // No dependencies: it runs before `npm install`.
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync, chmodSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -105,9 +105,19 @@ export function fillEnv(example, values) {
   const keyVar = KEY_VARS.find(has);
   if (!keyVar) throw new SetupError(`.env.example has none of ${KEY_VARS.join(', ')}: run this in the sample's folder.`);
   const usesApp = has(APP_VAR);
-  let text = example.replace(new RegExp(`^${keyVar}=.*$`, 'm'), `${keyVar}=${values.key}`);
-  if (usesApp) text = text.replace(new RegExp(`^${APP_VAR}=.*$`, 'm'), `${APP_VAR}=${values.app}`);
+  // Function replacers, so a `$` in a value is written as is.
+  let text = example.replace(new RegExp(`^${keyVar}=.*$`, 'm'), () => `${keyVar}=${values.key}`);
+  if (usesApp) text = text.replace(new RegExp(`^${APP_VAR}=.*$`, 'm'), () => `${APP_VAR}=${values.app}`);
   return { text, keyVar, usesApp };
+}
+
+/**
+ * The SDK's own key rule, copied exactly from `isPublishableKey` in `@hana-id/core`, for a check before `npm install` on
+ * a fresh clone. The installed SDK's function is still the final check (a test keeps the two in step).
+ * @param {string} key
+ */
+export function looksLikePublishableKey(key) {
+  return /^pk_(?:test|live)_[1-9A-HJ-NP-Za-km-z]{16,64}$/u.test(key);
 }
 
 /** @param {string} dir */
@@ -151,6 +161,9 @@ export async function loadKeyCheck(dir) {
  */
 export async function setup(deps) {
   const { dir, log } = deps;
+  if (!existsSync(join(dir, 'package.json')) || !existsSync(join(dir, '.env.example'))) {
+    throw new SetupError("Run this in the sample's folder (the one with package.json and .env.example).");
+  }
   const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
   const problems = versionProblems({
     node: deps.node,
@@ -169,7 +182,10 @@ export async function setup(deps) {
   if (usesApp && !args.app) throw new SetupError(`Add your app ID: ${USAGE}`);
   if (usesApp && !isAppId(args.app)) throw new SetupError(`"${args.app}" isn't an app ID. It looks like app_… (from the email Journear sent you).`);
   const envFile = join(dir, '.env.local');
-  if (existsSync(envFile) && !args.force) throw new SetupError('.env.local already exists. To replace it, add --force.');
+  const existing = lstatOrNull(envFile);
+  if (existing?.isSymbolicLink()) throw new SetupError('.env.local is a link. Remove it, then run this again.');
+  if (existing && !args.force) throw new SetupError('.env.local already exists. To replace it, add --force.');
+  if (!looksLikePublishableKey(args.key)) throw badKey(args.key);
 
   const keyCheck = deps.keyCheck ?? loadKeyCheck;
   let isKey = await keyCheck(dir);
@@ -180,8 +196,12 @@ export async function setup(deps) {
   if (!isKey) throw new SetupError("Couldn't load the SDK's key check (@hana-id/core) after npm install.");
   if (!isKey(args.key)) throw badKey(args.key);
 
-  writeFileSync(envFile, fillEnv(example, args).text, { mode: 0o600 });
-  chmodSync(envFile, 0o600);
+  // Checked again just before writing: never through a link, never over a file without --force.
+  const now = lstatOrNull(envFile);
+  if (now?.isSymbolicLink()) throw new SetupError('.env.local is a link. Remove it, then run this again.');
+  if (now && !args.force) throw new SetupError('.env.local already exists. To replace it, add --force.');
+  if (now) unlinkSync(envFile);
+  writeFileSync(envFile, fillEnv(example, args).text, { mode: 0o600, flag: 'wx' });
   log(`Wrote .env.local (${keyVar}${usesApp ? `, ${APP_VAR}` : ''}).`);
   if (!usesApp && args.app) log('(This example has no backend, so it doesn\'t use the app ID.)');
   const next = pkg.scripts?.start ? 'npm start' : 'npm run dev';
@@ -190,7 +210,17 @@ export async function setup(deps) {
 
 /** @param {string} key */
 function badKey(key) {
-  return new SetupError(`"${key}" isn't a publishable key. Copy it again from Journear's email: pk_test_ then 16 to 64 letters and digits.`);
+  return new SetupError(`"${key}" isn't a publishable key: it is pk_test_ or pk_live_ then 16–64 base58 characters. Copy it again from Journear's email.`);
+}
+
+/** @param {string} file */
+function lstatOrNull(file) {
+  try {
+    return lstatSync(file);
+  } catch (err) {
+    if (/** @type {NodeJS.ErrnoException} */ (err).code === 'ENOENT') return null;
+    throw err;
+  }
 }
 
 function npmVersion() {

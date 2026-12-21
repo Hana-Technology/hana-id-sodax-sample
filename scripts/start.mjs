@@ -1,7 +1,7 @@
 // `npm start`: the backend (`npm run server`), then the page (`npm run dev`), in one terminal. One Ctrl-C stops both,
-// and if one of them stops, so does the other. The page starts once the backend is up, so a backend that refuses to
+// and if one of them stops, so does the other. A second Ctrl-C stops at once. The page starts once the backend is up, so a backend that refuses to
 // start (for example HANA_APP_ID still app_replace_me) stops here with its one-line reason. No dependencies.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 
 const READY = 'Sample backend on';
 const npmCli = process.env.npm_execpath;
@@ -20,12 +20,32 @@ function run(name, stdio) {
 /** @type {import('node:child_process').ChildProcess[]} */
 const children = [];
 let stopping = false;
+
+/** @param {import('node:child_process').ChildProcess} c */
+const running = (c) => c.exitCode === null && c.signalCode === null;
+
+/**
+ * Stops a child and everything under it. On Windows, killing npm alone would leave tsx or vite running, so the whole
+ * tree goes (taskkill /T, which can't be asked nicely: /F).
+ * @param {import('node:child_process').ChildProcess} c
+ * @param {boolean} force
+ */
+function kill(c, force) {
+  if (!running(c) || c.pid === undefined) return;
+  if (process.platform === 'win32') spawnSync('taskkill', ['/T', '/F', '/PID', String(c.pid)], { stdio: 'ignore' });
+  else c.kill(force ? 'SIGKILL' : 'SIGTERM');
+}
+
 /** @param {number} code */
 function stopAll(code) {
   if (stopping) return;
   stopping = true;
   process.exitCode = code;
-  for (const c of children) if (c.exitCode === null && c.signalCode === null) c.kill('SIGTERM');
+  for (const c of children) kill(c, false);
+  // A child that ignores SIGTERM is stopped for good after 5 s.
+  setTimeout(() => {
+    for (const c of children) kill(c, true);
+  }, 5_000).unref();
 }
 
 /** @param {import('node:child_process').ChildProcess} child */
@@ -51,4 +71,11 @@ server.stdout?.on('data', (chunk) => {
 // Start the page anyway if the backend is slow to say it is up.
 setTimeout(startPage, 15_000).unref();
 
-for (const sig of /** @type {const} */ (['SIGINT', 'SIGTERM'])) process.on(sig, () => stopAll(0));
+for (const sig of /** @type {const} */ (['SIGINT', 'SIGTERM'])) {
+  process.on(sig, () => {
+    if (!stopping) return stopAll(0);
+    // The second Ctrl-C: stop everything now.
+    for (const c of children) kill(c, true);
+    process.exit(130);
+  });
+}

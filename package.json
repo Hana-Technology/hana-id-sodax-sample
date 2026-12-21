@@ -57,5 +57,15 @@
     "toml": "5.0.1",
     "ws@^7.0.0": "7.5.14",
     "ws@^8.0.0": "8.23.0"
+  },
+  "allowScripts": {
+    "bigint-buffer": false,
+    "bufferutil": false,
+    "core-js": false,
+    "core-js-pure": false,
+    "esbuild": false,
+    "fsevents": false,
+    "utf-8-validate": false,
+    "secp256k1": false
   }
 }

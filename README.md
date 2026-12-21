@@ -47,8 +47,9 @@ uses `http://localhost:5173` (the address the test app allows), so run one of th
 > `hana-id-*` hosts.
 
 > **Test networks, plus one capped mainnet demo.** Journear's test keys (`pk_test_…`) come from the NEAR testnet MPC and
-> are disposable until Journear's address freeze. Sodax has no testnet, so steps 6 and 7 use **Base and Stellar mainnet**
-> under Journear's sandbox "mainnet demo" exception (below, on for this sample's app): real funds on test custody.
+> are disposable until Journear's address freeze. Sodax has no testnet, so steps 6 and 7 use **Base, Arbitrum and Stellar mainnet**
+> under Journear's sandbox "mainnet demo" exception (below). It is off by default; Journear switches it on for your test
+> app during the pilot: real funds on test custody.
 > Keep less than $10 in the wallet.
 
 ## Prerequisites
@@ -64,7 +65,8 @@ uses `http://localhost:5173` (the address the test app allows), so run one of th
 
 Journear's partner guide is `docs/integration.md` (Journear sends it with the SDK): section 1 covers this, section 5 the
 origins and section 6 the Google client. During the pilot **Journear creates your organisation, registers your scope on
-chain and creates your test app**; you don't create them in the portal yourself.
+chain, creates your test app and does the console setup**, then sends you a filled-in `.env.local`; you don't do these in
+the portal yourself.
 
 > **Google sign-in on sandbox-dev works only for Journear's test users.** Journear's shared Google login runs on a Google
 > consent screen in testing mode, so Google lets through only the Google accounts Journear has added as test users.
@@ -88,7 +90,8 @@ chain and creates your test app**; you don't create them in the portal yourself.
    address only, and expires after 7 days). This comes first: Journear can register your scope only once your owners have
    accepted, because their Google accounts become its **on-chain owners**. Later, sign in at the portal for sandbox-dev,
    <https://hana-id-console-sandbox-dev.tingtc.workers.dev>, with **Sign in with Google**.
-3. **Journear registers your scope and creates the test app**, then sends you:
+3. **Journear registers your scope, creates the test app and does its console setup**, then sends you:
+   - a filled-in **`.env.local`** with the next two values;
    - its **publishable key**, `pk_test_…`: public by design, it ships in your page;
    - its **app id**, `app_…`: your backend checks identity tokens against it;
    - the SDK tarballs with their checksums ([below](#the-journear-sdk-in-vendor)) and the partner guide.
@@ -125,7 +128,7 @@ the port rather than letting Vite pick 5174.
 ## Install and run
 
 ```sh
-cp .env.example .env.local      # then put your pk_test_ key (and app id) in it
+cp .env.example .env.local      # then put your pk_test_ key (and app id) in it, or use the .env.local Journear sent
 npm install                     # installs the Journear SDK from vendor/*.tgz
 npm run dev                     # http://localhost:5173
 npm run server                  # second terminal: the identity token backend on 127.0.0.1:8787
@@ -217,7 +220,7 @@ seconds"), `path_disputed` or `consent_not_recorded`, `identity_unavailable` wit
 `src/hana/errors.ts` `describeError`). Journear's errors carry `error.userMessage`, a plain sentence the SDK works out
 from the code and `data.reason` alone, and `userMessageFor(code, data)` gives the same for an error a library rebuilt
 (the Journear code in `data.code`). The notices show it, except where the sample knows more: the long limits below
-(with the wait), a mainnet demo refusal (Journear's internal demo, which the SDK has no sentence for), and a reason the
+(with the wait), a mainnet demo refusal (which the SDK has no sentence for), and a reason the
 SDK words only by its code while the sample has a closer line (some NEAR relayer reasons, email sharing being off for
 the app, the vault's load reasons). An error that isn't Journear's (Sodax, an RPC) keeps the sample's own text. The
 sample matches only codes and reasons, never either text: both may be reworded.
@@ -551,7 +554,7 @@ app's scope, on **NEAR testnet**. It exists on chain only once something is sent
 
 **Testnet only, and gated.** Every NEAR call names `network: 'testnet'`, the guestbook must be a `.testnet` account
 (`nearTestnetConfig`), and the step shows nothing to sign unless the client's key is a test key (`client.testApp`).
-A test app's Journear refuses NEAR mainnet (4100 `mainnet_not_allowed`): Journear's mainnet demo covers Base and Stellar only,
+A test app's Journear refuses NEAR mainnet (4100 `mainnet_not_allowed`): Journear's mainnet demo covers Base, Arbitrum and Stellar only,
 never NEAR. The Sodax and Balances pages are untouched. There is no separate mainnet build of this sample: the hosted
 demo is the same build with the same test key, so the NEAR step there is on NEAR testnet like everywhere else. Never
 fund a test app's NEAR account on mainnet.
@@ -571,8 +574,9 @@ section 8 has it with `@near-js/transactions`) and `client.exportKey('near')`.
 
 Sodax runs on **mainnet only**: its hub is Sonic mainnet and every spoke (Base, Arbitrum, Stellar, …) is a mainnet deployment.
 There is no Sodax testnet. A test app's Journear keys, on the other hand, sign for test networks only. To show a real
-swap anyway, Journear runs a **sandbox-only "mainnet demo"** exception, which Journear staff turn on per app (it is on for
-this sample's app on `sandbox-dev`; partner apps can't get it, and it doesn't exist in production). Under it
+swap anyway, Journear runs a **sandbox-only "mainnet demo"** exception, which Journear staff turn on per test app (off by
+default; on for Journear's hosted demo and, during the pilot, for your app on `sandbox-dev`; you can't set it in the
+portal, and it doesn't exist in production). Under it
 (`docs/integration.md` section 12):
 
 - Journear signs on **Base (8453)** and **Stellar's public network** for that app, and on **Arbitrum (42161)** for SDK 0.9.0

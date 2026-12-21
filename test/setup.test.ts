@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +11,7 @@ import {
   fillEnv,
   isAppId,
   loadKeyCheck,
+  looksLikePublishableKey,
   parseArgs,
   setup,
   versionAtLeast,
@@ -77,6 +78,12 @@ describe('setup: key and app ID', () => {
     expect(await loadKeyCheck(mkdtempSync(join(tmpdir(), 'ezs-')))).toBeNull();
   });
 
+  it("pre-checks with exactly the SDK's rule", () => {
+    const samples = [KEY, 'pk_live_9fJk2mNpQrStUvWxYz', 'pk_test_abc', 'pk_test_0OIl0OIl0OIl0OIl', `pk_test_${'a'.repeat(64)}`,
+      `pk_test_${'a'.repeat(65)}`, 'pk_prod_9fJk2mNpQrStUvWxYz', ' pk_test_9fJk2mNpQrStUvWxYz', 'sk_test_9fJk2mNpQrStUvWxYz'];
+    for (const k of samples) expect(looksLikePublishableKey(k), k).toBe(isPublishableKey(k));
+  });
+
   it('checks the app ID and refuses the placeholder', () => {
     expect(isAppId(APP)).toBe(true);
     expect(isAppId('app_replace_me')).toBe(false);
@@ -97,6 +104,10 @@ describe('setup: key and app ID', () => {
     expect(kit.text).toContain(`\nPARTNER_PUBLISHABLE_KEY=${KEY}\n`);
     expect(kit.text).toContain('\nPARTNER_B_PUBLISHABLE_KEY=\n');
     expect(() => fillEnv('FOO=1\n', { key: KEY, app: APP })).toThrow(/none of/);
+    // A value is written as is, `$` patterns included.
+    expect(fillEnv('VITE_HANA_PUBLISHABLE_KEY=x\nHANA_APP_ID=y\n', { key: "$&$'", app: '$1' }).text).toBe(
+      "VITE_HANA_PUBLISHABLE_KEY=$&$'\nHANA_APP_ID=$1\n",
+    );
   });
 });
 
@@ -148,14 +159,48 @@ describe('setup: the whole run', () => {
     expect(readFileSync(join(dir, '.env.local'), 'utf8')).toContain(KEY);
   });
 
-  it('rejects a bad key before installing when the SDK is there, and after when it is not', async () => {
-    await expect(run(['--key', 'pk_test_abc', '--app', APP])).rejects.toThrow(/isn't a publishable key/);
+  it('rejects a bad key before installing, even on a fresh clone, with the rule in the message', async () => {
+    const fresh = async () => null;
+    await expect(run(['--key', 'pk_test_abc', '--app', APP], { keyCheck: fresh })).rejects.toThrow(
+      /isn't a publishable key: it is pk_test_ or pk_live_ then 16–64 base58 characters/,
+    );
+    await expect(run(['--key', 'pk_test_0OIl0OIl0OIl0OIl', '--app', APP], { keyCheck: fresh })).rejects.toThrow(/isn't a publishable key/);
     expect(installs).toBe(0);
+  });
+
+  it("keeps the installed SDK's check as the final word", async () => {
     let loaded = false;
-    const later = async () => (loaded ? isPublishableKey : null);
+    const later = async () => (loaded ? () => false : null);
     const install = () => ((loaded = true), true);
-    await expect(run(['--key', 'pk_test_0OIl0OIl0OIl0OIl', '--app', APP], { keyCheck: later, install })).rejects.toThrow(/isn't a publishable key/);
+    await expect(run(['--key', KEY, '--app', APP], { keyCheck: later, install })).rejects.toThrow(/isn't a publishable key/);
     expect(existsSync(join(dir, '.env.local'))).toBe(false);
+  });
+
+  it('refuses a linked .env.local, even with --force, and leaves the target alone', async () => {
+    const target = join(dir, 'elsewhere');
+    writeFileSync(target, 'THEIRS=1\n');
+    symlinkSync(target, join(dir, '.env.local'));
+    await expect(run(['--key', KEY, '--app', APP])).rejects.toThrow(/\.env\.local is a link/);
+    await expect(run(['--key', KEY, '--app', APP, '--force'])).rejects.toThrow(/\.env\.local is a link/);
+    expect(readFileSync(target, 'utf8')).toBe('THEIRS=1\n');
+    expect(installs).toBe(0);
+  });
+
+  it('refuses a .env.local that turns up during npm install, unless --force', async () => {
+    const install = () => (writeFileSync(join(dir, '.env.local'), 'MINE=1\n'), true);
+    await expect(run(['--key', KEY, '--app', APP], { install })).rejects.toThrow(/already exists/);
+    expect(readFileSync(join(dir, '.env.local'), 'utf8')).toBe('MINE=1\n');
+    unlinkSync(join(dir, '.env.local'));
+    await run(['--key', KEY, '--app', APP, '--force'], { install });
+    expect(readFileSync(join(dir, '.env.local'), 'utf8')).toContain(KEY);
+    expect(lstatSync(join(dir, '.env.local')).mode & 0o777).toBe(0o600);
+  });
+
+  it("says to run it in the sample's folder, not a raw error", async () => {
+    rmSync(join(dir, '.env.example'));
+    await expect(run(['--key', KEY, '--app', APP])).rejects.toThrow(/^Run this in the sample's folder/);
+    rmSync(join(dir, 'package.json'));
+    await expect(run(['--key', KEY, '--app', APP])).rejects.toThrow(SetupError);
   });
 
   it('asks for the values it needs, and refuses the placeholders', async () => {
