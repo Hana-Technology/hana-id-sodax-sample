@@ -1,0 +1,159 @@
+{
+  "recordedAt": "2026-12-21T02:52:48.994Z",
+  "rpc": "https://solana-rpc.publicnode.com",
+  "note": "Read-only mainnet answers for test/solana-balances.test.ts. funded: a wallet picked from a recent USDC transfer; empty: a random address.",
+  "addresses": {
+    "funded": "EmD3kNjyENyiqZwXWEKe5AqiCJ9ZTBg1UbepWxnUtKzQ",
+    "empty": "CLFSYhg53rMAnWaCjgKhPHR2zjsyKmwCb7d9BtVzngmB"
+  },
+  "tokenAccounts": {
+    "funded": "w572fRzLS7yJKUXaizcZLoHB819NP22ZMw2HfPEYWGy",
+    "empty": "4vdKdZhVJe6qfkKD4crzm4smediacJ114zS5o9xUeUpR"
+  },
+  "funded": {
+    "request": {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "getMultipleAccounts",
+      "params": [
+        [
+          "EmD3kNjyENyiqZwXWEKe5AqiCJ9ZTBg1UbepWxnUtKzQ",
+          "w572fRzLS7yJKUXaizcZLoHB819NP22ZMw2HfPEYWGy"
+        ],
+        {
+          "encoding": "jsonParsed",
+          "commitment": "confirmed"
+        }
+      ]
+    },
+    "status": 200,
+    "response": {
+      "jsonrpc": "2.0",
+      "result": {
+        "context": {
+          "apiVersion": "4.5.1",
+          "slot": 484041252
+        },
+        "value": [
+          {
+            "data": [
+              "",
+              "base64"
+            ],
+            "executable": false,
+            "lamports": 12009948647,
+            "owner": "11111111111111111111111111111111",
+            "rentEpoch": 18446744073709552000,
+            "space": 0
+          },
+          {
+            "data": {
+              "parsed": {
+                "info": {
+                  "isNative": false,
+                  "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+                  "owner": "EmD3kNjyENyiqZwXWEKe5AqiCJ9ZTBg1UbepWxnUtKzQ",
+                  "state": "initialized",
+                  "tokenAmount": {
+                    "amount": "15958730",
+                    "decimals": 6,
+                    "uiAmount": 15.95873,
+                    "uiAmountString": "15.95873"
+                  }
+                },
+                "type": "account"
+              },
+              "program": "spl-token",
+              "space": 165
+            },
+            "executable": false,
+            "lamports": 2039280,
+            "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "rentEpoch": 18446744073709552000,
+            "space": 165
+          }
+        ]
+      },
+      "id": 1
+    }
+  },
+  "empty": {
+    "request": {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "getMultipleAccounts",
+      "params": [
+        [
+          "CLFSYhg53rMAnWaCjgKhPHR2zjsyKmwCb7d9BtVzngmB",
+          "4vdKdZhVJe6qfkKD4crzm4smediacJ114zS5o9xUeUpR"
+        ],
+        {
+          "encoding": "jsonParsed",
+          "commitment": "confirmed"
+        }
+      ]
+    },
+    "status": 200,
+    "response": {
+      "jsonrpc": "2.0",
+      "result": {
+        "context": {
+          "apiVersion": "4.5.1",
+          "slot": 484041253
+        },
+        "value": [
+          null,
+          null
+        ]
+      },
+      "id": 1
+    }
+  },
+  "badAddress": {
+    "request": {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "getMultipleAccounts",
+      "params": [
+        [
+          "not-an-address"
+        ],
+        {
+          "encoding": "jsonParsed",
+          "commitment": "confirmed"
+        }
+      ]
+    },
+    "status": 200,
+    "response": {
+      "jsonrpc": "2.0",
+      "error": {
+        "code": -32602,
+        "message": "Invalid param: Invalid"
+      },
+      "id": 1
+    }
+  },
+  "indexedRefused": {
+    "request": {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "getTokenAccountBalance",
+      "params": [
+        "w572fRzLS7yJKUXaizcZLoHB819NP22ZMw2HfPEYWGy",
+        {
+          "commitment": "confirmed"
+        }
+      ]
+    },
+    "status": 403,
+    "response": {
+      "jsonrpc": "2.0",
+      "error": {
+        "code": -32602,
+        "message": "Indexed requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+      },
+      "id": 1
+    }
+  }
+}

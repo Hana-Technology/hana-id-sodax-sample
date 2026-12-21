@@ -30,7 +30,7 @@ import {
   type SwapPair,
   type SwapWallets,
 } from '../sodax/swap';
-import { flowMode, keepChoice, pairKey, type FlowChoice, type FlowMode } from '../swap/flow';
+import { flowMode, keepChoice, pairKey, pickDestination, pickSource, type FlowChoice, type FlowMode, type PickedPair } from '../swap/flow';
 import {
   amountAfterRefusal,
   amountForUsd,
@@ -54,7 +54,8 @@ import {
 import { HandOffText } from '../swap/HandOff';
 import { bridgeStage } from '../swap/tracker';
 import { useSwapTracker, type Tracking } from '../swap/useSwapTracker';
-import { CHAIN_NAMES, gasToken, isBridgePair, otherChain, tokenById, tokensOn, type DemoChain, type DemoToken } from '../tokens';
+import { canBridge, destinationChains, payTokens, receiveTokens, sourceChains } from '../swap/routes';
+import { CHAIN_NAMES, isGasToken, tokenById, type DemoChain, type DemoToken } from '../tokens';
 import { MainnetDemoStatus, RealFundsWarning, SigningError } from '../ui/MainnetNotices';
 import { BusyNotice, ErrorNotice, Notice } from '../ui/Notice';
 import { PageHead, Panel } from '../ui/Panel';
@@ -170,10 +171,12 @@ function truncate(amount: bigint, t: DemoToken): bigint {
   return (amount / step) * step;
 }
 
-const DIRECTIONS: { from: DemoChain; label: string }[] = [
-  { from: 'base', label: 'Base → Stellar' },
-  { from: 'stellar', label: 'Stellar → Base' },
-];
+/**
+ * WORDING NEEDED (Tech Lead, M7): the group labels of the source and destination pickers, for when the page offers
+ * more than two networks (src/swap/routes.ts, PAGE_CHAINS). Not rendered today: with Base and Stellar only, every
+ * source has one destination and the pickers show as the two-way "Base → Stellar" switch, with today's words.
+ */
+const PICKER_WORDING_NEEDED = { source: '[wording needed: source network]', destination: '[wording needed: destination network]' } as const;
 
 /** What the wallet can spend of `t` (gas tokens: before the gas reserve), or undefined while unknown. */
 function spendableOf(b: Balances, t: DemoToken): bigint | undefined {
@@ -193,7 +196,6 @@ export function SodaxPage() {
   const tracker = useSwapTracker(balances);
   const { markDone } = useProgress();
 
-  const [fromChain, setFromChain] = useState<DemoChain>('base');
   const [fromId, setFromId] = useState('base:ETH');
   const [toId, setToId] = useState('stellar:USDC');
   const [amountText, setAmountText] = useState('0.002');
@@ -299,7 +301,7 @@ export function SodaxPage() {
   const cap = hana ? checkHanaCap(validAmount ?? 0n, hana, inputUsd) : checkCap(inputUsd, outputUsd, capUsd);
   const hanaUsd = hana && validAmount !== null ? Number(hanaValueMicros(validAmount, hana)) / 1e6 : undefined;
   const spendable = spendableOf(balances, from);
-  const reserve = from.kind === 'evm-native' || from.kind === 'stellar-native' ? GAS_RESERVE[from.chain] : 0n;
+  const reserve = isGasToken(from) ? GAS_RESERVE[from.chain] : 0n;
   const walletMax =
     spendable === undefined
       ? null
@@ -450,44 +452,31 @@ export function SodaxPage() {
             </button>
           </div>
         ) : null}
-        <div className="seg" role="group" aria-label="Direction">
-          {DIRECTIONS.map((d) => (
-            <button
-              key={d.from}
-              type="button"
-              aria-pressed={fromChain === d.from}
-              disabled={sent}
-              onClick={() => {
-                if (d.from === fromChain) return;
-                // Keep the symbols where both chains have them: USDC → USDC becomes USDC ← USDC.
-                const newFrom = tokensOn(d.from).find((t) => t.symbol === to.symbol) ?? gasToken(d.from);
-                const newTo = tokensOn(otherChain(d.from)).find((t) => t.symbol === from.symbol) ?? gasToken(otherChain(d.from));
-                setFromChain(d.from);
-                setFromId(newFrom.id);
-                setToId(newTo.id);
-                setAmountText('');
-              }}
-            >
-              {d.label}
-            </button>
-          ))}
-        </div>
+        <ChainPickers
+          pair={pair}
+          disabled={sent}
+          onPick={(p) => {
+            setFromId(p.from.id);
+            setToId(p.to.id);
+            setAmountText('');
+          }}
+        />
 
         <div className="swap-legs">
           <div className="field">
             <label htmlFor="from-token">You pay, on {CHAIN_NAMES[from.chain]}</label>
-            <TokenSelect id="from-token" chain={from.chain} value={fromId} problems={problems} disabled={sent} onChange={(id) => (setFromId(id), setAmountText(''))} />
+            <TokenSelect id="from-token" tokens={payTokens(from.chain, to.chain)} value={fromId} problems={problems} disabled={sent} onChange={(id) => (setFromId(id), setAmountText(''))} />
           </div>
           <span className="swap-arrow" aria-hidden>
             <ArrowRight size={18} />
           </span>
           <div className="field">
             <label htmlFor="to-token">You receive, on {CHAIN_NAMES[to.chain]}</label>
-            <TokenSelect id="to-token" chain={to.chain} value={toId} problems={problems} disabled={sent} onChange={setToId} />
+            <TokenSelect id="to-token" tokens={receiveTokens(from.chain, to.chain)} value={toId} problems={problems} disabled={sent} onChange={setToId} />
           </div>
         </div>
 
-        {isBridgePair(from, to) ? (
+        {canBridge(from, to) ? (
           <div className="flow-switch">
             <div className="seg" role="group" aria-label="Bridge or swap">
               {(['bridge', 'swap'] as const).map((m) => (
@@ -857,10 +846,51 @@ function swapBlockers(a: {
   return out;
 }
 
-function TokenSelect(props: { id: string; chain: DemoChain; value: string; problems: Map<string, string> | null; disabled?: boolean; onChange(id: string): void }) {
+/**
+ * The source and destination pickers (src/swap/routes.ts decides what they list). While every source has exactly one
+ * destination, as with Base and Stellar, they show as one two-way switch: "Base → Stellar" / "Stellar → Base".
+ */
+function ChainPickers({ pair, disabled, onPick }: { pair: PickedPair; disabled: boolean; onPick(p: PickedPair): void }) {
+  const sources = sourceChains();
+  const destinations = destinationChains(pair.from.chain);
+  const twoWay = sources.every((c) => destinationChains(c).length === 1);
+  const pick = (next: PickedPair) => {
+    if (next.from.id !== pair.from.id || next.to.id !== pair.to.id) onPick(next);
+  };
+  if (twoWay)
+    return (
+      <div className="seg" role="group" aria-label="Direction">
+        {sources.map((c) => (
+          <button key={c} type="button" aria-pressed={pair.from.chain === c} disabled={disabled} onClick={() => c !== pair.from.chain && pick(pickSource(pair, c))}>
+            {`${CHAIN_NAMES[c]} → ${CHAIN_NAMES[destinationChains(c)[0]!]}`}
+          </button>
+        ))}
+      </div>
+    );
+  return (
+    <>
+      <ChainSeg label={PICKER_WORDING_NEEDED.source} chains={sources} value={pair.from.chain} disabled={disabled} onPick={(c) => pick(pickSource(pair, c))} />
+      <ChainSeg label={PICKER_WORDING_NEEDED.destination} chains={destinations} value={pair.to.chain} disabled={disabled} onPick={(c) => pick(pickDestination(pair, c))} />
+    </>
+  );
+}
+
+function ChainSeg(props: { label: string; chains: DemoChain[]; value: DemoChain; disabled: boolean; onPick(c: DemoChain): void }) {
+  return (
+    <div className="seg" role="group" aria-label={props.label}>
+      {props.chains.map((c) => (
+        <button key={c} type="button" aria-pressed={props.value === c} disabled={props.disabled} onClick={() => c !== props.value && props.onPick(c)}>
+          {CHAIN_NAMES[c]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function TokenSelect(props: { id: string; tokens: DemoToken[]; value: string; problems: Map<string, string> | null; disabled?: boolean; onChange(id: string): void }) {
   return (
     <select id={props.id} className="select" value={props.value} disabled={props.disabled} onChange={(e) => props.onChange(e.target.value)}>
-      {tokensOn(props.chain).map((t) => (
+      {props.tokens.map((t) => (
         <option key={t.id} value={t.id} disabled={props.problems?.has(t.id)}>
           {t.symbol}
         </option>

@@ -813,15 +813,17 @@ src/
                         gas-free check-in and its gate)
   identity/             token decoding for display, the call to the backend
   balances/             Base (viem) and Stellar (Horizon) balance readers, formatting, the balances hook and panel,
-                        the read-only preview addresses, explorer links
+                        the read-only preview addresses, explorer links; Solana (solana.ts, PublicNode) and Sui
+                        (sui.ts, Mysten's GraphQL) readers with post.ts, not wired to the page yet
   sodax/                the Sodax instance, quote / approval / intent / send / status, the bridge, trustlines,
                         oracle prices, Journear's Sodax providers, the Buffer polyfill
-  swap/                 the cap, "Max" (Journear's prices), minimum and bridge-limit helpers, swap-or-bridge, the owner
-                        check, the post-send tracker
+  swap/                 the cap, "Max" (Journear's prices), minimum and bridge-limit helpers, swap-or-bridge and the
+                        network pickers, the route table (routes.ts: which routes Journear signs, and which the page
+                        offers), the owner check, the post-send tracker
   pages/                one file per step
   journear/             Journear Passport's own elements (session chip, alerts, icons) and their scoped styles, journear.css
   ui/                   presentational pieces (panels, code blocks, notices, copy buttons, theme switch)
 server/                 the identity token backend (Node, jose): verify.ts, app.ts, index.ts
-test/                   unit tests (vitest)
+test/                   unit tests (vitest); fixtures/: recorded Solana and Sui mainnet answers for the readers
 vendor/                 the Journear SDK tarballs (vendor/next/: the preview the wallet-kit example uses)
 ```

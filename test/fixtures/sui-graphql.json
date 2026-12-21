@@ -1,0 +1,92 @@
+{
+  "recordedAt": "2026-12-21T02:50:45.685Z",
+  "rpc": "https://graphql.mainnet.sui.io/graphql",
+  "note": "Read-only mainnet answers for test/sui-balances.test.ts. funded: the owner of a USDC coin, from a GraphQL objects query; empty: a random address.",
+  "addresses": {
+    "funded": "0x42cd7675c7b816bf62a214fa4f037af9de077390781f5e0aa30c532fccfc32e8",
+    "empty": "0xe1bcf6206948e66c527647339d44222779319c5793c48c699c0a5a2d1adf2a71"
+  },
+  "funded": {
+    "request": {
+      "query": "query Balances($owner: SuiAddress!, $usdc: String!) { address(address: $owner) { sui: balance(coinType: \"0x2::sui::SUI\") { coinType { repr } totalBalance } usdc: balance(coinType: $usdc) { coinType { repr } totalBalance } } }",
+      "variables": {
+        "owner": "0x42cd7675c7b816bf62a214fa4f037af9de077390781f5e0aa30c532fccfc32e8",
+        "usdc": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC"
+      }
+    },
+    "status": 200,
+    "response": {
+      "data": {
+        "address": {
+          "sui": {
+            "coinType": {
+              "repr": "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI"
+            },
+            "totalBalance": "1478120"
+          },
+          "usdc": {
+            "coinType": {
+              "repr": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC"
+            },
+            "totalBalance": "373"
+          }
+        }
+      }
+    }
+  },
+  "empty": {
+    "request": {
+      "query": "query Balances($owner: SuiAddress!, $usdc: String!) { address(address: $owner) { sui: balance(coinType: \"0x2::sui::SUI\") { coinType { repr } totalBalance } usdc: balance(coinType: $usdc) { coinType { repr } totalBalance } } }",
+      "variables": {
+        "owner": "0xe1bcf6206948e66c527647339d44222779319c5793c48c699c0a5a2d1adf2a71",
+        "usdc": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC"
+      }
+    },
+    "status": 200,
+    "response": {
+      "data": {
+        "address": {
+          "sui": {
+            "coinType": {
+              "repr": "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI"
+            },
+            "totalBalance": "0"
+          },
+          "usdc": {
+            "coinType": {
+              "repr": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC"
+            },
+            "totalBalance": "0"
+          }
+        }
+      }
+    }
+  },
+  "badAddress": {
+    "request": {
+      "query": "query Balances($owner: SuiAddress!, $usdc: String!) { address(address: $owner) { sui: balance(coinType: \"0x2::sui::SUI\") { coinType { repr } totalBalance } usdc: balance(coinType: $usdc) { coinType { repr } totalBalance } } }",
+      "variables": {
+        "owner": "not-an-address",
+        "usdc": "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC"
+      }
+    },
+    "status": 200,
+    "response": {
+      "data": null,
+      "errors": [
+        {
+          "message": "Failed to parse \"SuiAddress\": Missing '0x' prefix while parsing SuiAddress: \"not-an-address\"",
+          "locations": [
+            {
+              "line": 1,
+              "column": 72
+            }
+          ],
+          "path": [
+            "address"
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -9,7 +9,7 @@ import { PreviewForm } from '../balances/PreviewForm';
 import { useBalances, valueOf } from '../balances/useBalances';
 import { useProgress } from '../progress';
 import { href } from '../route';
-import { CHAIN_NAMES, DEMO_TOKENS } from '../tokens';
+import { CHAIN_NAMES, PAGE_TOKENS } from '../tokens';
 import { MainnetDemoStatus, RealFundsWarning } from '../ui/MainnetNotices';
 import { PageHead, Panel } from '../ui/Panel';
 
@@ -110,7 +110,7 @@ export function BalancesPage() {
       <Panel id="tokens" title="The tokens, and where they were checked">
         <table className="claims">
           <tbody>
-            {DEMO_TOKENS.map((t) => (
+            {PAGE_TOKENS.map((t) => (
               <tr key={t.id}>
                 <th>
                   {t.symbol} · {CHAIN_NAMES[t.chain]}

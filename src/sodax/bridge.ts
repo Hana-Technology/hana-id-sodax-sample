@@ -31,7 +31,8 @@ import {
 } from '@sodax/sdk';
 import { bridgeOutput, withinBridgeLimit } from '../swap/limits';
 import { bridgeOwnerMismatch } from '../swap/owner';
-import { isBridgePair, type DemoChain } from '../tokens';
+import type { DemoChain } from '../tokens';
+import { canBridge } from '../swap/routes';
 import { isSodaxTransportFailure, noteSodaxAnswered, noteSodaxFailure, SODAX_UNAVAILABLE_CODE, sodaxCooldownLeft, sodaxUnavailableMessage } from './cooldown';
 import { getSodax } from './sodax';
 import { chainKeyOf, failed, type ApprovalResult, type SodaxFailure, type SubmitResult, type SwapPair } from './swap';
@@ -69,7 +70,7 @@ type Sodax = Awaited<ReturnType<typeof getSodax>>;
 
 /** The pair as Sodax's own tokens, or null when this isn't a pair Sodax can bridge (its config decides, not just the symbols). */
 function sodaxPair(sodax: Sodax, pair: SwapPair): { from: XToken; to: XToken } | null {
-  if (!isBridgePair(pair.from, pair.to)) return null;
+  if (!canBridge(pair.from, pair.to)) return null;
   const from = sodax.config.findSupportedTokenBySymbol(chainKeyOf(pair.from.chain), pair.from.symbol);
   const to = sodax.config.findSupportedTokenBySymbol(chainKeyOf(pair.to.chain), pair.to.symbol);
   if (!from || !to || !sodax.bridge.isBridgeable({ from, to })) return null;

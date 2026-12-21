@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { flowMode, keepChoice, pairKey, type FlowChoice } from '../src/swap/flow';
-import { tokenById } from '../src/tokens';
+import { flowMode, keepChoice, pairKey, pickDestination, pickSource, type FlowChoice } from '../src/swap/flow';
+import { DEMO_CHAINS, tokenById } from '../src/tokens';
 
 const baseUsdc = tokenById('base:USDC');
 const stellarUsdc = tokenById('stellar:USDC');
@@ -50,5 +50,56 @@ describe('keepChoice: a choice lasts as long as the pair', () => {
 
   it('has nothing to keep without a choice', () => {
     expect(keepChoice(null, key)).toBeNull();
+  });
+});
+
+describe('flowMode: the route table decides the bridge', () => {
+  it('starts on Bridge for USDC to Solana or Sui, and from Sui', () => {
+    expect(flowMode(baseUsdc, tokenById('solana:USDC'), null)).toBe('bridge');
+    expect(flowMode(tokenById('sui:USDC'), stellarUsdc, null)).toBe('bridge');
+  });
+
+  it('forces Swap for Solana USDC → Sui USDC, which has no bridge', () => {
+    const pair = { from: tokenById('solana:USDC'), to: tokenById('sui:USDC') };
+    expect(flowMode(pair.from, pair.to, { pair: pairKey(pair.from, pair.to), mode: 'bridge' })).toBe('swap');
+  });
+});
+
+describe('pickSource: the source picker', () => {
+  const ids = (p: { from: { id: string }; to: { id: string } }) => [p.from.id, p.to.id];
+
+  it('flips the direction on the page’s two networks, as the old switch did', () => {
+    expect(ids(pickSource({ from: baseUsdc, to: stellarUsdc }, 'stellar'))).toEqual(['stellar:USDC', 'base:USDC']);
+    // ETH → USDC becomes USDC → ETH.
+    expect(ids(pickSource({ from: baseEth, to: stellarUsdc }, 'stellar'))).toEqual(['stellar:USDC', 'base:ETH']);
+    // ETH → XLM: neither symbol is on the other side, so each side starts on its gas token.
+    expect(ids(pickSource({ from: baseEth, to: tokenById('stellar:XLM') }, 'stellar'))).toEqual(['stellar:XLM', 'base:ETH']);
+    expect(ids(pickSource({ from: stellarEurc, to: tokenById('base:EURC') }, 'base'))).toEqual(['base:EURC', 'stellar:EURC']);
+  });
+
+  it('throws for a source the page doesn’t offer', () => {
+    expect(() => pickSource({ from: baseEth, to: stellarUsdc }, 'solana')).toThrow(/No offered route/);
+  });
+
+  it('with four networks: keeps a destination the new source reaches, else takes its first', () => {
+    const all = DEMO_CHAINS;
+    expect(ids(pickSource({ from: baseUsdc, to: tokenById('sui:USDC') }, 'stellar', all))).toEqual(['stellar:USDC', 'sui:USDC']);
+    // Only Base and Stellar are live sources, so picking Sui is refused.
+    expect(() => pickSource({ from: baseUsdc, to: tokenById('sui:USDC') }, 'sui', all)).toThrow(/No offered route/);
+  });
+});
+
+describe('pickDestination: the destination picker', () => {
+  const ids = (p: { from: { id: string }; to: { id: string } }) => [p.from.id, p.to.id];
+
+  it('keeps the symbols where the new destination has them, else its gas token', () => {
+    const all = DEMO_CHAINS;
+    expect(ids(pickDestination({ from: baseUsdc, to: stellarUsdc }, 'solana', all))).toEqual(['base:USDC', 'solana:USDC']);
+    expect(ids(pickDestination({ from: baseEth, to: stellarEurc }, 'sui', all))).toEqual(['base:ETH', 'sui:SUI']);
+  });
+
+  it('throws for a destination the page doesn’t offer (Solana and Sui, today)', () => {
+    expect(() => pickDestination({ from: baseUsdc, to: stellarUsdc }, 'solana')).toThrow(/No offered route/);
+    expect(ids(pickDestination({ from: baseUsdc, to: stellarEurc }, 'stellar'))).toEqual(['base:USDC', 'stellar:EURC']);
   });
 });

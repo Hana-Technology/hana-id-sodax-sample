@@ -206,3 +206,23 @@ describe('minOutput', () => {
     expect(minOutput(1n, 100n)).toBe(0n);
   });
 });
+
+describe('GAS_RESERVE on Solana and Sui', () => {
+  it('keeps 0.002 SOL and 0.05 SUI back', () => {
+    expect(GAS_RESERVE.solana).toBe(2_000_000n);
+    expect(GAS_RESERVE.sui).toBe(50_000_000n);
+  });
+
+  it('covers a Solana signature fee many times over, and stays worth cents at Journear’s price ceilings', () => {
+    expect(GAS_RESERVE.solana >= 100n * 5_000n).toBe(true);
+    // At the demo's ceilings (SOL $300, SUI $3): $0.60 and $0.15, well under the $9.99 cap.
+    expect(usdValue(GAS_RESERVE.solana, 9, 300)).toBeCloseTo(0.6);
+    expect(usdValue(GAS_RESERVE.sui, 9, 3)).toBeCloseTo(0.15);
+  });
+
+  it('is kept back by "Max" from SOL and SUI', () => {
+    expect(maxAmount({ spendable: 1_000_000_000n, decimals: 9, priceUsd: 200, gasReserve: GAS_RESERVE.solana })).toBe(amountForUsd(9, 9, 200));
+    expect(maxAmount({ spendable: 30_000_000n, decimals: 9, priceUsd: 2, gasReserve: GAS_RESERVE.sui })).toBe(0n);
+    expect(maxAmount({ spendable: 1_050_000_000n, decimals: 9, priceUsd: 2, gasReserve: GAS_RESERVE.sui })).toBe(1_000_000_000n);
+  });
+});

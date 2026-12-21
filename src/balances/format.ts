@@ -27,6 +27,12 @@ export function parseAmount(text: string, decimals: number): bigint | null {
   return BigInt(w || '0') * 10n ** BigInt(decimals) + BigInt((f || '').padEnd(decimals, '0') || '0');
 }
 
+/** A node's whole-number amount string ("15808815", smallest units), as a bigint. Throws for anything else. */
+export function parseIntegerAmount(text: string): bigint {
+  if (!/^(0|[1-9]\d*)$/.test(text)) throw new Error(`Not a whole-number amount: ${text}`);
+  return BigInt(text);
+}
+
 /** Horizon's "12.3456789" balance strings, in stroops (7 decimals). */
 export function parseStellarAmount(text: string): bigint {
   const v = parseAmount(text, 7);

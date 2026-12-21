@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatAmount, formatUsd, parseAmount, parseStellarAmount, shortAccount, shortHex, toInputText } from '../src/balances/format';
+import { formatAmount, formatUsd, parseAmount, parseIntegerAmount, parseStellarAmount, shortAccount, shortHex, toInputText } from '../src/balances/format';
 
 describe('formatAmount', () => {
   it('rounds down to the requested digits and cuts trailing zeros', () => {
@@ -42,6 +42,18 @@ describe('parseAmount', () => {
       expect(parseAmount(toInputText(v, d), d)).toBe(v);
     }
     expect(toInputText(4_500_000_000_000_000n, 18)).toBe('0.0045');
+  });
+});
+
+describe('parseIntegerAmount', () => {
+  it('reads a node’s whole-number amount string exactly, past 2^53', () => {
+    expect(parseIntegerAmount('0')).toBe(0n);
+    expect(parseIntegerAmount('15808815')).toBe(15_808_815n);
+    expect(parseIntegerAmount('18446744073709551615')).toBe(18_446_744_073_709_551_615n);
+  });
+
+  it('refuses anything else', () => {
+    for (const bad of ['', '-1', '1.5', '01', ' 1', '1e3', '0x10']) expect(() => parseIntegerAmount(bad)).toThrow(/whole-number/);
   });
 });
 

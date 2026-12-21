@@ -1,5 +1,6 @@
+import { ChainKeys, Sodax } from '@sodax/sdk';
 import { describe, expect, it } from 'vitest';
-import { checkAgainstSodax, DEMO_TOKENS, gasToken, isBridgePair, otherChain, tokenById, tokensOn } from '../src/tokens';
+import { checkAgainstSodax, DEMO_CHAINS, DEMO_TOKENS, gasToken, isBridgePair, isGasToken, PAGE_CHAINS, PAGE_TOKENS, tokenById, tokensOn, type DemoChain } from '../src/tokens';
 
 describe('DEMO_TOKENS', () => {
   it('has the gas token, USDC and EURC on each chain', () => {
@@ -7,7 +8,20 @@ describe('DEMO_TOKENS', () => {
     expect(tokensOn('stellar').map((t) => t.symbol)).toEqual(['XLM', 'USDC', 'EURC']);
     expect(gasToken('base').symbol).toBe('ETH');
     expect(gasToken('stellar').symbol).toBe('XLM');
-    expect(otherChain('base')).toBe('stellar');
+  });
+
+  it('has SOL and USDC on Solana, SUI and USDC on Sui (no EURC there)', () => {
+    expect(tokensOn('solana').map((t) => t.symbol)).toEqual(['SOL', 'USDC']);
+    expect(tokensOn('sui').map((t) => t.symbol)).toEqual(['SUI', 'USDC']);
+    expect(gasToken('solana').symbol).toBe('SOL');
+    expect(gasToken('sui').symbol).toBe('SUI');
+    expect(DEMO_TOKENS.filter(isGasToken).map((t) => t.id)).toEqual(['base:ETH', 'stellar:XLM', 'solana:SOL', 'sui:SUI']);
+  });
+
+  it('shows only Base and Stellar on the page today', () => {
+    expect(DEMO_CHAINS).toEqual(['base', 'stellar', 'solana', 'sui']);
+    expect(PAGE_CHAINS).toEqual(['base', 'stellar']);
+    expect(PAGE_TOKENS.map((t) => t.id)).toEqual(['base:ETH', 'base:USDC', 'base:EURC', 'stellar:XLM', 'stellar:USDC', 'stellar:EURC']);
   });
 
   it('has unique ids of the form chain:symbol', () => {
@@ -22,6 +36,23 @@ describe('DEMO_TOKENS', () => {
     expect(tokenById('base:EURC').contract).toBe('0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42');
     expect(tokenById('stellar:USDC').issuer).toBe('GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN');
     expect(tokenById('stellar:EURC').issuer).toBe('GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2');
+    expect(tokenById('solana:USDC').mint).toBe('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v');
+    expect(tokenById('sui:USDC').coinType).toBe('0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC');
+  });
+
+  // Journear's MAINNET_DEMO (hana-id packages/core/src/mainnet-demo.ts at origin/next b9a503e81): the Solana and Sui
+  // listings by mint and coin type, with their decimals. Not in the vendored 0.8.0 SDK, so pinned here.
+  it('matches Journear’s MAINNET_DEMO for Solana and Sui', () => {
+    const MAINNET_DEMO = {
+      solana: { native: { symbol: 'SOL', decimals: 9 }, tokens: { EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: { symbol: 'USDC', decimals: 6 } } },
+      sui: { native: { symbol: 'SUI', decimals: 9 }, tokens: { '0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC': { symbol: 'USDC', decimals: 6 } } },
+    };
+    for (const chain of ['solana', 'sui'] as const) {
+      const listing = MAINNET_DEMO[chain];
+      expect(gasToken(chain)).toMatchObject(listing.native);
+      const tokens = tokensOn(chain).filter((t) => !isGasToken(t));
+      expect(Object.fromEntries(tokens.map((t) => [t.mint ?? t.coinType, { symbol: t.symbol, decimals: t.decimals }]))).toEqual(listing.tokens);
+    }
   });
 
   it('is shaped consistently per kind', () => {
@@ -36,15 +67,36 @@ describe('DEMO_TOKENS', () => {
         expect(t.assetCode).toBe(t.symbol);
         expect(t.issuer).toMatch(/^G[A-Z2-7]{55}$/);
       }
+      if (t.kind === 'solana-token') expect(t.sodaxAddress).toBe(t.mint);
+      if (t.kind === 'solana-native') expect(t.sodaxAddress).toBe('11111111111111111111111111111111');
+      if (t.kind === 'sui-coin') expect(t.sodaxAddress).toBe(t.coinType);
+      if (t.kind === 'sui-native') expect(t.coinType).toBe('0x2::sui::SUI');
+      if (t.chain === 'solana' || t.chain === 'sui') expect(t.priceSymbol).toBe(t.symbol);
     }
   });
 });
 
 describe('checkAgainstSodax', () => {
-  const same = (t: (typeof DEMO_TOKENS)[number]) => ({ address: t.sodaxAddress.toUpperCase(), decimals: t.decimals });
+  const same = (t: (typeof DEMO_TOKENS)[number]) => ({ address: t.chain === 'base' ? t.sodaxAddress.toUpperCase() : t.sodaxAddress, decimals: t.decimals });
 
-  it('reports nothing when Sodax agrees (addresses compared case-insensitively)', () => {
+  it('reports nothing when Sodax agrees (Base addresses compared case-insensitively)', () => {
     expect(checkAgainstSodax(same).size).toBe(0);
+  });
+
+  it('compares Solana and Sui identifiers exactly (base58 and Move type names are case-sensitive)', () => {
+    const problems = checkAgainstSodax((t) => ({ address: t.chain === 'solana' || t.chain === 'sui' ? t.sodaxAddress.toLowerCase() : t.sodaxAddress, decimals: t.decimals }));
+    // The System Program's address has no letters, so lower case leaves it alone.
+    expect([...problems.keys()].sort()).toEqual(['solana:USDC', 'sui:SUI', 'sui:USDC']);
+  });
+
+  it('agrees with the config packaged in @sodax/sdk 2.4.0, on all four networks', () => {
+    const sodax = new Sodax();
+    const keys: Record<DemoChain, string> = { base: ChainKeys.BASE_MAINNET, stellar: ChainKeys.STELLAR_MAINNET, solana: ChainKeys.SOLANA_MAINNET, sui: ChainKeys.SUI_MAINNET };
+    const problems = checkAgainstSodax((t) => sodax.config.findSupportedTokenBySymbol(keys[t.chain] as typeof ChainKeys.BASE_MAINNET, t.symbol));
+    expect([...problems.entries()]).toEqual([]);
+    // Sodax lists no EURC on Solana or Sui.
+    expect(sodax.config.findSupportedTokenBySymbol(ChainKeys.SOLANA_MAINNET, 'EURC')).toBeUndefined();
+    expect(sodax.config.findSupportedTokenBySymbol(ChainKeys.SUI_MAINNET, 'EURC')).toBeUndefined();
   });
 
   it('reports a token Sodax doesn’t list, a different address and different decimals', () => {
@@ -82,5 +134,12 @@ describe('isBridgePair', () => {
 
   it('is false on one chain', () => {
     expect(isBridgePair(t('base:USDC'), t('base:USDC'))).toBe(false);
+    expect(isBridgePair(t('solana:USDC'), t('solana:USDC'))).toBe(false);
+  });
+
+  it('is true for USDC to and from Solana and Sui (the route table decides which bridges are offered)', () => {
+    expect(isBridgePair(t('base:USDC'), t('solana:USDC'))).toBe(true);
+    expect(isBridgePair(t('sui:USDC'), t('stellar:USDC'))).toBe(true);
+    expect(isBridgePair(t('solana:SOL'), t('sui:SUI'))).toBe(false);
   });
 });

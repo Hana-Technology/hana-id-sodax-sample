@@ -5,7 +5,7 @@ import type { MainnetDemo } from '@hana-id/web';
 import { BASE_MAINNET, STELLAR_PUBNET } from './config';
 import { describeError, type ErrorInfo } from './errors';
 import type { FlowMode } from '../swap/flow';
-import type { DemoChain } from '../tokens';
+import { CHAIN_NAMES, type DemoChain } from '../tokens';
 
 /** What `useMainnetDemo()` returns from `@hana-id/react`. */
 export interface DemoView {
@@ -68,9 +68,13 @@ export function demoRules(demo: MainnetDemo): DemoRules {
   };
 }
 
-/** Whether Hana's demo signs on `chain` for this app: true or false, or null while it can't tell. */
+/**
+ * Whether Hana's demo signs on `chain` for this app: true or false, or null while it can't tell. Solana and Sui are
+ * false: the SDK this page is on (0.8.0) reports no Solana or Sui mainnet demo, and the page offers no route from
+ * them (src/swap/routes.ts); P6 and P7 of M7 read it from the preview SDK.
+ */
 export function demoAllows(view: DemoView, chain: DemoChain): boolean | null {
-  if (view.demo) return chain === 'base' ? demoRules(view.demo).base : demoRules(view.demo).stellar;
+  if (view.demo) return chain === 'base' ? demoRules(view.demo).base : chain === 'stellar' ? demoRules(view.demo).stellar : false;
   return view.known ? false : null;
 }
 
@@ -80,8 +84,6 @@ export interface RefusalText {
   body: string;
   info: ErrorInfo;
 }
-
-const CHAIN_NAME: Record<DemoChain, string> = { base: 'Base', stellar: 'Stellar' };
 
 /**
  * Hana's mainnet refusal (errors.ts MAINNET_REFUSAL_REASONS) in plain words, given what the page knows of the demo.
@@ -95,7 +97,7 @@ export function refusalText(error: unknown, view: DemoView, chain: DemoChain, fl
         const rules = demoRules(view.demo);
         return {
           tone: 'error',
-          title: `Journear’s mainnet demo doesn’t cover this ${CHAIN_NAME[chain]} request.`,
+          title: `Journear’s mainnet demo doesn’t cover this ${CHAIN_NAMES[chain]} request.`,
           body: `It signs on ${rules.networks.join(' and ')} only, and this request names another network, so Journear refused before anything was signed.`,
           info,
         };

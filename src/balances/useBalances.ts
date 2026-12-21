@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DEMO_TOKENS } from '../tokens';
+import { PAGE_TOKENS } from '../tokens';
 import { readBaseBalances, type BaseBalances } from './base';
 import { readStellarAccount, type StellarAccount } from './stellar';
 
@@ -44,7 +44,7 @@ export function amountOf(s: Snapshot, tokenId: string): bigint | undefined {
   return s.stellar?.balances.get(tokenId)?.amount;
 }
 
-const PRICE_SYMBOLS = [...new Set(DEMO_TOKENS.map((t) => t.priceSymbol))];
+const PRICE_SYMBOLS = [...new Set(PAGE_TOKENS.map((t) => t.priceSymbol))];
 
 /** A read that never answers must not leave the page on "Refreshing" for good. */
 function withTimeout<T>(p: Promise<T>, ms: number, why: string): Promise<T> {
@@ -92,7 +92,7 @@ export function useBalances(addresses: WalletAddresses | null): Balances {
     setPrices(p.status === 'fulfilled' ? { status: 'ok', value: p.value } : { status: 'error', message: message(p.reason), last: before.prices });
     const delta = new Map<string, bigint>();
     if (before.base || before.stellar) {
-      for (const t of DEMO_TOKENS) {
+      for (const t of PAGE_TOKENS) {
         const was = amountOf(before, t.id);
         const now = amountOf(next, t.id);
         if (was !== undefined && now !== undefined && was !== now) delta.set(t.id, now - was);

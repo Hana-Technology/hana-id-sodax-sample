@@ -13,6 +13,10 @@ interface ImportMetaEnv {
   readonly VITE_STELLAR_HORIZON?: string;
   /** Optional: your own Stellar mainnet Soroban RPC. Defaults to https://rpc.ankr.com/stellar_soroban (Sodax's default). */
   readonly VITE_STELLAR_SOROBAN_RPC?: string;
+  /** Optional: your own Solana mainnet RPC (balances). Defaults to https://solana-rpc.publicnode.com. */
+  readonly VITE_SOLANA_RPC?: string;
+  /** Optional: your own Sui mainnet GraphQL service (balances). Defaults to https://graphql.mainnet.sui.io/graphql. */
+  readonly VITE_SUI_GRAPHQL?: string;
   /** Optional: your own NEAR testnet RPC. Defaults to https://test.rpc.fastnear.com, with https://rpc.testnet.near.org as fallback. */
   readonly VITE_NEAR_RPC?: string;
   /** Optional: the NEAR testnet guestbook the NEAR step writes to. Defaults to Hana's on sandbox-dev. */

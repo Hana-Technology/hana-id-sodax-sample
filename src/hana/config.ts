@@ -30,6 +30,22 @@ export const STELLAR_PUBNET = {
   explorer: 'https://stellar.expert/explorer/public',
 } as const;
 
+// Solana mainnet, read for balances (src/balances/solana.ts). PublicNode's public RPC, as Journear's own Solana mainnet
+// reads use (D1173). It refuses indexed calls without a personal token, so the reader asks for accounts directly.
+export const SOLANA_MAINNET = {
+  name: 'Solana',
+  rpcUrl: import.meta.env.VITE_SOLANA_RPC || 'https://solana-rpc.publicnode.com',
+  explorer: 'https://solscan.io',
+} as const;
+
+// Sui mainnet, read for balances (src/balances/sui.ts). Mysten's public GraphQL service: its public full nodes no longer
+// answer JSON-RPC.
+export const SUI_MAINNET = {
+  name: 'Sui',
+  graphqlUrl: import.meta.env.VITE_SUI_GRAPHQL || 'https://graphql.mainnet.sui.io/graphql',
+  explorer: 'https://suiscan.xyz/mainnet',
+} as const;
+
 // Sodax's hub chain: every cross-chain swap is registered and solved there.
 export const SONIC = { name: 'Sonic', explorer: 'https://sonicscan.org' } as const;
 

@@ -37,7 +37,15 @@ export const SLIPPAGE_BPS = 100n;
 /** How long a built intent stays valid. */
 export const DEADLINE_SECONDS = 10 * 60;
 
-export const chainKeyOf = (chain: DemoChain) => (chain === 'base' ? ChainKeys.BASE_MAINNET : ChainKeys.STELLAR_MAINNET);
+const CHAIN_KEYS = {
+  base: ChainKeys.BASE_MAINNET,
+  stellar: ChainKeys.STELLAR_MAINNET,
+  solana: ChainKeys.SOLANA_MAINNET,
+  sui: ChainKeys.SUI_MAINNET,
+} as const satisfies Record<DemoChain, string>;
+
+/** Sodax's chain key for a demo chain. */
+export const chainKeyOf = <C extends DemoChain>(chain: C): (typeof CHAIN_KEYS)[C] => CHAIN_KEYS[chain];
 
 export interface SwapPair {
   from: DemoToken;
