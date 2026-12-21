@@ -235,3 +235,20 @@ describe('what the page offers', () => {
     expect(receiveTokens('base', 'sui', all).map((x) => x.symbol)).toEqual(['SUI', 'USDC']);
   });
 });
+
+describe('a route with more than one gate', () => {
+  const chains: DemoChain[] = ['solana', 'stellar'];
+  const has = (open: string[], flow: string) => offeredRoutes(chains, open).some((r) => key(r.from, r.to, r.flow) === key('solana', 'stellar', flow));
+
+  it('opens only when every one of its gates is open, not just one of them', () => {
+    // Solana → Stellar bridge: two gates.
+    expect(has([], 'bridge')).toBe(false);
+    expect(has(['sodax-solana-bridge'], 'bridge')).toBe(false);
+    expect(has(['sodax-stellar-bridge'], 'bridge')).toBe(false);
+    expect(has(['sodax-solana-bridge', 'sodax-stellar-bridge'], 'bridge')).toBe(true);
+    // The swap: three gates; two of them are not enough.
+    expect(has(['sodax-solana-swap', 'sodax-stellar-swap'], 'swap')).toBe(false);
+    expect(has(['sodax-solana-swap', 'sodax-stellar-swap', 'S1'], 'swap')).toBe(true);
+    expect(isOffered(t('solana:USDC'), t('stellar:USDC'), chains, ['sodax-solana-bridge'], 'bridge')).toBe(false);
+  });
+});

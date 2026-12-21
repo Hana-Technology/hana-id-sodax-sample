@@ -9,7 +9,7 @@ import { readEvmBalances, type EvmReader } from '../src/balances/base';
 import { totalUsd } from '../src/balances/BalancesPanel';
 import { addressOn, amountOf } from '../src/balances/useBalances';
 import { ARBITRUM_MAINNET, buildConfig } from '../src/hana/config';
-import { demoAllows, demoRules, sendStepLine } from '../src/hana/mainnetDemo';
+import { demoAllows, demoRefusalLine, demoRules, sendStepLine } from '../src/hana/mainnetDemo';
 import { buildBridge, bridgeParams, checkBridgeApproval, submitBridge, type BridgeArgs } from '../src/sodax/bridge';
 import { resetSodaxCooldown } from '../src/sodax/cooldown';
 import { buildSwap, checkApproval, checkBuiltFor, evmWallet, sendApproval, sendSwap, submitToSodax, swapParams, type SwapArgs, type SwapWallets } from '../src/sodax/swap';
@@ -163,6 +163,14 @@ describe('the mainnet demo on Arbitrum', () => {
     expect(line([8453], t('arbitrum:ETH'), 'swap')).toMatch(/doesn’t sign on Arbitrum/);
     // A swap to Arbitrum from Base is signed on Base: no refusal line.
     expect(line([8453], t('base:ETH'), 'swap')).toMatch(/goes out on Base/);
+  });
+
+  it('says Journear will refuse ahead of “Approve first”: an approval on 0.8.0 would be refused too', () => {
+    const step = (chains: number[]) =>
+      sendStepLine({ built: true, approvalPending: true, signsHere: demoAllows({ demo: demo(chains), known: true }, 'arbitrum'), flow: 'bridge', token: t('arbitrum:USDC'), capText: '$9.99' });
+    expect(step([8453])).toBe(demoRefusalLine('arbitrum'));
+    expect(step([8453])).toBe('Journear will refuse this before signing: its mainnet demo doesn’t sign on Arbitrum for this app.');
+    expect(step([8453, 42161])).toBe('Approve USDC first (step 2).');
   });
 
   it('keeps 0.00005 ETH back for gas, as on Base, and values Arbitrum’s USDC and fee with Journear’s prices', () => {

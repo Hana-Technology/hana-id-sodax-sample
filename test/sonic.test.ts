@@ -409,6 +409,10 @@ describe('the USDC bridge, both ways', () => {
     // The approval comes first, then the build.
     expect(sendStepLine({ built: true, approvalPending: true, signsHere: true, flow: 'bridge', token: t('sonic:USDC'), capText: '$9.99' })).toBe('Approve USDC first (step 2).');
     expect(sendStepLine({ built: false, approvalPending: false, signsHere: null, flow: 'bridge', token: t('sonic:USDC'), capText: '$9.99' })).toBe('Build the bridge first.');
+    // A Sonic ERC-20 on an SDK without 146: the refusal, not “Approve first”.
+    expect(sendStepLine({ built: true, approvalPending: true, signsHere: false, flow: 'bridge', token: t('sonic:USDT'), capText: '$9.99' })).toBe(
+      'Journear will refuse this before signing: its mainnet demo doesn’t sign on Sonic for this app.',
+    );
   });
 
   it('bridges a symbol only into the same symbol: Sonic’s USDT to Base’s USDC is no bridge', async () => {

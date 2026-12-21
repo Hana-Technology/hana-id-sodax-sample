@@ -130,6 +130,8 @@ npm test                        # unit tests (no network): config, errors, which
                                 # Horizon parsing, the route table and the network pickers, Arbitrum (balances,
                                 # swaps from it, the USDC bridge to and from Sonic with the router-wallet approval),
                                 # the USDT bridge's gate (shown only when Journear's listing has it) and its hub calls,
+                                # the Sodax page's form rendered with the gate open and shut (a closed pair resets),
+                                # the approval and send steps on a chain Journear's demo doesn't sign on,
                                 # the check that a built swap or bridge belongs to the signed-in wallets, the mainnet
                                 # demo state and the plain-language mainnet refusals, the bridge (pairs, default and
                                 # switch, limits and decimals, submit and status with a mocked Sodax), the tracker's

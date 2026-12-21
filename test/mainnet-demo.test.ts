@@ -122,12 +122,19 @@ describe('refusalText', () => {
 describe('refusalText: a bridge Journear can’t value yet', () => {
   const unknown = new ProviderRpcError(4100, 'refused', { code: 4100, reason: 'mainnet_demo_unknown_call' });
 
-  it('says plainly that bridge signing isn’t there, and offers Swap', () => {
-    const t = refusalText(unknown, on, 'base', 'bridge')!;
+  it('USDC: says plainly that the bridge can’t be checked yet, and offers Swap', () => {
+    const t = refusalText(unknown, on, 'base', 'bridge', 'USDC')!;
     expect(t.title).toBe('Journear couldn’t value this bridge.');
-    expect(t.body).toMatch(/being added/);
-    expect(t.body).toMatch(/Nothing was signed/);
-    expect(t.body).toMatch(/Swap/);
+    expect(t.body).toBe('Journear can’t check this bridge yet. Nothing was signed and nothing moved. To move USDC now, choose Swap above.');
+    // With no token named (older callers), the USDC line.
+    expect(refusalText(unknown, on, 'base', 'bridge')!.body).toBe(t.body);
+  });
+
+  it('USDT: bridge-only, so no Swap to offer: try again later', () => {
+    const t = refusalText(unknown, on, 'arbitrum', 'bridge', 'USDT')!;
+    expect(t.title).toBe('Journear couldn’t value this bridge.');
+    expect(t.body).toBe('Journear can’t check this bridge yet. Nothing was signed and nothing moved. USDT can only be bridged here, so try again later.');
+    expect(t.body).not.toMatch(/Swap/);
   });
 
   it('keeps the plain wording for a swap', () => {

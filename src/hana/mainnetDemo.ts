@@ -130,8 +130,15 @@ export function usdtBridgeOpen(view: DemoView, listed: (chainId: number, address
 }
 
 /**
+ * The line for a source chain Journear's demo doesn't sign on (Arbitrum before SDK 0.9.0, Sonic before SDK 0.10.0): shown
+ * on the approval step and the send step, whose buttons are then off.
+ */
+export const demoRefusalLine = (chain: DemoChain): string =>
+  `Journear will refuse this before signing: its mainnet demo doesn’t sign on ${CHAIN_NAMES[chain]} for this app.`;
+
+/**
  * What the "Sign and send with Journear" step says, for a swap or a bridge alike. On a source chain the demo doesn't sign
- * on (Arbitrum before SDK 0.9.0, Sonic before SDK 0.10.0) it says, before the click, that Journear will refuse.
+ * on it says, before the click, that Journear will refuse, ahead of any approval (which Journear would refuse too).
  */
 export function sendStepLine(a: {
   built: boolean;
@@ -143,8 +150,8 @@ export function sendStepLine(a: {
 }): string {
   const chain = CHAIN_NAMES[a.token.chain];
   if (!a.built) return `Build the ${a.flow} first.`;
+  if (a.signsHere === false) return demoRefusalLine(a.token.chain);
   if (a.approvalPending) return `Approve ${a.token.symbol} first (step 2).`;
-  if (a.signsHere === false) return `Journear will refuse this before signing: its mainnet demo doesn’t sign on ${chain} for this app.`;
   return `Journear values the transaction (at most ${a.capText}) and shows it for approval; it then goes out on ${chain}.`;
 }
 
@@ -156,10 +163,19 @@ export interface RefusalText {
 }
 
 /**
- * Hana's mainnet refusal (errors.ts MAINNET_REFUSAL_REASONS) in plain words, given what the page knows of the demo.
- * Null for any other error.
+ * The bridge's "can't check" refusal, by token (wording signed by the Tech Lead): USDC also has a swap (the Bridge/Swap
+ * switch), USDT is bridge-only.
  */
-export function refusalText(error: unknown, view: DemoView, chain: DemoChain, flow: FlowMode = 'swap'): RefusalText | null {
+export const bridgeRefusalBody = (symbol: string | undefined): string =>
+  symbol === 'USDT'
+    ? 'Journear can’t check this bridge yet. Nothing was signed and nothing moved. USDT can only be bridged here, so try again later.'
+    : 'Journear can’t check this bridge yet. Nothing was signed and nothing moved. To move USDC now, choose Swap above.';
+
+/**
+ * Hana's mainnet refusal (errors.ts MAINNET_REFUSAL_REASONS) in plain words, given what the page knows of the demo.
+ * `symbol`: the token sent (it picks the bridge refusal's line). Null for any other error.
+ */
+export function refusalText(error: unknown, view: DemoView, chain: DemoChain, flow: FlowMode = 'swap', symbol?: string): RefusalText | null {
   const info = describeError(error);
   switch (info.reason) {
     case 'mainnet_not_allowed':
@@ -204,7 +220,7 @@ export function refusalText(error: unknown, view: DemoView, chain: DemoChain, fl
         return {
           tone: 'error',
           title: 'Journear couldn’t value this bridge.',
-          body: 'Journear’s mainnet demo signs only requests it can value, and support for Sodax’s bridge is still being added to Journear’s vault: until the vault this app uses has it, every bridge stops here. Nothing was signed and nothing moved. To move USDC now, press Swap in the Bridge/Swap switch above.',
+          body: bridgeRefusalBody(symbol),
           info,
         };
       return {

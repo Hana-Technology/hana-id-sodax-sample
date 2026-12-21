@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { flowMode, keepChoice, pairKey, pickDestination, pickSource, type FlowChoice } from '../src/swap/flow';
+import { flowMode, keepChoice, pairKey, pickDestination, pickSource, resetsPair, type FlowChoice } from '../src/swap/flow';
 import { DEMO_CHAINS, tokenById } from '../src/tokens';
 
 const baseUsdc = tokenById('base:USDC');
@@ -106,5 +106,14 @@ describe('pickDestination: the destination picker', () => {
   it('throws for a destination the page doesn’t offer (Solana and Sui, today)', () => {
     expect(() => pickDestination({ from: baseUsdc, to: stellarUsdc }, 'solana')).toThrow(/No offered route/);
     expect(ids(pickDestination({ from: baseUsdc, to: stellarEurc }, 'stellar'))).toEqual(['base:USDC', 'stellar:EURC']);
+  });
+});
+
+describe('resetsPair: a pair whose route closed goes back to the default', () => {
+  it('resets a pair no longer offered, but not while it is being tracked', () => {
+    expect(resetsPair(false, null)).toBe(true);
+    expect(resetsPair(false, { phase: 'watching' })).toBe(false);
+    expect(resetsPair(true, null)).toBe(false);
+    expect(resetsPair(true, { phase: 'watching' })).toBe(false);
   });
 });

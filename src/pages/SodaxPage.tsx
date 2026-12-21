@@ -11,7 +11,7 @@ import { PreviewForm } from '../balances/PreviewForm';
 import { addressOn, amountOf, snapshotOf, useBalances, valueOf, type Balances, type WalletAddresses } from '../balances/useBalances';
 import { BASE_SEPOLIA } from '../hana/config';
 import { BUSY_MESSAGE, describeError, isBusy, usdNumber } from '../hana/errors';
-import { demoAllows, demoRules, sendStepLine, usdtBridgeOpen } from '../hana/mainnetDemo';
+import { demoAllows, demoRefusalLine, demoRules, sendStepLine, usdtBridgeOpen } from '../hana/mainnetDemo';
 import { useProgress } from '../progress';
 import { bridgeLimit, buildBridge, checkBridgeApproval, checkBridgeBuiltFor, type BridgeBuildResult, type BridgeLimitResult, isBridgeStale } from '../sodax/bridge';
 import { arbitrumMainnetProvider, baseMainnetProvider, baseSepoliaProvider, sonicMainnetProvider, stellarMainnetProvider } from '../sodax/providers';
@@ -34,7 +34,7 @@ import {
 } from '../sodax/swap';
 import { ChainPickers } from '../swap/ChainPickers';
 import { approvalText } from '../swap/approval';
-import { flowMode, hasFlowChoice, keepChoice, pairKey, pickPay, type FlowChoice, type FlowMode } from '../swap/flow';
+import { flowMode, hasFlowChoice, keepChoice, pairKey, pickPay, resetsPair, type FlowChoice, type FlowMode } from '../swap/flow';
 import {
   amountAfterRefusal,
   amountForUsd,
@@ -186,15 +186,18 @@ type LimitState = { key: string; status: 'loading' } | { key: string; status: 'd
 
 type Prepared = { flow: 'swap'; approval: ApprovalResult; build: BuildResult } | { flow: 'bridge'; approval: ApprovalResult; build: BridgeBuildResult };
 
-export function SodaxPage() {
+/** The pair the form opens on; tests pass another. */
+const START = { from: 'base:ETH', to: 'stellar:USDC' } as const;
+
+export function SodaxPage({ start = START }: { start?: { from: string; to: string } }) {
   const { client, status, addresses: hanaAddresses, supportId } = useHana();
   const { addresses, mode } = useDemoAddresses();
   const balances = useBalances(addresses);
   const tracker = useSwapTracker(balances);
   const { markDone } = useProgress();
 
-  const [fromId, setFromId] = useState('base:ETH');
-  const [toId, setToId] = useState('stellar:USDC');
+  const [fromId, setFromId] = useState<string>(start.from);
+  const [toId, setToId] = useState<string>(start.to);
   const [amountText, setAmountText] = useState('0.002');
   const from = tokenById(fromId);
   const to = tokenById(toId);
@@ -298,15 +301,14 @@ export function SodaxPage() {
   // The route gates open now: the USDT bridge once Journear lists USDT, read from the SDK (no code change when it does).
   const usdtOpen = usdtBridgeOpen(demoView);
   const open = useMemo(() => (usdtOpen ? [USDT_GATE] : []), [usdtOpen]);
-  // A pair the page no longer offers (the USDT bridge closed again) goes back to the start.
+  // A pair the page no longer offers (the USDT bridge closed again) goes back to the start, during render so it never
+  // shows; one being tracked stays (locked, Send off) until "New swap", then goes back too.
   const offered = isOffered(from, to, PAGE_CHAINS, open);
-  useEffect(() => {
-    if (offered || tracker.tracking !== null) return;
-    setFromId('base:ETH');
-    setToId('stellar:USDC');
+  if (resetsPair(offered, tracker.tracking)) {
+    setFromId(START.from);
+    setToId(START.to);
     setAmountText('');
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the offer changes
-  }, [offered]);
+  }
   // Hana's own numbers for this asset (hana.mainnetDemo.prices); null when the vault doesn't send them.
   const hana = demoView.demo ? hanaPricing(demoView.demo, from) : null;
 
@@ -421,7 +423,7 @@ export function SodaxPage() {
     void balances.refresh();
   };
 
-  const blockers = swapBlockers({ addresses, mode, balances, flow, from, to, validAmount, spendable, quoted, cap, capText, problems, limit: limit ?? null, limitRead });
+  const blockers = swapBlockers({ addresses, mode, balances, flow, from, to, offered, validAmount, spendable, quoted, cap, capText, problems, limit: limit ?? null, limitRead });
 
   // Hana refused the amount as over its cap: offer Hana's own max, or the amount scaled by Hana's value of it.
   const smallerAmount = (error: unknown): ReactNode => {
@@ -637,7 +639,9 @@ export function SodaxPage() {
               state={approval?.ok && !approval.needed ? 'done' : approval?.ok && approval.needed ? (approve.state.status === 'error' ? 'error' : 'now') : 'todo'}
               title={`Allow Sodax to move your ${from.symbol}`}
             >
-              {approval?.ok && approval.needed ? (
+              {signsHere === false ? (
+                demoRefusalLine(from.chain)
+              ) : approval?.ok && approval.needed ? (
                 <>
                   {approvalText(from, flow, !!approval.resetTx)}
                   <div className="actions">
@@ -749,7 +753,7 @@ export function SodaxPage() {
                   <button
                     type="button"
                     className="btn btn-primary"
-                    disabled={!built || !wallets || mode !== 'hana' || approvalPending || send.running || sent}
+                    disabled={!built || !wallets || mode !== 'hana' || approvalPending || send.running || sent || !offered || signsHere === false}
                     onClick={() => {
                       if (!built || !wallets) return;
                       // Only ever send what was built for the signed-in user's own two wallets.
@@ -791,7 +795,7 @@ export function SodaxPage() {
                 ) : null}
               </>
             )}
-            {send.state.status === 'error' ? <SigningError error={send.state.error} chain={from.chain} flow={flow} action={smallerAmount(send.state.error)} /> : null}
+            {send.state.status === 'error' ? <SigningError error={send.state.error} chain={from.chain} flow={flow} symbol={from.symbol} action={smallerAmount(send.state.error)} /> : null}
           </Step>
 
           <TrackingSteps first={from.kind === 'erc20' ? 5 : 4} flow={flow} tracking={tracker.tracking} to={to} onKeepWatching={tracker.keepWatching} />
@@ -831,6 +835,7 @@ function swapBlockers(a: {
   flow: FlowMode;
   from: DemoToken;
   to: DemoToken;
+  offered: boolean;
   validAmount: bigint | null;
   spendable: bigint | undefined;
   quoted: bigint | null;
@@ -841,6 +846,7 @@ function swapBlockers(a: {
   limitRead: LimitState | null;
 }): string[] {
   const out: string[] = [];
+  if (!a.offered) out.push('This pair isn’t offered right now: pick another.');
   if (!a.addresses) out.push('Sign in (step 1), or preview an address above.');
   for (const t of [a.from, a.to]) {
     const p = a.problems?.get(t.id);

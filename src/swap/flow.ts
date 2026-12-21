@@ -89,3 +89,9 @@ export function pickSource(current: PickedPair, from: DemoChain, chains: readonl
   const receiveSymbol = flip ? current.from.symbol : current.to.symbol;
   return withPay(keepSymbol(pays, paySymbol, from), to, receiveSymbol, chains, open);
 }
+
+/**
+ * Whether the form goes back to its default pair: when the pair is no longer offered (a route's gate shut), but not while
+ * a transaction of it is being tracked (the form is locked then; "New swap" ends the tracking, and the reset follows).
+ */
+export const resetsPair = (offered: boolean, tracking: unknown): boolean => !offered && tracking === null;
