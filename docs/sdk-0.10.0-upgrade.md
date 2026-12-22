@@ -4,13 +4,13 @@ A dry run of moving this repository from SDK 0.8.0 to 0.10.0 before the release.
 in and runs both apps on tarballs packed from Journear's `next` branch (`91f738897`) with `chore/signoff-sonic-tokens`
 (`8dc71f048`, the Sonic and USDT token rows) merged on top. They are **not** the 0.10.0 release: `package.json` inside
 says 0.10.0, and the files here are named `hana-id-<pkg>-0.10.0-dryrun.tgz` so they can't be mistaken for it.
-Delete this file before the branch goes to `main`.
+The results below are the same on the packages built from the release code. The release-day script deletes this file.
 
 ## Result
 
 | | typecheck | tests | build |
 |---|---|---|---|
-| main app | pass | 34 files, 550 tests | pass |
+| main app | pass | 38 files, 637 tests | pass |
 | `examples/sodax-wallet-kit` | pass | 10 files, 148 tests | pass (needs a key in `.env.local`) |
 
 ## What changed for this repository
@@ -33,18 +33,14 @@ Delete this file before the branch goes to `main`.
 
 ## Release day
 
-When the packages are on npm:
+When the packages are on npm, on this branch:
 
-1. In `package.json` and `examples/sodax-wallet-kit/package.json`, replace each
-   `file:…/hana-id-<pkg>-0.10.0-dryrun.tgz` with `0.10.0`.
-2. `git rm -r vendor`.
-3. Run `npm install` in both folders so both lockfiles take the registry's addresses and checksums. Check that no
-   `file:` is left in either.
-4. In both folders: `npm ci`, `npm run typecheck`, `npm test`; `npm run build` in the main app.
-5. Update the text that still describes 0.8.0 and `vendor/`, then delete this file:
-   - `docs/journear-sdk.md`: the note at the top, "The Journear SDK in `vendor/`" (the file list, the checksums, the two
-     `vendor/next/` paragraphs, `sdk:next`), and the upgrade steps that say to replace the tarballs;
-   - `docs/setup.md`: "installs the Journear SDK from vendor/*.tgz";
-   - `docs/pages.md`: the `vendor/` line in "Layout";
-   - `examples/sodax-wallet-kit/README.md`: `vendor/next/`, 0.8.0;
-   - `README.md`: nothing to do.
+```sh
+npm view @hana-id/core@0.10.0 version    # prints 0.10.0 once it is there (the script checks all four)
+bash release-day/finish.sh               # installs from npm, writes both lockfiles, tests, builds, commits
+git push origin HEAD
+```
+
+The script commits only if everything passes. It applies `release-day/change.patch` (the versions, the docs and a few
+comments) and removes `vendor/`, `release-day/` and this file. If a later change to this branch touches the same lines,
+the patch no longer applies and the script stops before it changes anything.
