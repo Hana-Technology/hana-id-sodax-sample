@@ -10,7 +10,7 @@ The results below are the same on the packages built from the release code. The 
 
 | | typecheck | tests | build |
 |---|---|---|---|
-| main app | pass | 38 files, 637 tests | pass |
+| main app | pass | 39 files, 647 tests | pass |
 | `examples/sodax-wallet-kit` | pass | 10 files, 148 tests | pass (needs a key in `.env.local`) |
 
 ## What changed for this repository
