@@ -28,7 +28,7 @@ Delete this file before the branch goes to `main`.
 
 - **Arbitrum**: with SDK 0.9.0 and later, once Journear's hosted side names 42161 for the app.
 - **Sonic swaps and bridges, and the USDT bridge**: with SDK 0.10.0, once Journear also switches Sonic on for the
-  environment. Until then the page says a request that starts on Sonic will be refused, and hides the USDT bridge.
+  environment. Until then Sonic is shown but can't be picked, and the USDT bridge is hidden.
 - A swap that pays or receives S or wS also needs a live S price: Journear refuses it while S is on the fixed table.
 
 ## Release day
@@ -41,4 +41,11 @@ When the packages are on npm:
 3. Run `npm install` in both folders so both lockfiles take the registry's addresses and checksums. Check that no
    `file:` is left in either.
 4. In both folders: `npm ci`, `npm run typecheck`, `npm test`; `npm run build` in the main app.
-5. Update both READMEs, which still describe 0.8.0 and `vendor/`, then delete this file.
+5. Update the text that still describes 0.8.0 and `vendor/`, then delete this file:
+   - `docs/journear-sdk.md`: the note at the top, "The Journear SDK in `vendor/`" (the file list, the checksums, the two
+     `vendor/next/` paragraphs, `sdk:next`), and the upgrade steps that say to replace the tarballs;
+   - `docs/setup.md`: "the SDK tarballs with their checksums" (what Journear sends) and "installs the Journear SDK from
+     vendor/*.tgz";
+   - `docs/pages.md`: the `vendor/` line in "Layout";
+   - `examples/sodax-wallet-kit/README.md`: `vendor/next/`, 0.8.0;
+   - `README.md`: nothing to do.

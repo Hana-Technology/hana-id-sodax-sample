@@ -56,7 +56,7 @@ message that states the quote ("This signature moves no funds."). The page never
 ## Run it
 
 You need a Journear test app on `sandbox-dev` whose allowed web addresses include `http://localhost:5173`, and a
-Google account Journear has added as a test user (the main sample's README, "Get a publishable key").
+Google account Journear has added as a test user (the main sample's `docs/setup.md`, "Get a publishable key").
 
 The main sample uses `http://localhost:5173` too (it is the address the test app allows): **run one of the two at a
 time**. The dev server refuses to start on another port (`strictPort`).
@@ -105,7 +105,7 @@ To put it online (you need a Cloudflare account; the first `wrangler` command op
    address can take a few minutes to start answering.
 4. In Journear's partner console, open the test app's **Origins** tab and add that address exactly: `https://` and the
    host, with no path and no `/` at the end. Only an on-chain owner of the app's scope can add it (the main sample's
-   README, "Get a publishable key", step 4). It starts working a few minutes later.
+   `docs/setup.md`, "Get a publishable key", step 4). It starts working a few minutes later.
 5. Open the address, with popups allowed for it. Google sign-in works only for Google accounts Journear has added as
    test users.
 
