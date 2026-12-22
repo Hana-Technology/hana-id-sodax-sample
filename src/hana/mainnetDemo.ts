@@ -4,7 +4,7 @@
 import { knownToken } from '@hana-id/core';
 import type { MainnetDemo } from '@hana-id/web';
 import { ARBITRUM_MAINNET, BASE_MAINNET, SONIC_MAINNET, STELLAR_PUBNET } from './config';
-import { describeError, type ErrorInfo } from './errors';
+import { describeError, isMainnetRefusal, overCapText, type ErrorInfo } from './errors';
 import type { FlowMode } from '../swap/flow';
 import { CHAIN_NAMES, type DemoChain } from '../tokens';
 
@@ -16,67 +16,22 @@ export interface DemoView {
 
 export const isDemoOff = (v: DemoView): boolean => v.known && !v.demo;
 
-/** One asset's price in force, for display. */
-export interface DemoPrice {
-  symbol: string;
-  usd: number;
-  source: 'live' | 'fixed';
-}
-
-export interface DemoRules {
-  /** The mainnets Hana signs on for this app, for display: "Base (8453)", "Stellar (public network)". */
-  networks: string[];
+/** The networks Hana's demo names for this app. */
+export interface DemoNetworks {
   base: boolean;
-  /** Whether the demo names Arbitrum (42161): only ever told to SDK 0.9.0 and later. */
+  /** Arbitrum (42161): only ever told to SDK 0.9.0 and later. */
   arbitrum: boolean;
   stellar: boolean;
-  /** Whether the demo names Sonic (146): only ever told to SDK 0.10.0 and later. */
+  /** Sonic (146): only ever told to SDK 0.10.0 and later. */
   sonic: boolean;
-  /** The per-transaction cap, fee included: 9.99, and "$9.99". */
-  capUsd: number;
-  capText: string;
-  pricesReviewedAt: string;
-  pricesValidUntil: Date;
-  /** The prices in force, or null with a vault older than this SDK. */
-  prices: DemoPrice[] | null;
-  /** `live` only when every asset's price is live. */
-  pricesSource: 'live' | 'fixed' | null;
-  /** The oldest live price's time, or null when none is live. */
-  pricesAt: Date | null;
 }
 
-export function demoRules(demo: MainnetDemo): DemoRules {
-  const base = demo.evmChains.includes(BASE_MAINNET.id);
-  const arbitrum = demo.evmChains.includes(ARBITRUM_MAINNET.id);
-  const sonic = demo.evmChains.includes(SONIC_MAINNET.id);
-  const stellar = demo.stellarNetworkPassphrase === STELLAR_PUBNET.networkPassphrase;
-  const evmName = (id: number) => [BASE_MAINNET, ARBITRUM_MAINNET, SONIC_MAINNET].find((c) => c.id === id)?.name ?? 'EVM chain';
-  const networks = [
-    ...demo.evmChains.map((id) => `${evmName(id)} (${id})`),
-    ...(stellar ? [`${STELLAR_PUBNET.name} (public network)`] : []),
-  ];
-  const capUsd = Number(demo.txCapUsd);
-  return {
-    networks,
-    base,
-    arbitrum,
-    stellar,
-    sonic,
-    capUsd,
-    capText: `$${demo.txCapUsd}`,
-    pricesReviewedAt: demo.pricesReviewedAt,
-    pricesValidUntil: new Date(demo.pricesValidUntilMs),
-    prices: demo.prices
-      ? (['ETH', 'XLM', 'USDC', 'EURC', 'S', 'USDT'] as const).flatMap((symbol) => {
-          // S and USDT come from SDK 0.10.0 on, once Journear's side is current; older books have the first four.
-          const p = (demo.prices!.assets as Record<string, { usd: string; source: 'live' | 'fixed' } | undefined>)[symbol];
-          return p ? [{ symbol, usd: Number(p.usd), source: p.source }] : [];
-        })
-      : null,
-    pricesSource: demo.prices?.source ?? null,
-    pricesAt: demo.prices?.atMs ? new Date(demo.prices.atMs) : null,
-  };
-}
+export const demoNetworks = (demo: MainnetDemo): DemoNetworks => ({
+  base: demo.evmChains.includes(BASE_MAINNET.id),
+  arbitrum: demo.evmChains.includes(ARBITRUM_MAINNET.id),
+  stellar: demo.stellarNetworkPassphrase === STELLAR_PUBNET.networkPassphrase,
+  sonic: demo.evmChains.includes(SONIC_MAINNET.id),
+});
 
 /**
  * Whether Hana's demo signs on `chain` for this app: true or false, or null while it can't tell. Arbitrum is true only
@@ -87,8 +42,8 @@ export function demoRules(demo: MainnetDemo): DemoRules {
  */
 export function demoAllows(view: DemoView, chain: DemoChain): boolean | null {
   if (view.demo) {
-    const rules = demoRules(view.demo);
-    return chain === 'base' ? rules.base : chain === 'arbitrum' ? rules.arbitrum : chain === 'stellar' ? rules.stellar : chain === 'sonic' ? rules.sonic : false;
+    const on = demoNetworks(view.demo);
+    return chain === 'solana' || chain === 'sui' ? false : on[chain];
   }
   return view.known ? false : null;
 }
@@ -146,35 +101,13 @@ export function usdtBridgeOpen(view: DemoView, listed: (chainId: number, address
   return BRIDGE_USDT.every((t) => listed(t.chainId, t.address));
 }
 
-/**
- * The line for a source chain Journear's demo doesn't sign on (Arbitrum before SDK 0.9.0, Sonic before SDK 0.10.0): shown
- * on the approval step and the send step, whose buttons are then off.
- */
-export const demoRefusalLine = (chain: DemoChain): string =>
-  `Journear will refuse this before signing: its mainnet demo doesn’t sign on ${CHAIN_NAMES[chain]} for this app.`;
-
-/**
- * What the "Sign and send with Journear" step says, for a swap or a bridge alike. On a source chain the demo doesn't sign
- * on it says, before the click, that Journear will refuse, ahead of any approval (which Journear would refuse too).
- */
-export function sendStepLine(a: {
-  built: boolean;
-  approvalPending: boolean;
-  signsHere: boolean | null;
-  flow: FlowMode;
-  token: { chain: DemoChain; symbol: string };
-  capText: string;
-}): string {
-  const chain = CHAIN_NAMES[a.token.chain];
-  if (!a.built) return `Build the ${a.flow} first.`;
-  if (a.signsHere === false) return demoRefusalLine(a.token.chain);
-  if (a.approvalPending) return `Approve ${a.token.symbol} first (step 2).`;
-  return `Journear values the transaction (at most ${a.capText}) and shows it for approval; it then goes out on ${chain}.`;
-}
+/** The line for a source chain Journear's demo doesn't sign on for this app; the buttons are then off. */
+export const demoRefusalLine = (chain: DemoChain): string => `Journear doesn’t sign on ${CHAIN_NAMES[chain]} for this app yet.`;
 
 export interface RefusalText {
   tone: 'info' | 'warn' | 'error';
   title: string;
+  /** Empty when the title says it all. */
   body: string;
   info: ErrorInfo;
 }
@@ -193,81 +126,20 @@ export const bridgeRefusalBody = (symbol: string | undefined): string =>
  * `symbol`: the token sent (it picks the bridge refusal's line). Null for any other error.
  */
 export function refusalText(error: unknown, view: DemoView, chain: DemoChain, flow: FlowMode = 'swap', symbol?: string): RefusalText | null {
+  if (!isMainnetRefusal(error)) return null;
   const info = describeError(error);
   switch (info.reason) {
     case 'mainnet_not_allowed':
-      if (view.demo) {
-        const rules = demoRules(view.demo);
-        return {
-          tone: 'error',
-          title: `Journear’s mainnet demo doesn’t cover this ${CHAIN_NAMES[chain]} request.`,
-          body: `It signs on ${rules.networks.join(' and ')} only, and this request names another network, so Journear refused before anything was signed.`,
-          info,
-        };
-      }
-      return {
-        tone: 'info',
-        title: 'Mainnet signing is off for this app.',
-        body:
-          'Journear refused before anything was signed: this is a test app (pk_test_ key), and test apps sign for test networks only unless Journear’s sandbox mainnet demo is on for the app. ' +
-          (isDemoOff(view) ? 'Journear says it is off right now. ' : '') +
-          'Balances, quotes and the built transaction above are real; only the signature stops here.',
-        info,
-      };
+      if (!view.demo) return { tone: 'info', title: 'Mainnet signing is off for this app.', body: 'Ask Journear to turn it on.', info };
+      if (demoAllows(view, chain) === false) return { tone: 'error', title: demoRefusalLine(chain), body: '', info };
+      break;
     case 'mainnet_demo_over_cap':
-      return {
-        tone: 'warn',
-        title: 'Over Journear’s mainnet demo limit.',
-        body:
-          (info.usd && info.capUsd
-            ? `Journear values this request at ${info.usd}; its mainnet demo signs at most ${info.capUsd} per transaction, fee included. `
-            : 'Journear’s mainnet demo signs only up to its per-transaction limit, fee included. ') +
-          'Journear counts the amount and the transaction’s maximum fee at its own prices (market plus 5%, or its fixed table). Nothing was signed: try a smaller amount.',
-        info,
-      };
-    case 'mainnet_demo_wrong_destination':
-      return {
-        tone: 'error',
-        title: 'Journear refused: the funds wouldn’t reach your wallet.',
-        body: 'Nothing was signed. Build it again from this page; if it happens again, stop and contact the app.',
-        info,
-      };
+      return { tone: 'error', title: overCapText(info.capUsd), body: '', info };
     case 'mainnet_demo_unknown_call':
-      if (flow === 'bridge')
-        return {
-          tone: 'error',
-          title: 'Journear can’t check this bridge yet.',
-          body: bridgeRefusalBody(symbol),
-          info,
-        };
-      return {
-        tone: 'error',
-        title: 'Journear couldn’t value this request.',
-        body: 'Journear’s mainnet demo signs only requests it can value, and it couldn’t tell how much this one could move, so it refused before anything was signed. Send Journear the details below.',
-        info,
-      };
-    case 'mainnet_demo_unpriced':
-      return {
-        tone: 'error',
-        title: 'Journear has no price for an asset in this request.',
-        body: 'Journear’s mainnet demo prices ETH, XLM, USDC and EURC, and on Sonic S and USDT, and refuses anything else before signing. Nothing was signed.',
-        info,
-      };
-    case 'mainnet_demo_prices_stale':
-      return {
-        tone: 'error',
-        title: 'Journear’s mainnet demo prices have expired.',
-        body: 'Journear signs nothing under the demo until it reviews its price table. Nothing was signed; tell Journear.',
-        info,
-      };
+      if (flow === 'bridge') return { tone: 'error', title: 'Journear can’t check this bridge yet.', body: bridgeRefusalBody(symbol), info };
+      break;
     case 'mainnet_demo_unconfirmed':
-      return {
-        tone: 'warn',
-        title: 'Journear couldn’t confirm the mainnet demo just now.',
-        body: 'Journear checks with its service that the demo is still on before each mainnet signature, and that check didn’t answer. Nothing was signed: try again in a few seconds.',
-        info,
-      };
-    default:
-      return null;
+      return { tone: 'warn', title: 'Journear couldn’t check this just now.', body: 'Nothing was signed. Try again in a few seconds.', info };
   }
+  return { tone: 'error', title: 'Journear refused this request.', body: 'Nothing was signed.', info };
 }

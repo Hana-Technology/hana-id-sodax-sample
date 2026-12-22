@@ -288,16 +288,19 @@ export const MAINNET_REFUSAL_REASONS: ReadonlySet<string> = new Set([
   'mainnet_demo_unconfirmed',
 ]);
 
+const MAINNET_REFUSED = 'Journear refused this request. Nothing was signed.';
+
+/** Over Journear's limit per transaction (`mainnet_demo_over_cap`), with the limit when the error names it. */
+export const overCapText = (capUsd: string | null): string => `This is over the ${capUsd ? `${capUsd} ` : ''}limit per transaction.`;
+
 const REASON_HINTS: Record<string, string> = {
   '4900:signed_out': SIGNED_OUT_HINT,
-  mainnet_not_allowed:
-    'This is a test app (pk_test_ key): Journear signs for test networks only (and, under Journear’s mainnet demo, Base, Arbitrum, Sonic and Stellar) and refused before signing.',
-  mainnet_demo_over_cap: 'Over Journear’s mainnet demo limit per transaction (fee included). Nothing was signed: try a smaller amount.',
-  mainnet_demo_unknown_call: 'Journear’s mainnet demo can’t tell how much this request could move, so it refused before signing.',
-  mainnet_demo_wrong_destination: 'Journear’s mainnet demo refused before signing: this would send funds to a wallet that isn’t yours.',
-  mainnet_demo_unpriced: 'This moves an asset Journear’s mainnet demo has no price for (it prices ETH, XLM, USDC and EURC), so it refused before signing.',
-  mainnet_demo_prices_stale: 'Journear’s mainnet demo prices have expired, so it signs nothing until Journear reviews them. Tell Journear.',
-  mainnet_demo_unconfirmed: 'Journear couldn’t confirm that the mainnet demo is on for this app just now. Nothing was signed: try again in a few seconds.',
+  mainnet_not_allowed: 'This app signs on test networks only: ask Journear to turn on mainnet signing.',
+  mainnet_demo_unknown_call: MAINNET_REFUSED,
+  mainnet_demo_wrong_destination: MAINNET_REFUSED,
+  mainnet_demo_unpriced: MAINNET_REFUSED,
+  mainnet_demo_prices_stale: MAINNET_REFUSED,
+  mainnet_demo_unconfirmed: 'Journear couldn’t check this just now. Nothing was signed. Try again in a few seconds.',
   'email_sharing_unavailable:off':
     'Email sharing is off for this app. Ask Journear to turn it on.',
   'email_sharing_unavailable:no_address': 'Journear has no email address for this session. Sign in again, then try once more.',
@@ -372,10 +375,7 @@ export function describeError(e: unknown, action?: LimitedAction): ErrorInfo {
   const message = str(err.message) ?? String(e);
   const usd = usdText(data.usd);
   const capUsd = usdText(data.capUsd);
-  const overCap =
-    reason === 'mainnet_demo_over_cap' && usd && capUsd
-      ? `Journear values this request at ${usd}, over its mainnet demo limit of ${capUsd} per transaction (fee included). Nothing was signed: try a smaller amount.`
-      : null;
+  const overCap = reason === 'mainnet_demo_over_cap' ? overCapText(capUsd) : null;
   const limit = limitText(e, action);
   const sentence = sdkSentence(e);
   const sampleReason = reason ? (REASON_HINTS[`${code}:${reason}`] ?? REASON_HINTS[reason]) : undefined;

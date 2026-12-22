@@ -7,9 +7,9 @@ import { ExportPanelView } from '../src/pages/WalletPage';
 const render = (error: unknown) => renderToStaticMarkup(createElement(ExportPanelView, { start: () => undefined, error, supportId: 'HANA-ABCD-EFGH' }));
 
 describe('the Wallet page’s "Export private key"', () => {
-  it('states the limit up front (Journear’s export window is where a limit usually shows)', () => {
+  it('mentions no limit until one is reached', () => {
     const html = render(null);
-    expect(html).toContain('Each wallet can export at most 3 times an hour.');
+    expect(html).not.toMatch(/limit|3 times/);
     expect(html).not.toContain('data-tone');
   });
 

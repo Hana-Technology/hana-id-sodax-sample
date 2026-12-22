@@ -1,14 +1,15 @@
-import { CheckCircle, Info, Warning, WarningCircle, WarningOctagon } from '@phosphor-icons/react';
+import { CheckCircle, Info, Warning, WarningCircle } from '@phosphor-icons/react';
 import type { ReactNode } from 'react';
 import { useHana } from '@hana-id/react';
 import { BUSY_ADVICE, BUSY_TITLE, describeError, supportLine, type ErrorInfo, type LimitedAction } from '../hana/errors';
 import { JpAlert, type AlertTone } from '../journear/Alert';
 import { CopyButton } from './CopyButton';
+import { Fold } from './Fold';
 
 /** The bold start of a long-limit notice when the caller gives no title. */
 export const LIMIT_TITLE = 'Limit reached.';
 
-const ICONS = { info: Info, warn: Warning, error: WarningCircle, good: CheckCircle, danger: WarningOctagon } as const;
+const ICONS = { info: Info, warn: Warning, error: WarningCircle, good: CheckCircle } as const;
 
 /**
  * Whose message it is: 'partner' (the default) is this page's own notice, in the page's style; 'journear' is Journear
@@ -16,7 +17,7 @@ const ICONS = { info: Info, warn: Warning, error: WarningCircle, good: CheckCirc
  */
 export type NoticeLook = 'partner' | 'journear';
 
-const JP_TONE: Record<keyof typeof ICONS, AlertTone> = { info: 'info', warn: 'warning', error: 'danger', good: 'success', danger: 'danger' };
+const JP_TONE: Record<keyof typeof ICONS, AlertTone> = { info: 'info', warn: 'warning', error: 'danger', good: 'success' };
 
 export function Notice({ tone, children, look = 'partner' }: { tone: keyof typeof ICONS; children: ReactNode; look?: NoticeLook }) {
   if (look === 'journear') return <JpAlert tone={JP_TONE[tone]}>{children}</JpAlert>;
@@ -31,7 +32,7 @@ export function Notice({ tone, children, look = 'partner' }: { tone: keyof typeo
 
 /**
  * A limit, a quota or an outage (`isBusy` in src/hana/errors.ts): the same friendly line everywhere. `detail` is the
- * technical side in small print (a code, the service's own message); `children` go between the two (a "Try again").
+ * technical side, folded (a code, the service's own message); `children` go between the two (a "Try again").
  * The page never retries by itself: trying again is the user's click.
  */
 export function BusyNotice({ detail, children, look }: { detail?: ReactNode; children?: ReactNode; look?: NoticeLook }) {
@@ -42,9 +43,11 @@ export function BusyNotice({ detail, children, look }: { detail?: ReactNode; chi
       </p>
       {children}
       {detail ? (
-        <div className="details">
-          <span>{detail}</span>
-        </div>
+        <Fold summary="Details">
+          <div className="details">
+            <span>{detail}</span>
+          </div>
+        </Fold>
       ) : null}
     </Notice>
   );
@@ -96,7 +99,7 @@ export function ErrorNoticeView({ info, title, supportId, look }: { info: ErrorI
   );
 }
 
-/** The code, reason, Hana's values (a cap refusal), request ID and a "Copy details for support" button. */
+/** The code, reason, Hana's values (a cap refusal), request ID and a "Copy details for support" button, folded. */
 export function ErrorDetails({ info }: { info: ErrorInfo }) {
   const { supportId } = useHana();
   return <ErrorDetailsView info={info} supportId={supportId} />;
@@ -104,36 +107,38 @@ export function ErrorDetails({ info }: { info: ErrorInfo }) {
 
 export function ErrorDetailsView({ info, supportId, look }: { info: ErrorInfo; supportId: string | null; look?: NoticeLook }) {
   return (
-    <div className="details">
-      <span>
-        Code <code>{info.code}</code>
-        {info.rpcCode !== null ? (
-          <>
-            {' '}
-            (<code>{info.rpcCode}</code>)
-          </>
+    <Fold summary="Details">
+      <div className="details">
+        <span>
+          Code <code>{info.code}</code>
+          {info.rpcCode !== null ? (
+            <>
+              {' '}
+              (<code>{info.rpcCode}</code>)
+            </>
+          ) : null}
+        </span>
+        {info.reason ? (
+          <span>
+            Reason <code>{info.reason}</code>
+          </span>
         ) : null}
-      </span>
-      {info.reason ? (
-        <span>
-          Reason <code>{info.reason}</code>
-        </span>
-      ) : null}
-      {info.usd && info.capUsd ? (
-        <span>
-          Journear’s value <code>{info.usd}</code> / cap <code>{info.capUsd}</code>
-        </span>
-      ) : null}
-      {info.requestId ? (
-        <span>
-          Request ID <code>{info.requestId}</code>
-        </span>
-      ) : null}
-      <CopyButton
-        value={supportLine(info, supportId)}
-        label="Copy details for support"
-        className={look === 'journear' ? 'jp-btn jp-btn-secondary jp-btn-sm' : undefined}
-      />
-    </div>
+        {info.usd && info.capUsd ? (
+          <span>
+            Journear’s value <code>{info.usd}</code> / cap <code>{info.capUsd}</code>
+          </span>
+        ) : null}
+        {info.requestId ? (
+          <span>
+            Request ID <code>{info.requestId}</code>
+          </span>
+        ) : null}
+        <CopyButton
+          value={supportLine(info, supportId)}
+          label="Copy details for support"
+          className={look === 'journear' ? 'jp-btn jp-btn-secondary jp-btn-sm' : undefined}
+        />
+      </div>
+    </Fold>
   );
 }

@@ -50,7 +50,7 @@ With real money, once Journear has turned its mainnet demo on for your app:
 
 ## Build your own app from it
 
-Every action sits next to the code that runs it, and the folders are made to be copied:
+Every page has the code that runs it (on Balances and Sodax swap, under **For developers**), and the folders are made to be copied:
 
 | Folder | What |
 |---|---|
@@ -74,7 +74,7 @@ more wallet in Sodax's wallet kit. It uses the same address, so run one of the t
 | No window opens | Allow pop-ups for `http://localhost:5173` |
 | "The demo is busy right now" | Wait a few minutes |
 
-Still stuck? Press **Copy details for support** on the error and send it to Journear with your Support ID. Never send a
+Still stuck? Open **Details** on the error, press **Copy details for support** and send it to Journear with your Support ID. Never send a
 private key or a sign-in code.
 
 ## Read more

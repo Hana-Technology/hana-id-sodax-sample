@@ -60,7 +60,7 @@ npm run typecheck               # page, server and tests
 npm test                        # unit tests (no network): config, errors, which failures read as "busy" and
                                 # which limits have their own message, Support ID,
                                 # token decoding, the backend, the page with and without a backend (VITE_HAS_BACKEND),
-                                # amount formatting, the cap, "Max" (Journear's prices) and over-cap helpers, the token list,
+                                # amount formatting, "Max" (Journear's prices) and over-cap helpers, the token list,
                                 # Horizon parsing, the route table and the network pickers, Arbitrum (balances,
                                 # swaps from it, the USDC bridge to and from Sonic with the router-wallet approval),
                                 # the USDT bridge's gate (shown only when Journear's listing has it) and its hub calls,

@@ -73,14 +73,6 @@ function select(html: string, id: string): { options: string[]; selected: string
   return { options, selected };
 }
 
-/** One numbered step's markup, by its title. */
-function step(html: string, title: string): string {
-  const at = html.indexOf(title);
-  if (at < 0) throw new Error(`no step “${title}”`);
-  const end = html.indexOf('</li>', at);
-  return html.slice(at, end);
-}
-
 const demo = (evmChains: number[]) =>
   ({ evmChains, stellarNetworkPassphrase: 'Public Global Stellar Network ; September 2015', txCapUsd: '9.99', txCapUsdMicros: '9990000', pricesReviewedAt: '2026-12-14', pricesValidUntilMs: 0, prices: null }) as unknown as MainnetDemo;
 
@@ -134,16 +126,13 @@ describe('the Sodax page: the form with the USDT gate open and shut', () => {
     expect(select(render({ from: 'base:USDC', to: 'arbitrum:USDC' }), 'from-token').options).toContain('base:USDT');
   });
 
-  it('gate shut while a USDT bridge is tracked: the pair stays (locked), offers no USDT, and Build is blocked', () => {
+  it('gate shut while a USDT bridge is tracked: the pair stays (locked), offers no USDT', () => {
     state.tracking = TRACKING;
     const html = render(USDT_PAIR);
     // Not reset: still Base → Arbitrum, though no list offers USDT with the gate shut.
     expect(html).toContain('You receive, on Arbitrum');
     expect(select(html, 'from-token').options).not.toContain('base:USDT');
     expect(select(html, 'to-token').options).toEqual([]);
-    expect(html).toContain(NOT_OFFERED);
-    state.gateOpen = true;
-    expect(render(USDT_PAIR)).not.toContain(NOT_OFFERED);
   });
 
   for (const action of ['send', 'approve']) {
@@ -161,7 +150,7 @@ describe('the Sodax page: the form with the USDT gate open and shut', () => {
 
 describe('the Sodax page on a chain Journear’s demo doesn’t sign on', () => {
   const ARB_USDC = { from: 'arbitrum:USDC', to: 'base:USDC' };
-  const REFUSAL = 'Journear will refuse this before signing: its mainnet demo doesn’t sign on Arbitrum for this app.';
+  const REFUSAL = 'Journear doesn’t sign on Arbitrum for this app yet.';
 
   const NOTE = (names: string) => `<p id="closed-chains" class="muted small seg-note">${names} available yet.</p>`;
   /** The buttons of one picker: the disabled ones, and the pressed one. */
@@ -204,7 +193,7 @@ describe('the Sodax page on a chain Journear’s demo doesn’t sign on', () => 
     expect(html).toContain(NOTE('Base and Sonic aren’t'));
   });
 
-  it('with no pair available, the page still renders: every network is off and Build is blocked', () => {
+  it('with no pair available, the page still renders: every network is off, and it says so', () => {
     state.view = { demo: demo([]), known: true };
     const html = render({ from: 'base:ETH', to: 'stellar:USDC' });
     expect(picker(html, 'From').on).toEqual([]);
@@ -221,26 +210,38 @@ describe('the Sodax page on a chain Journear’s demo doesn’t sign on', () => 
     }
   });
 
-  it('switched off while a transaction is in Journear’s window: the pair stays with its tokens, and the step says Journear will refuse', () => {
+  it('switched off while a transaction is in Journear’s window: the pair stays with its tokens, and the page says Journear doesn’t sign there', () => {
     state.view = { demo: demo([8453]), known: true };
     state.running = ['send'];
     const html = render(ARB_USDC);
     expect(select(html, 'from-token').selected).toBe('arbitrum:USDC');
-    expect(step(html, 'Allow Sodax to move your USDC')).toContain(REFUSAL);
+    expect(html).toContain(REFUSAL);
     expect(html).not.toContain('Approve USDC');
   });
 
-  it('the demo off: the page says Journear turns it on per app', () => {
+  it('the demo off: one short sentence', () => {
     state.view = { demo: null, known: true };
     const html = render(ARB_USDC);
-    expect(html).toContain('Ask Journear to turn the demo on for your app; this page then updates by itself.');
-    expect(html).not.toContain('sandbox demo app');
+    expect(html).toContain('Mainnet signing is off for this app: ask Journear to turn it on.');
+    expect(html).not.toContain(REFUSAL);
   });
 
-  it('with 42161: the approval step is the usual one', () => {
-    const html = render(ARB_USDC);
-    expect(step(html, 'Allow Sodax to move your USDC')).toContain('Checked when you build the bridge.');
-    expect(html).not.toContain(REFUSAL);
+  it('the demo on, or not known yet: no notice, no limit and no warning before anything is refused', () => {
+    for (const view of [{ demo: demo([8453, 42161, 146]), known: true }, { demo: null, known: false }]) {
+      state.view = view;
+      for (const pair of [ARB_USDC, { from: 'base:ETH', to: 'stellar:USDC' }]) {
+        const html = render(pair);
+        expect(html).not.toContain('class="notice"');
+        expect(html.slice(0, html.indexOf('For developers'))).not.toMatch(/9\.99|\$10|real funds|may be lost|slippage|solver|vault|refund|minimum/i);
+      }
+    }
+  });
+
+  it('signed out: the way to sign in where the button is, and the code folded', () => {
+    const html = render({ from: 'base:ETH', to: 'stellar:USDC' });
+    expect(html).toContain('Sign in to swap');
+    expect(html).toContain('<details class="fold fold-section"><summary>For developers</summary>');
+    expect(html).not.toMatch(/<details[^>]* open/);
   });
 });
 

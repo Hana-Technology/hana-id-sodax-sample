@@ -47,7 +47,6 @@ export function CheckInPanelView({ offer, state, onCheckIn }: { offer: CheckInTa
   if (offer === null) return null;
   return (
     <Panel id="check-in" title="Check in with no network fee" code={CHECK_IN_CODE} codeTitle="hana.evm.sendSponsored">
-      <p>Journear pays the network fee, so this is free for you. You still approve it in the Journear window.</p>
       <div className="actions">
         <button type="button" className="btn btn-primary" disabled={state.status === 'running'} onClick={onCheckIn}>
           <Signature size={18} aria-hidden />

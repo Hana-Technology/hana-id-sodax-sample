@@ -2,7 +2,7 @@ import { useHana, useWallet } from '@hana-id/react';
 import { ArrowSquareOut, CheckCircle, PaperPlaneTilt, Signature, XCircle } from '@phosphor-icons/react';
 import { useCallback, useEffect, useState } from 'react';
 import type { Hex } from 'viem';
-import { BASE_SEPOLIA, STELLAR_TESTNET } from '../hana/config';
+import { BASE_SEPOLIA } from '../hana/config';
 import { broadcast, checkPersonalSign, personalSign, prepareSelfTransfer, signTransaction, txHash, type PreparedTx } from '../hana/evm';
 import { signStellarMessage } from '../hana/stellar';
 import { useProgress } from '../progress';
@@ -91,7 +91,7 @@ export function SignPage() {
   if (status !== 'logged_in' || !provider || !address || !signer) {
     return (
       <>
-        <PageHead title="Sign with the user’s approval">Every signature goes through a Journear window the user approves.</PageHead>
+        <PageHead title="Sign with the user’s approval">Each request opens a Journear window that shows what you’re signing.</PageHead>
         <SignInFirst what="sign" />
       </>
     );
@@ -100,8 +100,7 @@ export function SignPage() {
   return (
     <>
       <PageHead title="Sign with the user’s approval">
-        Each request opens a Journear window that shows what is being signed, decoded by Journear itself, and waits for the user
-        to approve. Call the signing method directly in your click handler so the window can open.
+        Each request opens a Journear window that shows what you’re signing.
       </PageHead>
 
       <Panel id="evm-message" title="Sign a message (EVM)" code={MESSAGE_CODE} codeTitle="personal_sign">
@@ -140,7 +139,7 @@ export function SignPage() {
       </Panel>
 
       <Panel id="evm-tx" title="Sign a transaction on Base Sepolia" code={TX_CODE} codeTitle="eth_signTransaction">
-        <p>A transfer of 0 ETH to your own address. Journear signs it; nothing is broadcast unless you choose to.</p>
+        <p>A transfer of 0 ETH to your own address.</p>
         {prepared ? (
           <dl className="kv" style={{ marginBottom: 16 }}>
             <dt>Network</dt>
@@ -206,11 +205,9 @@ export function SignPage() {
                 {sent.running ? 'Broadcasting' : 'Broadcast it'}
               </button>
               <span style={{ fontSize: 13.5, color: 'var(--muted)' }}>
-                Needs Base Sepolia ETH for gas: get some from a faucet such as{' '}
                 <a href="https://docs.base.org/base-chain/tools/network-faucets" target="_blank" rel="noreferrer">
-                  Base’s faucet list
+                  Get Base Sepolia ETH for gas
                 </a>
-                .
               </span>
             </div>
             {sent.state.status === 'done' ? (
@@ -252,12 +249,6 @@ export function SignPage() {
           </div>
         ) : null}
         {stellarMsg.state.status === 'error' ? <ErrorNotice error={stellarMsg.state.error} title="Not signed." /> : null}
-        <Notice tone="info">
-          <p>
-            Network: {STELLAR_TESTNET.networkPassphrase}. A test app’s Journear refuses anything for the public Stellar
-            network.
-          </p>
-        </Notice>
       </Panel>
 
       {/* Gas-free example: renders nothing unless Journear offers free network fees here (sandbox-dev: never, today). */}

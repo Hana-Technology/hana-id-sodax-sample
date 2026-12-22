@@ -8,7 +8,7 @@ import { pickDestination, pickSource, type PickedPair } from './flow';
 import { destinationChains, sourceChains } from './routes';
 
 /**
- * The group labels of the source and destination pickers, read by screen readers (no button shows them), for when the
+ * The group labels of the source and destination pickers, read by screen readers and shown before the buttons (styles.css), for when the
  * page offers more than two networks, as it does since Sonic (S6). The Tech Lead's words (2026-12-21).
  */
 export const PICKER_LABELS = { source: 'From', destination: 'To' } as const;

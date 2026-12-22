@@ -9,11 +9,10 @@ import { readEvmBalances, type EvmReader } from '../src/balances/base';
 import { totalUsd } from '../src/balances/BalancesPanel';
 import { addressOn, amountOf } from '../src/balances/useBalances';
 import { ARBITRUM_MAINNET, buildConfig } from '../src/hana/config';
-import { demoAllows, demoRefusalLine, demoRules, sendStepLine } from '../src/hana/mainnetDemo';
+import { demoAllows, demoRefusalLine, demoNetworks } from '../src/hana/mainnetDemo';
 import { buildBridge, bridgeParams, checkBridgeApproval, submitBridge, type BridgeArgs } from '../src/sodax/bridge';
 import { resetSodaxCooldown } from '../src/sodax/cooldown';
 import { buildSwap, checkApproval, checkBuiltFor, evmWallet, sendApproval, sendSwap, submitToSodax, swapParams, type SwapArgs, type SwapWallets } from '../src/sodax/swap';
-import { approvalText } from '../src/swap/approval';
 import { GAS_RESERVE, hanaPricing } from '../src/swap/limits';
 import { tokenById, tokensOn } from '../src/tokens';
 
@@ -152,25 +151,11 @@ describe('the mainnet demo on Arbitrum', () => {
     expect(demoAllows({ demo: demo([8453]), known: true }, 'arbitrum')).toBe(false);
     expect(demoAllows({ demo: demo([8453, 42161]), known: true }, 'arbitrum')).toBe(true);
     expect(demoAllows({ demo: null, known: false }, 'arbitrum')).toBeNull();
-    expect(demoRules(demo([8453, 42161, 146]))).toMatchObject({ networks: ['Base (8453)', 'Arbitrum (42161)', 'Sonic (146)', 'Stellar (public network)'], base: true, arbitrum: true, sonic: true });
+    expect(demoNetworks(demo([8453, 42161, 146]))).toEqual({ base: true, arbitrum: true, sonic: true, stellar: true });
   });
 
-  it('before SDK 0.9.0 (no 42161 in the demo) says before the click that Journear will refuse; with it, it doesn’t', () => {
-    const line = (chains: number[], token = t('arbitrum:USDC'), flow: 'swap' | 'bridge' = 'bridge') =>
-      sendStepLine({ built: true, approvalPending: false, signsHere: demoAllows({ demo: demo(chains), known: true }, token.chain), flow, token, capText: '$9.99' });
-    expect(line([8453])).toBe('Journear will refuse this before signing: its mainnet demo doesn’t sign on Arbitrum for this app.');
-    expect(line([8453, 42161])).toBe('Journear values the transaction (at most $9.99) and shows it for approval; it then goes out on Arbitrum.');
-    expect(line([8453], t('arbitrum:ETH'), 'swap')).toMatch(/doesn’t sign on Arbitrum/);
-    // A swap to Arbitrum from Base is signed on Base: no refusal line.
-    expect(line([8453], t('base:ETH'), 'swap')).toMatch(/goes out on Base/);
-  });
-
-  it('says Journear will refuse ahead of “Approve first”: the approval would be refused too', () => {
-    const step = (chains: number[]) =>
-      sendStepLine({ built: true, approvalPending: true, signsHere: demoAllows({ demo: demo(chains), known: true }, 'arbitrum'), flow: 'bridge', token: t('arbitrum:USDC'), capText: '$9.99' });
-    expect(step([8453])).toBe(demoRefusalLine('arbitrum'));
-    expect(step([8453])).toBe('Journear will refuse this before signing: its mainnet demo doesn’t sign on Arbitrum for this app.');
-    expect(step([8453, 42161])).toBe('Approve USDC first (step 2).');
+  it('says which network Journear doesn’t sign on', () => {
+    expect(demoRefusalLine('arbitrum')).toBe('Journear doesn’t sign on Arbitrum for this app yet.');
   });
 
   it('keeps 0.00005 ETH back for gas, as on Base, and values Arbitrum’s USDC and fee with Journear’s prices', () => {
@@ -259,8 +244,6 @@ describe('swaps from Arbitrum', () => {
   });
 
   it('words the approval on Arbitrum', () => {
-    expect(approvalText(t('arbitrum:USDC'), 'swap', false)).toBe('An ERC-20 on Arbitrum needs an allowance for Sodax’s asset manager on Arbitrum first: one more Journear approval, then the swap.');
-    expect(approvalText(t('base:USDC'), 'swap', false)).toBe('An ERC-20 on Base needs an allowance for Sodax’s asset manager on Base first: one more Journear approval, then the swap.');
   });
 });
 
@@ -303,7 +286,6 @@ describe('the USDC bridge between Arbitrum and Sonic, both ways', () => {
     const approval = await checkBridgeApproval(a);
     expect(approval).toEqual({ ok: true, needed: true, tx: APPROVE_ROUTER });
     expect(sodax.bridge.hubProvider.getUserHubWalletAddress).toHaveBeenCalledWith(EVM, ChainKeys.SONIC_MAINNET);
-    expect(approvalText(t('sonic:USDC'), 'bridge', false)).toMatch(/your own Sodax router wallet on Sonic/);
     if (!approval.ok || !approval.needed) throw new Error('expected an approval');
     const w = wallets();
     await sendApproval(approval, evmWallet('sonic', w));

@@ -10,8 +10,8 @@ their own page: [swaps.md](swaps.md).
 | 3 | Sign | `personal_sign`, a Base Sepolia transaction (`eth_signTransaction`, optional broadcast), a Stellar message, each through Journear's approval window; "Check in with no network fee" (`hana.evm`, SDK 0.5.0) only when Journear offers it ([below](#check-in-with-no-network-fee)) |
 | 4 | Identity token | `useIdentityToken()`, its claims (decoded for display), "Share my email" (`useEmailSharing()`, the `email` claim), and a backend (`server/`) that verifies it (a build with no backend shows a note instead) |
 | 5 | NEAR | The user's NEAR testnet account (`hana.near`, SDK 0.4.0); "Write with no NEAR" to a guestbook (`hana.near.activate`, a NEP-366 delegate action, `signDelegateAction`, `relay`) and its latest messages; a NEP-413 message (`signMessage`), checked locally. Testnet only ([below](#near-step-5)) |
-| 6 | Balances | ETH, USDC, EURC, USDT on Base, ETH, USDC, USDT on Arbitrum, S, wS, USDC, USDT, WETH on Sonic and XLM, USDC, EURC on Stellar (mainnet), USD values, Stellar trustlines and "Add USDC trustline" |
-| 7 | Sodax swap | Between Base, Arbitrum, Stellar and Sonic, any way round (a network Journear doesn't sign on for your app yet is shown, but can't be picked; pick the source and the destination): live quote, "Max" from Journear's own prices, ERC-20 approval, the built intent, Journear's signature, Sodax's status, and the balances updating when the output lands. For USDC ⇄ USDC, a Bridge/Swap switch (Bridge by default): "you receive exactly X (1:1)" and Sodax's available limit; USDT ⇄ USDT is a bridge only, shown once Journear lists USDT |
+| 6 | Balances | ETH, USDC, EURC, USDT on Base, ETH, USDC, USDT on Arbitrum, S, wS, USDC, USDT, WETH on Sonic and XLM, USDC, EURC on Stellar (mainnet), USD values, Stellar trustlines and "Add USDC trustline". The code is under "For developers", closed |
+| 7 | Sodax swap | Between Base, Arbitrum, Stellar and Sonic, any way round (a network Journear doesn't sign on for your app yet is shown, but can't be picked): the networks and tokens, the amount with "Max", what you receive, Approve when an ERC-20 needs it, Swap, then the progress and the transaction links. USDC ⇄ USDC also has a Bridge/Swap switch (Bridge by default); USDT ⇄ USDT is a bridge only, shown once Journear lists USDT. The code, the built transaction and a test on Base Sepolia are under "For developers", closed |
 
 ## How the pages map to Journear's partner guide
 
@@ -24,7 +24,7 @@ their own page: [swaps.md](swaps.md).
 | NEAR | 8 "Signing", "NEAR" (the account, gasless with `relay` and `activate`, NEP-413), 5 (popups and clicks), 12 (a test app signs NEAR testnet only) |
 | Balances | 3 (`hana.addresses`); balances are chain reads, not Journear calls; the trustline is 8 "Signing" (Stellar) through 11 |
 | Sodax swap | 11 "Sodax adapter", 12 (why a test key stops at mainnet) |
-| Every error box | 13 "Errors" and "Getting help": the error code, `data.reason`, the API request ID (`error.requestId`) and the Support ID, with a "Copy details for support" button |
+| Every error box | 13 "Errors" and "Getting help": the error code, `data.reason`, the API request ID (`error.requestId`) and the Support ID, with a "Copy details for support" button, folded under **Details** |
 
 Three things the guide asks of every page, which this sample follows:
 
@@ -43,7 +43,7 @@ Three things the guide asks of every page, which this sample follows:
 
 The demo runs on free tiers and public endpoints, so now and then Journear's API, Sodax or a public RPC limits it. Every
 such failure shows the same notice, "**The demo is busy right now.** Please try again in a few minutes.", with the
-code, reason and request ID (or the service's own message) in small print under it, and "Copy details for support"
+code, reason and request ID (or the service's own message) folded under **Details**, with "Copy details for support"
 for Journear's errors. The page never retries by itself: trying again is the user's click. What counts
 (`src/hana/errors.ts` `isBusy`, shown by `BusyNotice` in `src/ui/Notice.tsx`):
 
@@ -83,8 +83,7 @@ to, or any other reason) gets a calm note. `link_pending` keeps the error notice
 
 If the error carries a retry time (`retryAfterMs`, `retryAfterS` or `retryAtMs` in `data`), the message says "Please
 try again in about N minutes" instead. Since SDK 0.4.1 the NEAR relay refusals carry `retryAfterS` (and from 0.5.0 a gas-free action's refusals can too); other `rate_limited` errors carry none. A key export's limit is normally
-shown in Journear's export window, not returned to the page (`exportKey()` has already resolved by then), so the Wallet
-page also states it up front.
+shown in Journear's export window, not returned to the page (`exportKey()` has already resolved by then).
 
 ## Signed out by Journear
 
@@ -199,8 +198,8 @@ end-to-end tests (`apps/e2e/tests/evm-sponsor.spec.ts`) cover that path instead.
 
 ## Read-only preview
 
-Signed out, the Balances and Sodax swap pages accept any public Base address and Stellar account ("Preview these
-addresses"): balances, quotes and the built intent work for them, and nothing can be signed. Handy to try the page
+Signed out, the Balances and Sodax swap pages accept any public Base address and Stellar account (open "Look at any
+public address"): balances, quotes and the built intent work for them, and nothing can be signed. Handy to try the page
 before funding a wallet. The pair lives in this tab's `sessionStorage` only.
 
 ## Design
@@ -250,12 +249,12 @@ src/
                         (sui.ts, Mysten's GraphQL) readers with post.ts, not wired to the page yet
   sodax/                the Sodax instance, quote / approval / intent / send / status, the bridge, trustlines,
                         oracle prices, Journear's Sodax providers, the Buffer polyfill
-  swap/                 the cap, "Max" (Journear's prices), minimum and bridge-limit helpers, swap-or-bridge and the
+  swap/                 "Max" (Journear's prices), the minimum and bridge-limit helpers, swap-or-bridge and the
                         network pickers, the route table (routes.ts: which routes Journear signs, and which the page
                         offers), the owner check, the post-send tracker
   pages/                one file per step
   journear/             Journear Passport's own elements (session chip, alerts, icons) and their scoped styles, journear.css
-  ui/                   presentational pieces (panels, code blocks, notices, copy buttons, theme switch)
+  ui/                   presentational pieces (panels, code blocks, folds, notices, copy buttons, theme switch)
 server/                 the identity token backend (Node, jose): verify.ts, app.ts, index.ts
 test/                   unit tests (vitest); fixtures/: recorded Solana and Sui mainnet answers for the readers
 scripts/                npm run setup, npm start and its port check

@@ -102,7 +102,7 @@ const PREP_GAP_MS = 5_000;
 const STAGES = {
   reading: 'Reading your NEAR account on testnet…',
   approving: 'Waiting for your approval in the Journear window…',
-  relaying: 'Sending it through Journear’s relayer, which pays the fee…',
+  relaying: 'Sending it…',
 } as const;
 
 export function NearPage() {
@@ -112,9 +112,7 @@ export function NearPage() {
 
   const head = (
     <PageHead title="NEAR, with no NEAR">
-      Every user also has a NEAR account on testnet. Write to a guestbook without holding any NEAR (Journear’s relayer
-      pays the fee) and sign a NEP-413 message. Each request opens Journear’s window, which shows exactly what is being
-      signed.
+      Write to a guestbook on NEAR testnet. Journear pays the fee.
     </PageHead>
   );
 
@@ -143,7 +141,7 @@ export function NearPage() {
       <>
         {head}
         <Notice tone="info">
-          <p>Journear hasn’t reported a NEAR account for this session yet (its vault is older than SDK 0.4.0 for a moment during an update). Reload in a minute.</p>
+          <p>Your NEAR account isn’t ready yet. Reload in a minute.</p>
         </Notice>
       </>
     );
@@ -259,25 +257,18 @@ function NearSteps({ client, near, accountId, publicKey }: { client: HanaClient;
               ) : key.state === 'error' ? (
                 'Couldn’t read NEAR testnet'
               ) : key.state === 'missing' ? (
-                'Not on testnet yet: your first guestbook write creates it, for free'
+                'Your first message creates it, for free'
               ) : (
                 'On NEAR testnet'
               )}
             </span>
           </div>
         </div>
-        <Notice tone="info">
-          <p>Testnet only: this NEAR account comes from Journear’s testnet keys. Never send it mainnet NEAR.</p>
-        </Notice>
       </Panel>
 
       <Panel id="near-write" title="Write to the guestbook with no NEAR" code={WRITE_CODE} codeTitle="signDelegateAction + relay">
         {guestbook ? (
           <>
-            <p>
-              A message on <span className="mono">{guestbook}</span>, a NEAR testnet contract. You sign a NEP-366 delegate
-              action; Journear’s relayer sends it and pays the gas.
-            </p>
             <div className="field">
               <label htmlFor="near-text">Message</label>
               <input

@@ -58,22 +58,11 @@ export function Header({ status, walletLoading = false }: { status: HanaStatus |
             <span className="x">×</span>Sodax
           </span>
         </span>
-        <span className="brand-sub">Integration sample: testnet, and a capped mainnet demo</span>
+        <span className="brand-sub">Integration sample</span>
       </div>
       {s ? <StatusChip label={s.label} tone={s.tone} /> : null}
       <ThemeToggle />
     </header>
-  );
-}
-
-/** Always shown, never dismissible: the mainnet pages move real funds with keys from a test network. */
-export function DemoWarning() {
-  return (
-    <aside className="demo-warning" role="note" aria-label="Demo warning">
-      <strong>Demo only.</strong> The Sodax pages use <strong>real mainnet funds</strong>, with keys made on a test network that can be
-      reset without notice. Keep under $10, don't store funds here, and export your key from the Wallet page if you want to keep
-      access.
-    </aside>
   );
 }
 
@@ -89,7 +78,6 @@ export function App() {
         Skip to content
       </a>
       <Header status={status} walletLoading={walletLoading} />
-      <DemoWarning />
       <div className="layout">
         <nav className="rail" aria-label="Integration steps">
           <ol>
@@ -109,19 +97,15 @@ export function App() {
               </li>
             ))}
           </ol>
-          <div className="rail-foot">
-            {supportId ? (
-              <>
-                <p>Your Support ID</p>
-                <p className="mono" style={{ color: 'var(--ink)', fontSize: 14 }}>
-                  {supportId}
-                </p>
-                <CopyButton value={supportId} />
-              </>
-            ) : (
-              <p>Keys come from the NEAR testnet MPC and are disposable. The mainnet demo pages hold real funds: keep under $10.</p>
-            )}
-          </div>
+          {supportId ? (
+            <div className="rail-foot">
+              <p>Your Support ID</p>
+              <p className="mono" style={{ color: 'var(--ink)', fontSize: 14 }}>
+                {supportId}
+              </p>
+              <CopyButton value={supportId} />
+            </div>
+          ) : null}
         </nav>
         <main id="main">
           <SignedOutNotice />

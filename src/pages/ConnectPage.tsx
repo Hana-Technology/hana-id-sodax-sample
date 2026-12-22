@@ -127,14 +127,13 @@ export function ConnectPage() {
   return (
     <>
       <PageHead title="Connect a wallet">
-        Your users sign in through a Journear window and get a Stellar and an EVM wallet. No extension, no
-        seed phrase, and the keys never touch this page.
+        Sign in and get a wallet. No extension, no seed phrase.
       </PageHead>
 
       <Panel id="login" title="Sign in" code={LOGIN_CODE} codeTitle="Set up Journear and sign in">
         {status === 'unlocking' ? (
           <div aria-live="polite">
-            <p>Starting Journear and checking for an existing session.</p>
+            <p>Starting Journear.</p>
             <span className="skeleton" style={{ width: '70%' }} />
             <span className="skeleton" style={{ width: '45%', marginTop: 10 }} />
           </div>
@@ -148,7 +147,6 @@ export function ConnectPage() {
 
         {status === 'logged_out' || status === 'error' ? (
           <>
-            {vaultError ? null : <p>Journear opens its own window, so keep pop-ups allowed for this site.</p>}
             <div className="field">
               <label htmlFor="email-hint">Email address (optional)</label>
               <input
@@ -160,7 +158,6 @@ export function ConnectPage() {
                 value={emailHint}
                 onChange={(e) => setEmailHint(e.target.value)}
               />
-              <span className="help">Journear prefills it in its window. The 6-digit code is typed there, never on this page.</span>
             </div>
             <div className="actions">
               <button type="button" className="btn btn-primary" onClick={startLogin} disabled={!client || !!vaultError}>
@@ -175,7 +172,7 @@ export function ConnectPage() {
           <div aria-live="polite">
             {/* SDK 0.7.0: once the wallet loads, Journear's window has closed itself; Cancel still ends the sign-in. */}
             {walletLoading ? null : (
-              <p>Finish signing in in the Journear window. The first sign-in takes a few seconds.</p>
+              <p>Finish signing in in the Journear window.</p>
             )}
             <ol className="progress">
               {signInSteps(stages).map((s) => (
@@ -220,10 +217,7 @@ export function ConnectPage() {
               <dt>Survives reload</dt>
               <dd>{persistence === 'none' ? 'No: this browser blocked storage, so each page load signs in again' : 'Yes'}</dd>
             </dl>
-            <p style={{ margin: '16px 0', color: 'var(--ink-soft)' }}>
-              Reload the page: Journear restores the wallet with one API call and no new sign-in.
-            </p>
-            <div className="actions">
+            <div className="actions" style={{ marginTop: 16 }}>
               <button type="button" className="btn btn-secondary" onClick={() => location.reload()}>
                 <ArrowClockwise size={18} aria-hidden />
                 Reload to test

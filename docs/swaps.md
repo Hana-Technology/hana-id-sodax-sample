@@ -14,15 +14,14 @@ default, and it doesn't exist in production). Under it
 - each transaction may move **at most $9.99, fee included**, valued by Journear with its own, deliberately high prices for
   ETH, XLM, USDC and EURC (not the page's price source);
 - Journear's window shows a red banner, **"Real funds, test custody: these funds may be lost"**, the request's value and
-  the wallet's balance. The pages show the same red warning.
+  the wallet's balance.
 
 **What the page learns.** `useMainnetDemo()` (`@hana-id/react`) gives `{ demo, known }`. `demo` is `hana.mainnetDemo`:
 the rules the vault announced (`evmChains`, such as `[8453, 42161]`, the Stellar passphrase, `txCapUsd: '9.99'`, `txCapUsdMicros`, the
 fixed table's review and expiry dates and `prices`, the prices in force), or `null`. `known` is false until
-`hana.ready` resolves, so `known && !demo` is off, and `!known` is not known yet. Balances and Sodax swap show it
-under the red warning: on, the networks, the cap and **the prices in force with their source** (each asset `live` or
-`fixed`; live is CoinGecko's market price plus 5%, rounded up, within a band per asset, and `fixed` is Journear's reviewed
-table); off, why every mainnet signature will be refused; not known yet, "checking".
+`hana.ready` resolves, so `known && !demo` is off, and `!known` is not known yet. Balances and Sodax swap say something
+only when it is off, because nothing can be signed then: "Mainnet signing is off for this app: ask Journear to turn it on."
+The limit is not announced: going over it is an error after the click (below).
 
 **Networks that aren't available yet.** With the demo on, the swap page's "From" and "To" pickers show a network the demo
 doesn't name (`closedChains` in `src/hana/mainnetDemo.ts`), but it can't be picked, and a line says so: "Sonic isn't
@@ -32,22 +31,21 @@ the demo is off or not known yet, every network can be picked, to look at quotes
 **Refusals** come before any window, with nothing signed, and each has its own message
 (`src/hana/mainnetDemo.ts` `refusalText`, shown by `SigningError` in `src/ui/MainnetNotices.tsx`):
 
-| `data.reason` (code `4100` unless noted) | Meaning | What the page says / does |
+| `data.reason` (code `4100` unless noted) | Meaning | What the page says |
 |---|---|---|
-| `mainnet_not_allowed` | The demo is off for the app, or the request names another mainnet | "Mainnet signing is off for this app", or which networks the demo covers |
-| `mainnet_demo_over_cap` (`data.usd`, `data.capUsd`, strings such as `"$12.40"`, rounded up) | Journear values the request above the cap | Journear's value against the cap, and a "Use … instead" button with Journear's own max (or the amount scaled by Journear's value) |
-| `mainnet_demo_unknown_call` | Journear can't tell how much the request could move | "Journear couldn't value this request", with the support details. On a bridge: "Journear can't check this bridge yet"; for USDC, use Swap above |
-| `mainnet_demo_unpriced` | It moves an asset Journear has no price for | Journear prices ETH, XLM, USDC and EURC, and on Sonic S and USDT |
-| `mainnet_demo_prices_stale` | Journear's price table expired | Nothing is signed until Journear reviews it: tell Journear |
-| `mainnet_demo_unconfirmed` (code `api_unavailable`) | The vault couldn't confirm with Journear's API that the demo is still on | Try again in a few seconds |
+| `mainnet_not_allowed` | The demo is off for the app, or the request names another mainnet | "Mainnet signing is off for this app. Ask Journear to turn it on.", or "Journear doesn't sign on Sonic for this app yet." |
+| `mainnet_demo_over_cap` (`data.usd`, `data.capUsd`, strings such as `"$12.40"`, rounded up) | Journear values the request above the cap | "This is over the $9.99 limit per transaction.", and a "Use … instead" button with Journear's own max (or the amount scaled by Journear's value) |
+| `mainnet_demo_unknown_call` on a bridge | Journear can't tell how much the request could move | "Journear can't check this bridge yet"; for USDC, choose Swap |
+| `mainnet_demo_unconfirmed` (code `api_unavailable`) | The vault couldn't confirm with Journear's API that the demo is still on | "Journear couldn't check this just now. Nothing was signed. Try again in a few seconds." |
+| Any other of the demo's | | "Journear refused this request. Nothing was signed.", with the reason under **Details** |
 
-**"Max" uses Journear's own numbers.** `hana.mainnetDemo.prices` gives the prices the vault values with, so the page
+**"Max" uses Journear's own numbers.** `hana.mainnetDemo.prices` gives the prices the vault values with, so "Max"
 values a swap the way Journear does (the amount at `prices.assets[sym].usdMicros`, plus the most the fee can cost in the
-native asset) and compares with `txCapUsdMicros` before the click. "Max" is the most that fits, fee included, with a 2%
+native asset) against `txCapUsdMicros`. It is the most that fits, fee included, with a 2%
 margin for prices moving between the read and the click, and never more than the wallet can spend after gas
-(`src/swap/limits.ts` `hanaMaxAmount`). The swap page shows Journear's price, source and value next to the amount. If the
-vault sends no prices (`prices === null`, an older vault), the page falls back to its earlier behaviour: "Max $9" and
-the cap check by Sodax's oracle, and after a refusal the amount scaled by Journear's value (`amountUnderCap`).
+(`src/swap/limits.ts` `hanaMaxAmount`). If the
+vault sends no prices (`prices === null`, an older vault), "Max" is about $9 worth by Sodax's oracle, and after a refusal
+the page offers the amount scaled by Journear's value (`amountUnderCap`).
 
 | | Any test key | Needs the demo on for the app |
 |---|---|---|
@@ -73,32 +71,27 @@ the cap check by Sodax's oracle, and after a refusal the amount scaled by Journe
      pays fees.
 3. Press **Refresh**: ETH and XLM appear with their USD values. USDC on Stellar shows "No trustline": press **Add USDC
    trustline** and approve in Journear's window (a Stellar mainnet signature, under the demo).
-4. Open Sodax swap (step 7). **Base → Stellar**, pay **ETH**, receive **USDC** (or XLM). Press **Max** (the most
-   Journear's $9.99 limit lets through at Journear's own prices), or type an amount; the quote updates as you type. Check "you
-   receive about" and the USD estimate.
-5. **Build swap**: the page checks what the swap needs (trustline, balance, Journear's $9.99 cap by Journear's own prices) and
-   builds the intent; it shows what is sent, the minimum received and the intent hash.
-6. **Swap with Journear**: Journear's window opens with its value of the swap; approve. If Journear still values it over $9.99 (the
-   fee or the prices moved), nothing opens: the page shows Journear's value and a "Use … instead" button; press it, build
-   again and swap. The page links the Base transaction (Basescan), hands it to Sodax,
-   and shows Sodax's status (relay, the intent on Sonic, the solver) while it polls your USDC balance on Stellar. If
-   Sodax can't be reached or doesn't take the hand-off, the step says the transaction is already sent and the status
-   keeps checking, with Sodax's own words in small print under it.
-7. When the USDC arrives (usually a minute or two) the Stellar card highlights it with `+…`. If it takes longer, the page
-   says "Still settling" and keeps checking; after 15 minutes it stops and offers "Keep watching".
+4. Open Sodax swap (step 7). **Base → Stellar**, pay **ETH**, receive **USDC** (or XLM). Press **Max** or type an amount;
+   "you receive about" updates as you type.
+5. **Swap**: the page has already built the transaction (the button says "Getting ready" meanwhile), so Journear's window
+   opens in the click; approve. An ERC-20 needs **Approve** first. Over Journear's limit nothing opens: the page says so
+   and offers a smaller amount.
+6. **Progress** links the Base transaction (Basescan) and follows Sodax until your USDC balance on Stellar goes up. If
+   Sodax can't be reached or doesn't take the hand-off, it says the transaction is already sent and keeps checking.
+7. "Arrived on Stellar" shows `+…` when the USDC lands (usually a minute or two). After 15 minutes the page stops checking
+   and offers "Keep watching".
 8. **New swap**, switch to **Stellar → Base**, pay USDC (or XLM), receive ETH, and swap back the same way
    (stellar.expert links the Stellar transaction).
 
 **Bridging USDC.** Try a swap first: a failed bridge has no automatic refund.
 
-9. On Sodax swap, choose **USDC** on both sides, either direction: the switch appears, on **Bridge**. Check "you receive
-   exactly" and "Sodax can bridge up to".
-10. Type an amount, or press **Max** (the most Journear's limit lets through, never more than Sodax's limit).
-11. **Build bridge**. From Base, Arbitrum or Sonic, approve USDC in Journear's window first if the allowance is short;
-    from Stellar there is no approval. To Stellar, the USDC trustline has to exist (the balances panel adds it).
-    Sonic works both ways, to and from Base, Arbitrum or Stellar, once Journear switches it on; until then it can't be
-    picked.
-12. **Bridge with Journear** and approve. The page hands it to Sodax and shows "Relaying", then "Settled on Sodax's hub".
+9. On Sodax swap, choose **USDC** on both sides, either direction: the switch appears, on **Bridge**. "You receive" is the
+   same amount, 1:1.
+10. Type an amount, or press **Max** (the most Journear's limit lets through, never more than Sodax can bridge right now).
+11. From Base, Arbitrum or Sonic, press **Approve USDC** first if it shows; from Stellar there is no approval. To Stellar,
+    the USDC trustline has to exist (the page offers "Add USDC trustline" when it doesn't). Sonic works both ways, to and
+    from Base, Arbitrum or Stellar, once Journear switches it on; until then it can't be picked.
+12. **Bridge** and approve. The page hands it to Sodax and follows it.
 13. Keep watching: only the destination balance going up ends it, usually within a few minutes. **New bridge** resets.
 
 To try it as a swap instead, press **Swap** on the switch; changing the token or the direction goes back to Bridge.
@@ -109,13 +102,15 @@ Afterwards, move what's left to a wallet you control: these keys are test custod
 
 - **Quote** (`src/sodax/swap.ts` `quote`): `sodax.swaps.getQuote` for the pair and amount. Read-only, live mainnet
   prices. Below about $1 of input Sodax's solver answers `-23` "Input amount too low"; Sodax publishes no minimum, so
-  the page shows a $1.05 hint and lets the quote decide.
-- **The cap** (`src/swap/limits.ts`): with `hana.mainnetDemo.prices`, `checkHanaCap` values the amount and the most the
-  fee can cost (0.00005 ETH or 0.5 XLM, `GAS_RESERVE`) at Journear's prices; above Journear's cap (`txCapUsdMicros`, $9.99) the
-  page won't build. Journear re-values every request and has the last word: after `mainnet_demo_over_cap` the page offers
-  Journear's own max (or, without prices, scales the amount by Journear's value). "Max" (`hanaMaxAmount`) is the most Journear's cap
-  lets through at those prices with a 2% margin, within what the wallet can spend after gas. Without prices, it is the
-  least of about $9 worth (Sodax's oracle) and what the wallet can spend.
+  the page lets the quote decide and then says "Sodax's minimum is about $1" at the amount.
+- **The cap** (`src/swap/limits.ts`): Journear values every request and refuses one over its cap before any window
+  (`mainnet_demo_over_cap`); the page then offers Journear's own max (or, without prices, the amount scaled by Journear's
+  value). "Max" (`hanaMaxAmount`) is the most the cap lets through at Journear's prices with a 2% margin, counting the most
+  the fee can cost (0.00005 ETH or 0.5 XLM, `GAS_RESERVE`), within what the wallet can spend after gas. Without prices, it
+  is the least of about $9 worth (Sodax's oracle) and what the wallet can spend.
+- **When it builds** (`src/pages/SodaxPage.tsx`): in the background, as soon as there is a quote (for a bridge, once the
+  typing pauses) and nothing is missing, and again every 90 seconds while the page waits, so the click only signs. A
+  failed build shows "Try again" and isn't repeated by itself.
 - **Approval** (`checkApproval`): USDC and EURC on Base need an ERC-20 allowance for Sodax's asset manager:
   `sodax.swaps.isAllowanceValid` and, when it's short, the unsigned `sodax.swaps.approve({ raw: true })`, sent with
   Journear's provider in its own click. ETH and Stellar inputs need none.
@@ -168,7 +163,8 @@ chain, so EURC pairs are swap-only (`src/tokens.ts` `isBridgePair`, with `sodax.
   **settled on the hub only**; the balance going up is what says it arrived.
 
 **If a bridge fails, there is no automatic refund.** Swaps return the input if the intent expires unfilled; a bridge that
-fails after it is sent can stay on Sodax's hub until someone moves it. The page says so: reach the funds with the wallet's
+fails after it is sent can stay on Sodax's hub until someone moves it. The page says so only when one fails, and sends the
+user to Journear support: reach the funds with the wallet's
 key (Wallet page, "Export private key") or through Journear support with the Support ID and the transaction link. Journear's demo
 cap still applies per transaction, so that is the most one bridge can put at risk here. (Sodax's `sodax.recovery` signs a
 message Journear's mainnet demo can't value, so under the demo the key export is the way.)
@@ -187,8 +183,8 @@ and Stellar, and the USDC bridge both ways. Sonic ⇄ Solana and Sonic ⇄ Sui a
   (the source part, `isSourceAllowanceValid`, is private in `@sodax/sdk` 2.4.0), then built with
   `sodax.swaps.buildApproveTxs`, the raw form of `swaps.approve` that can carry a **reset**: `approve(spender, 0)` first,
   mined before the new `approve`, when the token won't change one non-zero allowance into another. The spender is the
-  Intents contract on Sonic. S needs no approval. The approval step says how many Journear approvals it takes
-  (`src/swap/approval.ts`), and `sendApproval` sends them in order.
+  Intents contract on Sonic. S needs no approval. With a reset the page says Journear asks twice, and `sendApproval` sends
+  both in order.
 - **No partner fee, a 10-minute deadline, no padded gas**: no `swaps.partnerFee` or `bridge.partnerFee` is configured in the
   Sodax options and no `extras.partnerFee` is passed; the deadline is 600 s from the build; nothing sets a gas limit (Sonic charges 10% of the gas a
   transaction leaves unused), so Journear's provider fills it from `eth_estimateGas`, unpadded.
@@ -218,12 +214,10 @@ and Stellar, and the USDC bridge both ways. Sonic ⇄ Solana and Sonic ⇄ Sui a
 - **A swap sent on Sonic** after Sodax's backend doesn't take it: no relay (it is already on the hub). The page waits
   for it to be mined on Sonic (`waitForTransactionReceipt` on the SDK's hub client; in 2.4.0 `spoke.verifyTxHash`
   answers at once for an EVM chain, so it doesn't wait) and, only if it succeeded, asks the solver with that hash
-  (`postExecution`). The step then says "Sent on Sonic. Asked the solver to fill it."; a bridge from Sonic says "Sent on
-  Sonic. Nothing to relay."
+  (`postExecution`).
 - **Balances and links**: the Sonic card reads S and each ERC-20's `balanceOf` for the user's EVM address
   (`src/balances/base.ts` `readEvmBalances`); transactions link to SonicScan. "Max" keeps 2 S back for gas.
-- **Pickers**: with more than two networks the source and destination pickers replace the two-way switch; screen readers read
-  their groups as "From" and "To" (`PICKER_LABELS`).
+- **Pickers**: with more than two networks the source and destination pickers replace the two-way switch, labelled "From" and "To" (`PICKER_LABELS`).
 
 Not confirmed live: Journear's vault signing on 146 (its Sonic switch-on), the
 bridge both ways, the router's `route` and the reset against real chains, the Sonic fallback after a backend miss, and
@@ -294,7 +288,7 @@ A real partner does the same thing with a **live key** and none of the demo's li
 2. Configure the chains you use in `createHana({ evm: { chains: [{ id: 8453, rpcUrl }] }, stellar: { networkPassphrase:
    'Public Global Stellar Network ; September 2015' } })`, with your own RPC providers (not the public endpoints).
 3. Keep this page's flow: quote, allowance, `createIntent({ raw: true })` before the click, Journear's provider in the click,
-   `submitTx` and status after. There is no $10 cap and no red warning; instead show Journear's normal approval window and
+   `submitTx` and status after. There is no $10 cap and no red banner; instead show Journear's normal approval window and
    your own limits, fees (Sodax partner fees) and slippage.
 4. Handle Stellar's onboarding: account activation (Sodax offers sponsored activation, `sodax.sponsoring`) and
    trustlines before the first non-XLM delivery.

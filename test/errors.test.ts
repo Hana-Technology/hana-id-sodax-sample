@@ -33,11 +33,11 @@ describe('describeError', () => {
     expect(info.hint).toMatch(/test networks only/);
   });
 
-  it('explains a cap refusal with Journear’s value and the cap', () => {
+  it('says a cap refusal in one sentence, and keeps Journear’s value for support', () => {
     const info = describeError(new ProviderRpcError(4100, 'over', { code: 4100, reason: 'mainnet_demo_over_cap', usd: '$12.40', capUsd: '$9.99' }));
     expect(info).toMatchObject({ code: '4100', reason: 'mainnet_demo_over_cap', usd: '$12.40', capUsd: '$9.99' });
     expect(info.hint).toBe(
-      'Journear values this request at $12.40, over its mainnet demo limit of $9.99 per transaction (fee included). Nothing was signed: try a smaller amount.',
+      'This is over the $9.99 limit per transaction.',
     );
     expect(supportLine(info, null, new Date('2026-11-06T00:00:00Z'))).toBe(
       'code=4100 reason=mainnet_demo_over_cap usd=$12.40 capUsd=$9.99 at=2026-11-06T00:00:00.000Z origin=n/a',
@@ -72,7 +72,7 @@ describe('describeError', () => {
   it('reads mainnet_demo_unconfirmed, which comes as api_unavailable', () => {
     const info = describeError(new HanaError('api_unavailable', 'x', { reason: 'mainnet_demo_unconfirmed' }));
     expect(info.code).toBe('api_unavailable');
-    expect(info.hint).toMatch(/try again in a few seconds/);
+    expect(info.hint).toMatch(/Try again in a few seconds/);
   });
 
   it('keeps the numeric code when the provider maps a string code', () => {
@@ -185,7 +185,7 @@ describe('the "busy" state: limits, quotas and outages', () => {
 
   it('leaves every other error with the message it had', () => {
     const cases: [unknown, RegExp][] = [
-      [new HanaError('api_unavailable', 'x', { reason: 'mainnet_demo_unconfirmed' }), /try again in a few seconds/],
+      [new HanaError('api_unavailable', 'x', { reason: 'mainnet_demo_unconfirmed' }), /Try again in a few seconds/],
       [new HanaError('busy', 'x'), /finishing something else for this wallet/],
       [new HanaError('login_cancelled', 'x'), /The sign-in was cancelled/],
       [new HanaError('popup_blocked', 'x'), /Allow pop-ups/],
@@ -327,7 +327,7 @@ describe('what the user reads: the SDK’s userMessage (SDK 0.5.0)', () => {
   it('keeps the sample’s mainnet demo lines (Journear-internal: the SDK doesn’t know the demo)', () => {
     const e = new ProviderRpcError(4100, 'no', { code: 4100, reason: 'mainnet_not_allowed' });
     expect(e.userMessage).toMatch(/test version/);
-    expect(describeError(e).hint).toMatch(/mainnet demo/);
+    expect(describeError(e).hint).toMatch(/test networks only/);
   });
 
   it('a reason the SDK has its own sentence for wins over the sample’s (signed_out)', () => {

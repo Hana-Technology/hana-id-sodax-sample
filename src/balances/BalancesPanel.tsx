@@ -5,7 +5,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { BUSY_MESSAGE, isBusy } from '../hana/errors';
 import { stellarMainnetProvider } from '../sodax/providers';
 import { CHAIN_NAMES, tokensOn, type DemoChain, type DemoToken } from '../tokens';
-import { WALLET_WARN_USD } from '../swap/limits';
 import { CopyButton } from '../ui/CopyButton';
 import { SigningError } from '../ui/MainnetNotices';
 import { BusyNotice, Notice } from '../ui/Notice';
@@ -41,13 +40,9 @@ export function BalancesPanel(props: {
   balances: Balances;
   addresses: WalletAddresses;
   mode: AddressMode;
-  /** A token the page is waiting on (the swap's output): its row is marked. */
-  watching?: string | null;
 }) {
-  const { balances: b, addresses, mode, watching } = props;
+  const { balances: b, addresses } = props;
   const total = totalUsd(b);
-  const prices = valueOf(b.prices);
-
   return (
     <div className="balances" aria-busy={b.refreshing}>
       <div className="balances-grid">
@@ -56,36 +51,21 @@ export function BalancesPanel(props: {
         ))}
       </div>
       <div className="balances-foot">
-        <div>
-          <span className="balances-total">{total === undefined ? '…' : `≈ ${formatUsd(total)}`}</span>
-          <span className="muted"> in this wallet across all four chains</span>
-          <div className="muted small">
-            USD values are approximate: Sodax’s price oracle
-            {prices ? '' : b.prices.status === 'error' ? ' is unavailable right now' : ' is loading'}.
-            {b.updatedAt ? ` Updated ${b.updatedAt.toLocaleTimeString()}.` : ''}
-          </div>
-        </div>
+        {b.prices.status === 'error' && total === undefined ? (
+          <span className="muted">Dollar values aren’t available right now.</span>
+        ) : (
+          <span className="balances-total">{total === undefined ? '…' : `Total ≈ ${formatUsd(total)}`}</span>
+        )}
         <button type="button" className="btn btn-secondary" onClick={() => void b.refresh()} disabled={b.refreshing}>
           <ArrowClockwise size={18} aria-hidden className={b.refreshing ? 'spin' : undefined} />
           {b.refreshing ? 'Refreshing' : 'Refresh'}
         </button>
       </div>
-      {total !== undefined && total > WALLET_WARN_USD ? (
-        <Notice tone="warn">
-          <p>
-            <strong>This wallet holds about {formatUsd(total)}, more than ${WALLET_WARN_USD}.</strong>{' '}
-            {mode === 'hana'
-              ? 'Journear’s mainnet demo is for small amounts on test custody: move the rest to a wallet you control.'
-              : 'Fine for a preview; a Journear demo wallet should stay under $10.'}
-          </p>
-        </Notice>
-      ) : null}
-      {watching ? <span className="visually-hidden" aria-live="polite">Watching {watching} for the swap’s result</span> : null}
     </div>
   );
 }
 
-function ChainCard({ chain, address, balances: b, mode, watching }: { chain: DemoChain; address: string; balances: Balances; mode: AddressMode; watching?: string | null }) {
+function ChainCard({ chain, address, balances: b, mode }: { chain: DemoChain; address: string; balances: Balances; mode: AddressMode }) {
   const load: Load<unknown> = chain === 'base' ? b.base : chain === 'arbitrum' ? b.arbitrum : chain === 'sonic' ? b.sonic : b.stellar;
   const known = valueOf(load);
   const stellar = chain === 'stellar' ? valueOf(b.stellar) : undefined;
@@ -132,9 +112,7 @@ function ChainCard({ chain, address, balances: b, mode, watching }: { chain: Dem
       ) : stellar && !stellar.exists ? (
         <div className="bal-empty">
           <p>
-            <strong>Not on Stellar mainnet yet.</strong> A Stellar account exists once it holds its minimum balance (1 XLM
-            today), plus 0.5 XLM for each trustline. Send it about 5 XLM to start: enough for the USDC trustline, fees and a
-            first swap.
+            <strong>Not on Stellar yet.</strong> Send it about 5 XLM to start.
           </p>
         </div>
       ) : (
@@ -146,7 +124,6 @@ function ChainCard({ chain, address, balances: b, mode, watching }: { chain: Dem
               amount={amountOf(snapshotOf(b), t.id) ?? 0n}
               price={prices?.get(t.priceSymbol)}
               change={b.changes.get(t.id)}
-              watching={watching === t.id}
               trustline={stellar?.balances.get(t.id)?.trustline}
               stellar={stellar}
               address={address}
@@ -154,12 +131,6 @@ function ChainCard({ chain, address, balances: b, mode, watching }: { chain: Dem
               onChanged={() => void b.refresh()}
             />
           ))}
-          {stellar ? (
-            <p className="muted small bal-note">
-              {formatAmount(stellar.spendableXlm, 7, 4)} XLM spendable; {formatAmount(stellar.reservedXlm, 7, 1)} XLM is the
-              account’s locked minimum balance.
-            </p>
-          ) : null}
         </div>
       )}
     </section>
@@ -171,19 +142,18 @@ function TokenRow(props: {
   amount: bigint;
   price: number | undefined;
   change: bigint | undefined;
-  watching: boolean;
   trustline: boolean | undefined;
   stellar: StellarAccount | undefined;
   address: string;
   mode: AddressMode;
   onChanged(): void;
 }) {
-  const { token: t, amount, price, change, watching, trustline } = props;
+  const { token: t, amount, price, change, trustline } = props;
   const usd = price === undefined ? undefined : toNumber(amount, t.decimals) * price;
   const frac = DISPLAY_FRACTION[t.symbol] ?? 4;
   const needsTrustline = t.kind === 'stellar-asset' && trustline === false;
   return (
-    <div className="bal-row" data-watching={watching || undefined} data-changed={change !== undefined || undefined}>
+    <div className="bal-row" data-changed={change !== undefined || undefined}>
       <span className="bal-sym" title={t.name}>
         {t.symbol}
       </span>
@@ -213,7 +183,7 @@ function TokenRow(props: {
 }
 
 /** "No trustline" and, for the signed-in user, "Add USDC trustline": a change_trust signed by the Hana Stellar wallet. */
-function TrustlineAction({ token, stellar, address, mode, onChanged }: { token: DemoToken; stellar: StellarAccount | undefined; address: string; mode: AddressMode; onChanged(): void }) {
+export function TrustlineAction({ token, stellar, address, mode, onChanged }: { token: DemoToken; stellar: StellarAccount | undefined; address: string; mode: AddressMode; onChanged(): void }) {
   const { client } = useHana();
   const provider = useMemo(() => (client ? stellarMainnetProvider(client) : null), [client]);
   const [tx, setTx] = useState<StellarRawTransaction | null>(null);
