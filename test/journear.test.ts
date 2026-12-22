@@ -24,7 +24,7 @@ describe('sign-in progress steps', () => {
     expect(signInSteps([])).toEqual([{ key: 'opening', label: 'Opening the Journear window', state: 'now' }]);
     expect(signInSteps(['popup_connected', 'google', 'odd_stage'])).toEqual([
       { key: 'popup_connected', label: 'Journear window open', state: 'done' },
-      { key: 'google', label: 'Signing in with Google', state: 'done' },
+      { key: 'google', label: 'Signing in', state: 'done' },
       { key: 'odd_stage', label: 'odd_stage', state: 'now' },
     ]);
   });

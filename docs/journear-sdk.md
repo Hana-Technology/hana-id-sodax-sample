@@ -134,7 +134,7 @@ it is.
   (what wagmi's `disconnect` sends) by doing what `hana.logout()` does, and returns `null` (0.5.0 answered 4200, so a
   disconnect only forgot the connection on the page, and the next connect came back at once with the same account).
   The user has one sign-in for every chain, so it signs them out of Stellar and NEAR on your site too, in every tab.
-  The next connect opens the sign-in window, where Google shows its account chooser.
+  The next connect opens the sign-in window again.
 - `eth_accounts` and `eth_requestAccounts` asked while a sign-out is running wait for it (5 seconds at most), so a
   connect right after a disconnect normally asks for a new sign-in. After that wait the sign-in window can't open from
   the click, so Journear Passport shows its sign-in button in the page instead.

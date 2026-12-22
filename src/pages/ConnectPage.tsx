@@ -1,6 +1,6 @@
 import { useHana } from '@hana-id/react';
 import type { HanaError } from '@hana-id/web';
-import { ArrowClockwise, CheckCircle, Circle, CircleNotch, EnvelopeSimple, GoogleLogo, SignOut } from '@phosphor-icons/react';
+import { ArrowClockwise, CheckCircle, Circle, CircleNotch, SignOut } from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
 import { loginOutcome } from '../hana/login';
 import { useHanaEvent } from '../hana/useHanaEvent';
@@ -28,9 +28,10 @@ const { status, walletLoading, login, client } = useHana();
 // Call login() in the click itself, before any await,
 // so the browser lets Journear open its window.
 // A second click while a sign-in runs joins it (SDK 0.7.0).
-<button onClick={() => login({ method: 'google' })}>
-<button onClick={() => login({ method: 'email', emailHint })}>
-// login() with no options: Journear shows its own chooser.
+<button onClick={() => login()}>Sign in</button>
+// Your app's settings at Journear decide what the user sees.
+// Email only: the window asks for the address straight away.
+// login({ emailHint }) fills the address in for them.
 
 client.on('loginProgress', ({ stage }) => …);
 // walletLoading: Journear's window has closed and the wallet
@@ -49,7 +50,7 @@ await logout(); // this app, this device, every tab`;
 
 const STAGE_LABELS: Record<string, string> = {
   popup_connected: 'Journear window open',
-  google: 'Signing in with Google',
+  google: 'Signing in',
   email_code: 'Email code sent',
   token: 'Checking your sign-in',
   linking: 'Joining your sign-in methods',
@@ -59,7 +60,7 @@ const STAGE_LABELS: Record<string, string> = {
   wallet_new: 'Creating your wallet',
   // SDK 0.8.0: the device asks for the passkey (passkeys are off until Journear switches them on).
   passkey: 'Use your passkey',
-  key_pending: 'Google just rotated its signing key: finishing in a few seconds',
+  key_pending: 'Almost ready',
   done: 'Wallet ready',
 };
 
@@ -97,6 +98,9 @@ function LoginErrorNotice({ error }: { error: unknown }) {
   );
 }
 
+/** What `login()` gets: never a method (the app's settings decide), only the address the user typed, if any. */
+export const loginOptions = (typed: string): { emailHint: string } | undefined => (typed.trim() ? { emailHint: typed.trim() } : undefined);
+
 export function ConnectPage() {
   const { status, walletLoading, error, persistence, login, logout, client } = useHana();
   const { markDone } = useProgress();
@@ -110,12 +114,11 @@ export function ConnectPage() {
     if (status === 'logged_in') markDone('connect');
   }, [status, markDone]);
 
-  const startLogin = (method: 'google' | 'email') => {
+  const startLogin = () => {
     if (!client) return;
     setStages([]);
     // Synchronous in the click: login() opens Hana's window before anything else.
-    const hint = emailHint.trim();
-    signIn.run(login(method === 'email' && hint ? { method, emailHint: hint } : { method }));
+    signIn.run(login(loginOptions(emailHint)));
   };
 
   const vaultError = error && (error as HanaError).code === 'vault_unavailable' ? error : null;
@@ -124,7 +127,7 @@ export function ConnectPage() {
   return (
     <>
       <PageHead title="Connect a wallet">
-        Your users sign in with Google or email in a Journear window and get a Stellar and an EVM wallet. No extension, no
+        Your users sign in through a Journear window and get a Stellar and an EVM wallet. No extension, no
         seed phrase, and the keys never touch this page.
       </PageHead>
 
@@ -145,7 +148,7 @@ export function ConnectPage() {
 
         {status === 'logged_out' || status === 'error' ? (
           <>
-            {vaultError ? null : <p>Pick a sign-in method. Journear opens its own window, so keep pop-ups allowed for this site.</p>}
+            {vaultError ? null : <p>Journear opens its own window, so keep pop-ups allowed for this site.</p>}
             <div className="field">
               <label htmlFor="email-hint">Email address (optional)</label>
               <input
@@ -160,13 +163,8 @@ export function ConnectPage() {
               <span className="help">Journear prefills it in its window. The 6-digit code is typed there, never on this page.</span>
             </div>
             <div className="actions">
-              <button type="button" className="btn btn-primary" onClick={() => startLogin('google')} disabled={!client || !!vaultError}>
-                <GoogleLogo size={18} weight="bold" aria-hidden />
-                Continue with Google
-              </button>
-              <button type="button" className="btn btn-secondary" onClick={() => startLogin('email')} disabled={!client || !!vaultError}>
-                <EnvelopeSimple size={18} aria-hidden />
-                Continue with email
+              <button type="button" className="btn btn-primary" onClick={startLogin} disabled={!client || !!vaultError}>
+                Sign in
               </button>
             </div>
             {loginError ? <LoginErrorNotice error={loginError} /> : null}
@@ -177,7 +175,7 @@ export function ConnectPage() {
           <div aria-live="polite">
             {/* SDK 0.7.0: once the wallet loads, Journear's window has closed itself; Cancel still ends the sign-in. */}
             {walletLoading ? null : (
-              <p>Finish signing in in the Journear window. The first sign-in takes a few seconds after you choose an account.</p>
+              <p>Finish signing in in the Journear window. The first sign-in takes a few seconds.</p>
             )}
             <ol className="progress">
               {signInSteps(stages).map((s) => (

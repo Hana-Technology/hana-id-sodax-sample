@@ -5,7 +5,7 @@ their own page: [swaps.md](swaps.md).
 
 | Step | Page | What it shows |
 |---|---|---|
-| 1 | Connect | `HanaProvider`, sign in with Google or email, sign-in progress and cancel, session restore on reload, log out |
+| 1 | Connect | `HanaProvider`, one **Sign in** button (`login()`; the app's settings at Journear decide what the window asks), sign-in progress and cancel, session restore on reload, log out |
 | 2 | Wallet | The user's EVM and Stellar addresses, testnet balances, the same wallets' mainnet balances, the Support ID |
 | 3 | Sign | `personal_sign`, a Base Sepolia transaction (`eth_signTransaction`, optional broadcast), a Stellar message, each through Journear's approval window; "Check in with no network fee" (`hana.evm`, SDK 0.5.0) only when Journear offers it ([below](#check-in-with-no-network-fee)) |
 | 4 | Identity token | `useIdentityToken()`, its claims (decoded for display), "Share my email" (`useEmailSharing()`, the `email` claim), and a backend (`server/`) that verifies it (a build with no backend shows a note instead) |
@@ -69,8 +69,7 @@ sample matches only codes and reasons, never either text: both may be reworded.
 
 **A sign-in the user stopped** isn't shown as an error (`src/hana/login.ts` `loginOutcome`): `login_cancelled` (the
 window closed, Cancel sign-in, `link_remove` when the user chose to remove this sign-in from the wallet it was linked
-to, or a new Google user who didn't share the email address) gets a calm note, the last one pointing at "Continue with
-email". `link_pending` keeps the error notice and says from when the sign-in can open the wallet.
+to, or any other reason) gets a calm note. `link_pending` keeps the error notice and says from when the sign-in can open the wallet.
 
 **Limits with a longer wait** get their own message instead, since "a few minutes" would understate them
 (`src/hana/errors.ts` `limitText`, for the call the page names):
@@ -158,8 +157,8 @@ section 8 has it with `@near-js/transactions`) and `client.exportKey('near')`.
 ## Email sharing (step 4)
 
 Your backend sees a user's email only if they share it with your app, on Journear's own sheet (your app's name and the
-exact address). The app's **email sharing** setting has to be on in the partner portal (app page, **Login & sessions**:
-"When the app asks"); until it is, the page shows `email_sharing_unavailable` with "turn it on" (`data.reason: 'off'`).
+exact address). Journear turns **email sharing** on for your app; until then the page shows
+`email_sharing_unavailable` (`data.reason: 'off'`).
 
 On the Identity token page, **Share my email** calls `useEmailSharing().request` directly in the click, like `login()`,
 so Journear's window opens at once, and the page shows the answer: granted, declined, or dismissed (the window was closed).
@@ -224,7 +223,7 @@ in the Journear Passport design system (v0.5), the way Journear's own pages are:
 - the session chip in the top bar (`src/journear/StatusChip.tsx`: Starting Journear, Signed out, Signing in, Signed in,
   Journear unavailable; with SDK 0.7.0 it says Signed in, still busy, while the wallet loads).
 
-The sign-in entry on Connect (Continue with Google, Continue with email, the optional email address, the sign-in
+The sign-in entry on Connect (**Sign in**, the optional email address, the sign-in
 progress) is the partner's own UI, so it keeps the Sodax style like the rest of the page.
 
 Their styles are in `src/journear/journear.css`, scoped so nothing leaks into the page: the `--jp-*` tokens are declared

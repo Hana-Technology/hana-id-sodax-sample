@@ -453,7 +453,7 @@ describe('JournearPassport in the kit: Disconnect on EVM (SDK 0.5.1)', () => {
     await probe.disconnect?.({ xChainType: 'EVM' });
     await until('disconnected', () => probe.evmAddress === undefined);
 
-    fake.chooser.pick = 'b'; // in Google's account chooser, the user picks another account
+    fake.chooser.pick = 'b'; // in the sign-in window, the user signs in with another account
     await connectEvm(fake.ACCOUNT_B.evm);
     await connectStellar(fake.ACCOUNT_B.stellar);
     expect(fake.signIns.count).toBe(2);

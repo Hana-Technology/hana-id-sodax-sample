@@ -1,6 +1,6 @@
 # Journear Passport × Sodax sample
 
-Your users sign in with Google or email and get a wallet: no extension, no seed phrase. This small web app shows how to add
+Your users sign in with their email and get a wallet: no extension, no seed phrase. This small web app shows how to add
 **Journear Passport** to your own app and swap with the **Sodax SDK** from that wallet. It is Vite, React 19 and
 TypeScript, on plain npm.
 
@@ -31,7 +31,7 @@ No settings yet? [Get a publishable key](docs/setup.md#get-a-publishable-key).
 
 On test networks, free:
 
-1. **Connect**: sign in with email or Google. Google works only for the accounts you gave Journear.
+1. **Connect**: press **Sign in**, then type your email address and the 6-digit code.
 2. **Wallet**: your addresses and your Support ID.
 3. **Sign**: sign a message in Journear's window.
 4. **Identity token**: check on a server who signed in ([how](docs/setup.md#install-and-run), `server/`).
@@ -70,7 +70,7 @@ more wallet in Sodax's wallet kit. It uses the same address, so run one of the t
 |---|---|
 | "Port 5173 is already in use" | Stop the other program, then `npm start` again |
 | "Journear couldn't start on this page" | Check the address is `http://localhost:5173` |
-| Google says "Access blocked" | Use email, or send Journear that Google account |
+| The code doesn't arrive | Look in the spam folder, then press **Resend code** |
 | No window opens | Allow pop-ups for `http://localhost:5173` |
 | "The demo is busy right now" | Wait a few minutes |
 

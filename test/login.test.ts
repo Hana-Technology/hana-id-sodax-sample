@@ -1,6 +1,6 @@
-import { HanaError, ProviderRpcError } from '@hana-id/web';
+import { HanaError, ProviderRpcError, userMessageFor } from '@hana-id/web';
 import { describe, expect, it } from 'vitest';
-import { LOGIN_CLOSED_NOTE, LOGIN_EMAIL_INSTEAD_NOTE, loginOutcome } from '../src/hana/login';
+import { LOGIN_CLOSED_NOTE, loginOutcome } from '../src/hana/login';
 
 describe('loginOutcome: what Connect shows when login() rejects', () => {
   it('a closed window is a calm note, not an error', () => {
@@ -18,10 +18,12 @@ describe('loginOutcome: what Connect shows when login() rejects', () => {
     });
   });
 
-  it('a new Google user who didn’t share the email: a note pointing at email', () => {
-    for (const reason of ['email_consent_declined', 'google_account_mismatch'])
-      expect(loginOutcome(new HanaError('login_cancelled', 'x', { reason }))).toEqual({ kind: 'note', text: LOGIN_EMAIL_INSTEAD_NOTE });
-    expect(LOGIN_EMAIL_INSTEAD_NOTE).toContain('Continue with email');
+  it('any other reason the user stopped it: the SDK’s sentence for that reason, as a note', () => {
+    for (const reason of ['email_consent_declined', 'google_account_mismatch']) {
+      const outcome = loginOutcome(new HanaError('login_cancelled', 'x', { reason }));
+      expect(outcome).toEqual({ kind: 'note', text: userMessageFor('login_cancelled', { reason }) });
+      expect(outcome).not.toEqual(loginOutcome(new HanaError('login_cancelled', 'x')));
+    }
   });
 
   it('reads the Journear code in a provider error’s data too', () => {

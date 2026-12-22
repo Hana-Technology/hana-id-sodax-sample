@@ -32,7 +32,7 @@ afterAll(() => new Promise<void>((r) => jwksServer.close(() => r())));
 
 function token(over: { aud?: string; typ?: string; exp?: number; iss?: string } = {}) {
   const now = Math.floor(Date.now() / 1000);
-  return new SignJWT({ sid: 's1_x', wallets: [{ chain: 'evm', address: '0xabc' }], login_methods: ['google'] })
+  return new SignJWT({ sid: 's1_x', wallets: [{ chain: 'evm', address: '0xabc' }], login_methods: ['email'] })
     .setProtectedHeader({ alg: 'ES256', typ: over.typ ?? 'hana-identity+jwt', kid: thumbprint })
     .setIssuer(over.iss ?? issuer)
     .setAudience(over.aud ?? APP_ID)
@@ -46,7 +46,7 @@ describe('verifyHanaIdentityToken', () => {
   it('accepts a good token and returns the identity', async () => {
     const v = createHanaVerifier({ issuer, appId: APP_ID, pins: [thumbprint] });
     const id = await v.verifyHanaIdentityToken(await token());
-    expect(id).toMatchObject({ userId: SUB, sessionId: 's1_x', loginMethods: ['google'], email: null });
+    expect(id).toMatchObject({ userId: SUB, sessionId: 's1_x', loginMethods: ['email'], email: null });
   });
 
   it('refuses another app, another typ, another issuer, an unpinned key', async () => {

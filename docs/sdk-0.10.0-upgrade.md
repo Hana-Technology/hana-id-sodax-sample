@@ -44,8 +44,7 @@ When the packages are on npm:
 5. Update the text that still describes 0.8.0 and `vendor/`, then delete this file:
    - `docs/journear-sdk.md`: the note at the top, "The Journear SDK in `vendor/`" (the file list, the checksums, the two
      `vendor/next/` paragraphs, `sdk:next`), and the upgrade steps that say to replace the tarballs;
-   - `docs/setup.md`: "the SDK tarballs with their checksums" (what Journear sends) and "installs the Journear SDK from
-     vendor/*.tgz";
+   - `docs/setup.md`: "installs the Journear SDK from vendor/*.tgz";
    - `docs/pages.md`: the `vendor/` line in "Layout";
    - `examples/sodax-wallet-kit/README.md`: `vendor/next/`, 0.8.0;
    - `README.md`: nothing to do.

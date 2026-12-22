@@ -1,6 +1,6 @@
 # Journear Passport in Sodax's wallet kit: a worked example
 
-Journear Passport gives people a wallet from a Google (or email) sign-in: no extension, no recovery phrase. This
+Journear Passport gives people a wallet when they sign in with their email: no extension, no recovery phrase. This
 example shows how Sodax's wallet kit (`@sodax/wallet-sdk-react`) can offer it as one more wallet, switched on per
 partner, the way the kit already offers Privy email login as an opt-in. It is written for Sodax's developers and
 decision makers: a page to watch, and a sample to read and copy from, not a package.
@@ -55,8 +55,8 @@ message that states the quote ("This signature moves no funds."). The page never
 
 ## Run it
 
-You need a Journear test app on `sandbox-dev` whose allowed web addresses include `http://localhost:5173`, and a
-Google account Journear has added as a test user (the main sample's `docs/setup.md`, "Get a publishable key").
+You need a Journear test app on `sandbox-dev` whose allowed web addresses include `http://localhost:5173` (the main
+sample's `docs/setup.md`, "Get a publishable key"), and an email address you can read.
 
 The main sample uses `http://localhost:5173` too (it is the address the test app allows): **run one of the two at a
 time**. The dev server refuses to start on another port (`strictPort`).
@@ -103,11 +103,9 @@ To put it online (you need a Cloudflare account; the first `wrangler` command op
 3. `npx wrangler deploy`. At the end it prints the address your Worker gets (ending in `workers.dev`). On an account
    that has never used Workers, wrangler first asks you to choose the account's `workers.dev` name, and the new
    address can take a few minutes to start answering.
-4. In Journear's partner console, open the test app's **Origins** tab and add that address exactly: `https://` and the
-   host, with no path and no `/` at the end. Only an on-chain owner of the app's scope can add it (the main sample's
-   `docs/setup.md`, "Get a publishable key", step 4). It starts working a few minutes later.
-5. Open the address, with popups allowed for it. Google sign-in works only for Google accounts Journear has added as
-   test users.
+4. Ask Journear to add that address to the test app, exactly: `https://` and the host, with no path and no `/` at the
+   end. It starts working a few minutes later.
+5. Open the address, with popups allowed for it.
 
 After a change: steps 2 and 3 again. The address stays the same.
 
@@ -136,8 +134,8 @@ Good to know:
 
 ## A two-minute demo script
 
-Before you start: `npm run dev` (or the hosted copy), Chrome with popups allowed for the page's address, a Google test
-account at hand, and the page open on **Partner B** (`http://localhost:5173/?partner=b`, or the address your Worker
+Before you start: `npm run dev` (or the hosted copy), Chrome with popups allowed for the page's address, your
+email inbox at hand, and the page open on **Partner B** (`http://localhost:5173/?partner=b`, or the address your Worker
 gets with `/?partner=b`). If you flipped switches in an earlier run, flip them back (Partner A on, Partner B off) or
 use a private window.
 
@@ -149,7 +147,7 @@ use a private window.
    downloaded Journear Passport's SDK, the wallet announced itself to the kit's EVM list, its hidden frame came up,
    and it joined the Stellar list." Click **Connect wallet**, then **EVM**: "Journear Passport, next to any wallet the
    browser already has."
-3. **Connect and sign (0:45–1:15).** Click **Journear Passport**; sign in with Google in the window that opens. Panel 3:
+3. **Connect and sign (0:45–1:15).** Click **Journear Passport**; sign in with your email in the window that opens. Panel 3:
    "Connected (EVM) with Journear Passport", with the address. Point at the swap box: "a live quote from Sodax".
    Click **Sign to confirm**, approve in the Journear Passport window: "Signed by Journear Passport (EVM)". Say: "It
    signs the quote; nothing moves."
@@ -392,8 +390,8 @@ out, on EVM and on Stellar**:
 - **Disconnect on Stellar signs the user out.** The kit calls the wallet's own sign-out (the third part of the Stellar
   change, above; Sodax's kit 2.4.0 as published calls nothing here). The wallet then tells the kit's EVM side that the
   user has gone (as a browser wallet does when it locks), so EVM shows as disconnected too.
-- **The next Connect asks the user to sign in again.** The Journear Passport sign-in window opens, and Google shows its
-  account chooser: the user can pick the same account or another one. A Connect pressed while a sign-out is still
+- **The next Connect asks the user to sign in again.** The Journear Passport sign-in window opens: the user can
+  sign in as before or as someone else. A Connect pressed while a sign-out is still
   finishing waits for it (at most 5 seconds); the browser then no longer lets the sign-in window open from that click,
   so Journear Passport shows its "Sign in with Journear Passport" button in the page instead.
 - **A second Connect while a sign-in runs joins it** (SDK 0.7.0), on either chain: no second sign-in, and both
@@ -521,12 +519,12 @@ from Mysten as it starts (its own behaviour, not Journear's).
 
 ### Trying it end to end (a person, once an environment has the chains on)
 
-You need what "Run it" needs (the test app's key in `.env.local`, a Google test account), the two lines above, and a
+You need what "Run it" needs (the test app's key in `.env.local`, an email address you can read), the two lines above, and a
 second address on each chain to send to (any devnet or testnet wallet you control, or a friend's).
 
 1. `npm install`, then `npm run dev -- --force`, and open `http://localhost:5173` (Partner A, switch on). Panel 3
    says Journear Passport's SDK was downloaded.
-2. **Connect wallet → Solana → Journear Passport.** Sign in with the Google test account in Journear's window. The
+2. **Connect wallet → Solana → Journear Passport.** Sign in with your email in Journear's window. The
    chip says Connected; its menu shows a Solana address.
 3. Copy that address and get devnet SOL for it from a faucet (`https://faucet.solana.com`, devnet).
 4. In **Send 0.001 SOL on Solana devnet to**, paste the other address and press **Send on Solana devnet**. Journear's
@@ -571,8 +569,8 @@ EIP-6963 entry per page whose provider follows the newest live client and refuse
 `destroy()` that ends the client's connection, a `logout()` (what the Stellar module's `disconnect()` calls) after
 which the client's EVM provider says the account is gone, and, as SDK 0.5.1 does, an EVM provider that answers wagmi's
 `wallet_revokePermissions` with that same `logout()` (and `null`; malformed requests -32602) and makes account requests
-wait for a sign-out still running. A sign-in stands for the sign-in window and Google's account chooser (the test says
-which of two accounts the user picks), or, after such a wait, for Journear Passport's in-page sign-in button (the
+wait for a sign-out still running. A sign-in stands for the sign-in window (the test says
+which of two accounts the user signs in with), or, after such a wait, for Journear Passport's in-page sign-in button (the
 window can no longer open from the click); a Stellar signature while signed out fails with "Not logged in", as the SDK
 does. As SDK 0.7.0, a sign-in has two steps (the window, then the wallet loading, `walletLoading`) that a test can
 hold (`signInPace`), a second Connect while one runs joins it, and `logout()` leaves the page-side sign-out mark until
@@ -681,7 +679,7 @@ signing needs a Sui node, so it is checked only end to end ("Trying it end to en
   stayed the same over three off/on cycles from the portal (the log says "the same entry as before" three times);
   in the picker, Journear Passport once in the EVM and the Stellar lists while on and absent from the EVM list while
   off, in every cycle; the live Sodax quote; no horizontal scrolling at 1280 and 390 px wide.
-- **By the automated tests only** (a sign-in needs a person with a Google test account): connecting, the connection
+- **By the automated tests only** (a sign-in needs a person who reads the code): connecting, the connection
   ending when the switch turns off and coming back by itself, an explicit Disconnect kept across off/on, connecting
   through the hidden connector failing, and the remembered connections. The signature step was not run end to end.
 - **The hosted copy, on 2026-12-02**, served locally the way the Worker serves it (`npx wrangler dev` on
@@ -710,5 +708,5 @@ pages on other sites:
   widget's address does not work on a partner's page.
 - The approval window names the partner's app and shows the widget's address as the requesting site.
 - The wallet's storage belongs to the partner's site: a user signs in once per partner site, and gets the same wallet.
-- Sign-in with Google works: the sign-in window is a normal top-level window.
+- Sign-in works: the sign-in window is a normal top-level window.
 - A partner page that borrows another partner's widget settings is refused.

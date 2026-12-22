@@ -8,67 +8,26 @@ The short way is in the [README](../README.md). This page has the rest: how to g
 - Chrome, Edge, Firefox or Safari (recent versions), with pop-ups allowed for `http://localhost:5173`.
 - A Journear test app on `sandbox-dev` (Journear creates it for you, below) whose allowed origins include
   `http://localhost:5173`.
-- A Google account Journear has added as a test user of its shared Google login (below), or email login turned on for the
-  app.
+- An email address you can read: each sign-in sends a 6-digit code.
 
 ## Get a publishable key
 
-Journear's partner guide is `docs/integration.md` (Journear sends it with the SDK): section 1 covers this, section 5 the
-origins and section 6 the Google client. **Journear creates your organisation, registers your scope on
-chain, creates your test app and does the console setup**, then sends you a filled-in `.env.local`; you don't do these in
-the portal yourself.
-
-> **Google sign-in on sandbox-dev works only for Journear's test users.** Journear's shared Google login runs on a Google
-> consent screen in testing mode, so Google lets through only the Google accounts Journear has added as test users.
-> Anyone else gets Google's "Access blocked: … has not completed the Google verification process" and never reaches
-> Journear. Send Journear the Google address of everyone who will sign in: your developers and testers (and the people who
-> will use the partner portal). This applies to the hosted demo too. Email login isn't affected.
+**Journear sets everything up**: your app, its web addresses and its email sign-in. You don't need an account anywhere.
 
 1. **Send Journear:**
-   - the Google address of each person who will manage the app as an **owner** (up to 5). Each becomes an on-chain
-     owner of your scope and stays one, even after leaving your organisation, until another on-chain owner removes them
-     (a proposal and the contract's timelock), so name only people who should hold that;
-   - at least one **security contact**: an address that gets the announcement of every change to your apps' origins
-     and signing settings;
-   - the **app name** your users will see ("Signing in to {name} at {origin}") and the origins to start with:
-     `http://localhost:5173` for this sample;
-   - the Google addresses to add as **test users** (above).
+   - the **app name** your users will read ("Signing in to {name}");
+   - every **web address** the app runs on, exactly: scheme, host and port, no path. This sample's is
+     `http://localhost:5173`;
+   - a **security contact**: an email address that hears about every change to your app.
+2. **You get back** a filled-in settings file for this folder. It holds:
+   - your **publishable key**, `pk_test_…`: public by design, it ships in your page;
+   - your **app ID**, `app_…`: your backend checks identity tokens against it.
+3. **To change something later** (a web address, the name, a new key), ask Journear. A new web address starts working
+   within a few minutes; Journear emails your security contact first. Removing one works at once and signs out the
+   users who signed in there.
 
-   Nothing about Google clients: your scope starts on Journear's shared Google client (step 5).
-2. **Accept the invite first.** Journear invites your first owner by email ("You're invited to {org} on Journear Passport"). Open it
-   and click **Sign in with Google to accept**, with the Google account it was sent to (the link works once, for that
-   address only, and expires after 7 days). This comes first: Journear can register your scope only once your owners have
-   accepted, because their Google accounts become its **on-chain owners**. Later, sign in at the portal for sandbox-dev,
-   <https://hana-id-console-sandbox-dev.tingtc.workers.dev>, with **Sign in with Google**.
-3. **Journear registers your scope, creates the test app and does its console setup**, then sends you:
-   - a filled-in **`.env.local`** with the next two values;
-   - its **publishable key**, `pk_test_…`: public by design, it ships in your page;
-   - its **app id**, `app_…`: your backend checks identity tokens against it;
-   - the SDK tarballs with their checksums ([The Journear SDK](journear-sdk.md)) and the partner guide.
-
-   Both values are also in the header of the app's page in the portal, each with a Copy button. The identity token
-   issuer and its key thumbprints, if you pin them (recommended for anything of value), are in the guide's section 15.
-4. **Allowed origins.** If `http://localhost:5173` wasn't in your first list, add it on the app's **Origins** tab,
-   exactly (scheme, host and port, no path). Adding an origin needs the signed-in person to be an **on-chain owner** of
-   the app's scope. Your first owner is one once Journear registers the scope. An owner invited after that isn't, and sees
-   one line naming the on-chain owners instead of the form, until an on-chain owner adds them: the scope's page ("Google
-   clients and on-chain owners"), **Propose: set the on-chain owners to your organisation's owners**, then, after the
-   contract's timelock, **Execute** (any owner). An addition is confirmed with Google, then announced by email to your
-   security contacts and to Journear (within about 5 minutes). A loopback origin (`http://localhost:<port>`) on a test app
-   in the sandbox takes effect as soon as it is announced; any other origin 60 seconds after the announcement on
-   sandbox-dev, 24 hours in production. (While nobody has signed in to your scope yet, any origin takes effect when
-   announced.) Removing an origin takes effect at once and signs out the users who signed in there.
-5. **Google sign-in** uses Journear's shared Google client: nothing to set up in Google Cloud, only the test users above.
-   To use your own client instead, an on-chain owner adds it in the portal from the scope's page (**Add your own Google
-   client**), with a sign-in on that client that proves it is yours; the addition waits the contract's timelock. Journear
-   doesn't register a client ID you send. Your users' addresses are the same either way (guide section 6).
-6. **Email sign-in** is off until an owner turns it on from the app's **Email login** page, in two steps, each
-   confirmed with Google: first for the app, then an on-chain owner adds the scope's email client, which waits the
-   scope's timelock and is then applied (any owner, from the same page). Until then, "Continue with email" answers
-   `login_method_unavailable`.
-7. For "Share my email" on the Identity token page (the sample's step 4), an owner turns on the app's **email
-   sharing** setting: partner portal, the app's **Login & sessions** page, "When the app asks" (`on_request`). Until it
-   is on, the button answers `email_sharing_unavailable` (`off`).
+Journear's partner guide is `docs/integration.md`: section 5 covers web addresses, and section 15 the identity token's
+issuer and key thumbprints (pin them for anything of value).
 
 The page only works on an allowed origin. On any other origin Journear's vault stays silent, and after about 3 seconds
 the Connect page shows `vault_unavailable` with reason `no_answer` (its `data.origin` names the page's origin).

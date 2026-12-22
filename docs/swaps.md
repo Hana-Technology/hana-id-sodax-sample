@@ -5,8 +5,7 @@
 Sodax runs on **mainnet only**: its hub is Sonic mainnet and every spoke (Base, Arbitrum, Stellar, …) is a mainnet deployment.
 There is no Sodax testnet. A test app's Journear keys, on the other hand, sign for test networks only. To show a real
 swap anyway, Journear runs a **sandbox-only "mainnet demo"** exception, which Journear staff turn on per test app (off by
-default; you can't set it in the
-portal, and it doesn't exist in production). Under it
+default, and it doesn't exist in production). Under it
 (`docs/integration.md` section 12):
 
 - Journear signs on **Base (8453)** and **Stellar's public network** for that app, on **Arbitrum (42161)** for SDK 0.9.0
@@ -66,8 +65,7 @@ the cap check by Sodax's oracle, and after a refusal the amount scaled by Journe
 
 ### Demo script
 
-1. Sign in on Connect (step 1), with a Google account Journear has added as a test user (or by email, if it is on for the
-   app). Open Balances (step 6): both wallets show zero, and Stellar says "Not on Stellar mainnet yet".
+1. Sign in on Connect (step 1). Open Balances (step 6): both wallets show zero, and Stellar says "Not on Stellar mainnet yet".
 2. Fund the wallet, **less than $10 in total**:
    - about $5 of **ETH on Base** to the EVM address (copy it from the Base card), from any wallet or exchange that
      withdraws to Base;

@@ -114,8 +114,8 @@ function EmailSharingPanel({ email, refresh }: { email: string | null; refresh: 
     <Panel id="email-sharing" title="Share the user’s email" code={EMAIL_CODE} codeTitle="useEmailSharing()">
       <p>
         Your backend sees a user’s email only if they share it with your app, on Journear’s own sheet (your app’s name and the
-        exact address). Nothing is mandatory, and the user can stop at any time. The app’s email sharing setting has to be
-        on in Journear’s partner portal (app page, Login &amp; sessions).
+        exact address). Nothing is mandatory, and the user can stop at any time. Journear turns email sharing on
+        for your app.
       </p>
       <dl className="kv" style={{ marginBottom: 14 }}>
         <dt>In this token</dt>

@@ -22,8 +22,8 @@ export function SetupNeeded({ problem }: { problem: ConfigProblem | { kind: 'cra
           <div className="empty">
             <h2>Add your key to .env.local</h2>
             <p>
-              Copy <code>.env.example</code> to <code>.env.local</code>, set <code>VITE_HANA_PUBLISHABLE_KEY</code> to your
-              app’s key from the Journear partner portal, and restart <code>npm run dev</code>. The README explains how to get
+              Copy <code>.env.example</code> to <code>.env.local</code>, set <code>VITE_HANA_PUBLISHABLE_KEY</code> to the
+              key Journear sent you, and restart <code>npm run dev</code>. The README explains how to get
               a key and allow <code>http://localhost:5173</code>.
             </p>
           </div>
