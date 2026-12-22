@@ -24,7 +24,16 @@ main() {
   git apply --index release-day/change.patch
   git rm -rq vendor release-day docs/sdk-0.10.0-upgrade.md
 
-  # Writes both lockfiles, then checks that they take the SDK from the registry.
+  # The lockfiles name the vendor/ files, whose version is 0.10.0 too, so npm would keep them. Take those entries out
+  # first; npm install then writes the registry's, and the check below makes sure.
+  node - package-lock.json "$EXAMPLE/package-lock.json" <<'JS'
+const fs = require('node:fs');
+for (const file of process.argv.slice(2)) {
+  const lock = JSON.parse(fs.readFileSync(file, 'utf8'));
+  for (const path of Object.keys(lock.packages)) if (path.includes('node_modules/@hana-id/')) delete lock.packages[path];
+  fs.writeFileSync(file, `${JSON.stringify(lock, null, 2)}\n`);
+}
+JS
   npm_ install
   (cd "$EXAMPLE" && npm_ install)
   node - "$VERSION" "$REGISTRY" package-lock.json "$EXAMPLE/package-lock.json" <<'JS'
