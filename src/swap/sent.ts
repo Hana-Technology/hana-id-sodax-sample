@@ -24,6 +24,9 @@ export type SentJob = { id: string; at: number; wallet: string; form: SentForm }
 /** This tab's own, and whether storage took a copy. */
 const own = new Map<string, { job: SentJob; stored: boolean }>();
 const listeners = new Set<() => void>();
+
+dropOldRecords(); // once, when the page loads
+
 const changed = () => {
   for (const l of [...listeners]) l();
 };

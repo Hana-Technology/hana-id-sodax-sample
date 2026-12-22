@@ -121,6 +121,8 @@ Afterwards, move what's left to a wallet you control: these keys are test custod
   goes when the swap arrives, is refused, or the user presses "New swap", and counts for 24 hours. What is read back is
   checked, and a broken or old entry is ignored. After a reload with Journear's window open there is no hash, so the page
   says it doesn't know if the swap went through and to check the explorer, and offers no second one until "New swap".
+  If that transaction did go out, the page can't hand it to Sodax without its hash: in your own app, save the built
+  `intent` and `relayData` before the click, so you can call `submitTx` with them once the hash is found on the explorer.
   With storage blocked or full, it is kept in memory only, and a reload forgets it.
 - **When the network's answer is lost** (`maybeSent` in `src/hana/errors.ts`): the transaction may have gone out, so the
   page says to check the explorer first and takes Swap away until "New swap" is pressed. After an approval, "Check again"

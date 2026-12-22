@@ -115,7 +115,8 @@ const whole = (v: unknown): bigint | undefined => (typeof v === 'string' && /^\d
 
 export function parse(wallet: string, id: string, v: unknown, now = Date.now()): SentJob | null {
   const { at, form: f, sent: s } = fields(v);
-  if (typeof at !== 'number' || !(at > now - SENT_KEPT_MS && at <= now + 60_000)) return null;
+  // Either way: the computer's clock may have been set back since.
+  if (typeof at !== 'number' || !(Math.abs(now - at) < SENT_KEPT_MS)) return null;
   const { fromId, toId, amountText, flow } = fields(f);
   const from = PAGE_TOKENS.find((t) => t.id === fromId);
   const to = PAGE_TOKENS.find((t) => t.id === toId);
@@ -128,9 +129,11 @@ export function parse(wallet: string, id: string, v: unknown, now = Date.now()):
 
   const { hash, before, handOff } = fields(s);
   if (typeof hash !== 'string' || !(isEvmChain(from.chain) ? /^0x[0-9a-f]{64}$/i : /^[0-9a-f]{64}$/i).test(hash)) return null;
+  const rest = readHandOff(flow, from.chain, handOff);
+  if (!rest) return { ...base, status: 'unknown' }; // whether Sodax has it can't be told
   const [, evm = '', stellar = ''] = wallet.split('|');
   const common = { srcTxHash: hash, srcAddress: isEvmChain(from.chain) ? evm : stellar, output: to, baseline: whole(before) };
-  return { ...base, status: 'sent', args: { ...common, ...readHandOff(flow, from.chain, handOff) } };
+  return { ...base, status: 'sent', args: { ...common, ...rest } };
 }
 
 const INTENT_NUMBERS = ['intentId', 'inputAmount', 'minOutputAmount', 'deadline', 'srcChain', 'dstChain'] as const;
@@ -143,16 +146,16 @@ const handOffOf = (a: Exclude<StartArgs, { handedOver: true }>) => ({
 
 type HandOff = Pick<Extract<StartArgs, { flow: 'swap' }>, 'flow' | 'built'> | Pick<Extract<StartArgs, { flow: 'bridge' }>, 'flow' | 'built'>;
 
-/** What Sodax still needs. When it has it, or the data can't be read, the transaction is only followed. */
-function readHandOff(flow: FlowMode, chain: DemoChain, v: unknown): HandOff | { flow: FlowMode; built: { chain: DemoChain }; handedOver: true } {
+/** What Sodax still needs; `null` was written once Sodax had it all. Null when it can't be read. */
+function readHandOff(flow: FlowMode, chain: DemoChain, v: unknown): HandOff | { flow: FlowMode; built: { chain: DemoChain }; handedOver: true } | null {
+  if (v === null) return { flow, built: { chain }, handedOver: true };
   const { relayData, intent } = fields(v);
   const { address, payload } = fields(relayData);
-  const follow = { flow, built: { chain }, handedOver: true } as const;
-  if (!isHex(address) || !isHex(payload)) return follow;
+  if (!isHex(address) || !isHex(payload)) return null;
   if (flow === 'bridge') return { flow, built: { chain, relayData: { address, payload } } };
   const i = fields(intent);
   const numbers = INTENT_NUMBERS.map((k) => [k, whole(i[k])] as const);
-  if (numbers.some(([, n]) => n === undefined) || !INTENT_HEX.every((k) => isHex(i[k])) || typeof i.allowPartialFill !== 'boolean') return follow;
+  if (numbers.some(([, n]) => n === undefined) || !INTENT_HEX.every((k) => isHex(i[k])) || typeof i.allowPartialFill !== 'boolean') return null;
   const checked = { ...Object.fromEntries(numbers), ...Object.fromEntries(INTENT_HEX.map((k) => [k, i[k]])), allowPartialFill: i.allowPartialFill };
   return { flow, built: { chain, relayData: { address, payload }, intent: checked as unknown as Intent } };
 }

@@ -47,6 +47,8 @@ const h = vi.hoisted(() => ({
   submits: [] as string[],
   submitted: [] as unknown[],
   submitFails: false,
+  /** Set: Sodax's answer to a hand-off waits for it. */
+  submitWaits: null as Promise<void> | null,
   stage: 'pending' as string,
 }));
 
@@ -99,6 +101,7 @@ const approval = async (a: Args) => (h.needsApproval ? { ok: true, needed: true,
 const submit = async (b: Built, hash: string) => {
   h.submits.push(hash);
   h.submitted.push(b);
+  await h.submitWaits;
   return h.submitFails ? { ok: false, code: '-5', message: 'queue full' } : { ok: true, via: 'backend' };
 };
 const status = async () => ({ stage: h.stage, source: 'backend', detail: null });
@@ -241,6 +244,7 @@ beforeEach(async () => {
     submits: [],
     submitted: [],
     submitFails: false,
+    submitWaits: null,
     stage: 'pending',
   });
   Object.defineProperty(document, 'hidden', { value: false, configurable: true });
@@ -850,6 +854,20 @@ describe('a reload', () => {
     expect(link()).toContain(HASH);
   });
 
+  it('"New swap" before Sodax answers: its answer doesn’t bring the entry back', async () => {
+    let answer = () => {};
+    h.submitWaits = new Promise<void>((resolve) => (answer = resolve));
+    await send();
+    expect(h.submits).toEqual([HASH]);
+    expect(entries()).toHaveLength(1);
+    await press(buttons(/^New swap$/)[0]);
+    await settle(answer);
+    await pass(100);
+    expect(entries()).toEqual([]);
+    await reload();
+    expect(link()).toBeUndefined();
+  });
+
   it('keeps only what it needs: no token, no support ID, and less once Sodax has it', async () => {
     await send();
     expect(entries().map((e) => JSON.parse(e))).toEqual([
@@ -857,7 +875,7 @@ describe('a reload', () => {
     ]);
   });
 
-  it('an entry that is too old, from the future or broken is ignored, and removed at the next send', async () => {
+  it('an entry that is too old or broken is ignored, and removed when the page loads and at the next send', async () => {
     await send();
     const [key, good] = Object.entries({ ...localStorage })[0] as [string, string];
     const e = JSON.parse(good);
@@ -867,7 +885,7 @@ describe('a reload', () => {
       'null',
       '{}',
       { ...e, at: Date.now() - day },
-      { ...e, at: Date.now() + day },
+      { ...e, at: Date.now() + day + 60_000 }, // or it would count for good
       { ...e, at: 'now' },
       { ...e, form: { ...e.form, fromId: 'base:NOPE' } },
       { ...e, form: { ...e.form, toId: 'base:USDC' } },
@@ -881,31 +899,47 @@ describe('a reload', () => {
       await reload();
       expect(link(), JSON.stringify(b)).toBeUndefined();
       expect(text()).not.toContain(UNKNOWN);
+      expect(entries(), JSON.stringify(b)).toEqual([]);
     }
-    localStorage.setItem(key, JSON.stringify({ ...e, at: Date.now() - day + 60_000 }));
-    await reload();
-    expect(link()).toContain(HASH);
-    localStorage.setItem(key, 'not json');
+    // Nearly a day old, or sent before the clock was set back.
+    for (const at of [Date.now() - day + 60_000, Date.now() + 3_600_000]) {
+      localStorage.setItem(key, JSON.stringify({ ...e, at }));
+      await reload();
+      expect(link()).toContain(HASH);
+    }
+    await press(buttons(/^New swap$/)[0]);
     await reload();
     await pass(1000);
+    localStorage.setItem(key, 'not json');
     await press(main());
     expect(localStorage.getItem(key)).toBeNull();
     expect(entries()).toHaveLength(1);
   });
 
-  it('a broken balance or broken data for Sodax: still followed, and nothing broken is sent on', async () => {
+  it('broken data for Sodax: says it doesn’t know, and sends nothing on', async () => {
     h.submitFails = true;
     await send();
     const [key, good] = Object.entries({ ...localStorage })[0] as [string, string];
     const e = JSON.parse(good);
     h.submits = [];
     const { handOff } = e.sent;
-    for (const x of [{ ...handOff, relayData: { address: 'x', payload: '0x' } }, { ...handOff, intent: { ...handOff.intent, deadline: 'soon' } }, { ...handOff, intent: { ...handOff.intent, solver: 5 } }]) {
-      localStorage.setItem(key, JSON.stringify({ ...e, sent: { ...e.sent, before: '-1', handOff: x } }));
+    for (const x of [undefined, 'x', { ...handOff, relayData: { address: 'x', payload: '0x' } }, { ...handOff, intent: { ...handOff.intent, deadline: 'soon' } }, { ...handOff, intent: { ...handOff.intent, solver: 5 } }]) {
+      localStorage.setItem(key, JSON.stringify({ ...e, sent: { ...e.sent, handOff: x } }));
       await reload();
-      expect(link()).toContain(HASH);
+      expect(text()).toContain(UNKNOWN);
+      expect(text()).not.toMatch(/Sodax is|Sent on/);
+      expect(main()).toBeUndefined();
     }
     expect(h.submits).toEqual([]);
+  });
+
+  it('a broken balance: still followed, and never said to have arrived', async () => {
+    await send();
+    const [key, good] = Object.entries({ ...localStorage })[0] as [string, string];
+    const e = JSON.parse(good);
+    localStorage.setItem(key, JSON.stringify({ ...e, sent: { ...e.sent, before: '-1' } }));
+    await reload();
+    expect(link()).toContain(HASH);
     h.chain['stellar:USDC'] = 50_000_500n;
     await pass(10_000);
     expect(text()).not.toContain('Arrived');
