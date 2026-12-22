@@ -39,6 +39,7 @@ const h = vi.hoisted(() => ({
   /** Set: builds wait here until the test answers them. */
   heldBuilds: null as Pending<bigint>[] | null,
   buildFails: false,
+  buildCode: 'X',
   /** Set: builds come back for this wallet, whoever asked. */
   builtFor: null as string | null,
   needsApproval: false,
@@ -50,6 +51,9 @@ const h = vi.hoisted(() => ({
   /** Set: Sodax's answer to a hand-off waits for it. */
   submitWaits: null as Promise<void> | null,
   stage: 'pending' as string,
+  /** Set: the page's own `quote` and `bridgeLimit` run, on a Sodax that answers while this says so. */
+  sodaxUp: null as (() => boolean) | null,
+  asked: [] as number[],
 }));
 
 // Each test loads the page afresh, which takes a while on a busy machine.
@@ -77,7 +81,7 @@ const INTENT = {
 
 const build = (kind: 'swap' | 'bridge') => (a: Args) => {
   h.builds.push({ amount: a.amountIn, at: Date.now(), quoted: a.quoted });
-  if (h.buildFails) return new Promise((resolve) => setTimeout(() => resolve({ ok: false, code: 'X', message: 'no route' }), 300));
+  if (h.buildFails) return new Promise((resolve) => setTimeout(() => resolve({ ok: false, code: h.buildCode, message: 'no route' }), 300));
   const built = {
     chain: a.pair.from.chain,
     dstChain: a.pair.to.chain,
@@ -107,10 +111,28 @@ const submit = async (b: Built, hash: string) => {
 const status = async () => ({ stage: h.stage, source: 'backend', detail: null });
 const ownerOf = (b: Built, o: { srcAddress: string; dstAddress: string }) => (b.srcAddress === o.srcAddress && b.dstAddress === o.dstAddress ? null : 'It was built for another wallet.');
 
+vi.mock('../src/sodax/sodax', () => {
+  const answer = (value: unknown, error: unknown) => {
+    h.asked.push(Date.now());
+    return h.sodaxUp!() ? { ok: true, value } : { ok: false, error };
+  };
+  const token = (chainKey: string, symbol: string) => ({ chainKey, symbol, address: `${chainKey}:${symbol}` });
+  return {
+    getSodax: async () => ({
+      swaps: { getQuote: async () => answer({ quoted_amount: 5_000_000n }, { detail: { code: 'UNKNOWN', message: 'Failed to fetch' } }) },
+      config: { findSupportedTokenBySymbol: token },
+      bridge: {
+        isBridgeable: () => true,
+        getBridgeableAmount: async () => answer({ amount: 10n ** 12n, decimals: 6, type: 'DEPOSIT_LIMIT' }, { code: 'LOOKUP_FAILED', message: 'HTTP request failed. Status: 503' }),
+      },
+    }),
+  };
+});
 vi.mock('../src/sodax/swap', async (original) => ({
   ...(await original<object>()),
   tokenProblems: async () => new Map(),
-  quote: async (_pair: unknown, amount: bigint) => {
+  quote: async (pair: never, amount: bigint, signal?: AbortSignal) => {
+    if (h.sodaxUp) return (await original<typeof import('../src/sodax/swap')>()).quote(pair, amount, signal);
     h.quotes.push(Date.now());
     return { ok: true, quotedAmount: amount > 10n ** 12n ? amount / 100_000_000n : amount };
   },
@@ -124,7 +146,10 @@ vi.mock('../src/sodax/swap', async (original) => ({
 }));
 vi.mock('../src/sodax/bridge', async (original) => ({
   ...(await original<object>()),
-  bridgeLimit: async () => ({ ok: true, limit: { amount: 10n ** 12n, decimals: 6, type: 'DEPOSIT_LIMIT' } }),
+  bridgeLimit: async (pair: never, signal?: AbortSignal) =>
+    h.sodaxUp
+      ? (await original<typeof import('../src/sodax/bridge')>()).bridgeLimit(pair, signal)
+      : { ok: true, limit: { amount: 10n ** 12n, decimals: 6, type: 'DEPOSIT_LIMIT' } },
   checkBridgeApproval: approval,
   buildBridge: build('bridge'),
   checkBridgeBuiltFor: ownerOf,
@@ -237,6 +262,7 @@ beforeEach(async () => {
     builds: [],
     heldBuilds: null,
     buildFails: false,
+    buildCode: 'X',
     builtFor: null,
     needsApproval: false,
     sends: [],
@@ -246,6 +272,8 @@ beforeEach(async () => {
     submitFails: false,
     submitWaits: null,
     stage: 'pending',
+    sodaxUp: null,
+    asked: [],
   });
   Object.defineProperty(document, 'hidden', { value: false, configurable: true });
   signIn(A);
@@ -643,6 +671,133 @@ describe('building in the background', () => {
     await pass(1000);
     expect([h.quotes.length, h.builds.length]).toEqual([2, 2]);
     expect(ready()).toBe(true);
+  });
+});
+
+describe('when Sodax doesn’t answer', () => {
+  const PAUSED = 'Sodax isn’t answering right now. Trying again soon.';
+  /** Down for the first `n` requests, then up. */
+  const downFor = (n: number) => (h.sodaxUp = () => h.asked.length > n);
+  const gaps = () => h.asked.slice(1).map((at, i) => Math.round((at - h.asked[i]!) / 1000));
+
+  it('one failed price: asked again after 2 s, and the user sees nothing of it', async () => {
+    downFor(1);
+    await render();
+    const seen: string[] = [];
+    for (let i = 0; i < 40; i++) {
+      await pass(100);
+      seen.push(text());
+    }
+    expect(seen.join()).not.toMatch(/answer|busy|Try again/);
+    expect(gaps()).toEqual([2]);
+    expect(text()).toContain('You receive about');
+    expect(ready()).toBe(true);
+  });
+
+  it('two failed prices: says so, and asks once more by itself when the pause ends', async () => {
+    downFor(2);
+    await render();
+    await pass(5000);
+    expect(text()).toContain(PAUSED);
+    expect(text()).not.toMatch(/busy|minutes/);
+    expect(buttons(/^Try again$/)).toHaveLength(1);
+    await pass(19_000);
+    expect(h.asked).toHaveLength(2);
+    await pass(10_000);
+    expect(h.asked).toHaveLength(3);
+    expect(text()).not.toContain(PAUSED);
+    expect(ready()).toBe(true);
+  });
+
+  it('still down: one request per pause, each pause longer, however often the user clicks or types', async () => {
+    downFor(1000);
+    await render();
+    await pass(5000);
+    for (let i = 0; i < 5; i++) {
+      await press(buttons(/^Try again$/)[0]);
+      await type(`0.00${i + 1}`);
+      await pass(1000);
+    }
+    expect(h.asked).toHaveLength(2);
+    await pass(500_000);
+    // The pause (30, 60, 120, 240 s), then the page's own short wait before a request; never sooner.
+    [2, 30, 60, 120, 240].forEach((s, i) => {
+      expect(gaps()[i]).toBeGreaterThanOrEqual(s);
+      expect(gaps()[i]).toBeLessThanOrEqual(s + 3);
+    });
+    expect(h.builds).toHaveLength(0);
+    expect(text()).toContain(PAUSED);
+  });
+
+  it('typing after a failed price asks for the new amount only', async () => {
+    downFor(1);
+    await render();
+    await pass(1000);
+    await type('0.003');
+    await pass(1000);
+    await type('0.004');
+    await pass(4000);
+    expect(h.asked).toHaveLength(2);
+    expect(h.builds.map((b) => b.amount)).toEqual([4_000_000_000_000_000n]);
+  });
+
+  it('in a hidden tab it waits until the tab shows', async () => {
+    downFor(2);
+    await render();
+    await pass(5000);
+    await showTab(false);
+    await pass(600_000);
+    expect(h.asked).toHaveLength(2);
+    await showTab(true);
+    await pass(2000);
+    expect(h.asked).toHaveLength(3);
+    expect(text()).toContain('You receive about');
+  });
+
+  it('a pause met by the bridge limit ends by itself too', async () => {
+    downFor(0);
+    const { noteSodaxFailure } = await import('../src/sodax/cooldown');
+    noteSodaxFailure();
+    await render(USDC_BRIDGE);
+    await type('5');
+    await pass(5000);
+    expect(text()).toContain(PAUSED);
+    expect(h.asked).toHaveLength(0);
+    await pass(28_000);
+    expect(h.asked).toHaveLength(1);
+    await pass(2000);
+    expect(ready()).toBe(true);
+  });
+
+  it('a failed bridge limit: one more try, then a line that promises nothing', async () => {
+    downFor(1000);
+    await render(USDC_BRIDGE);
+    await type('5');
+    await pass(5000);
+    expect(gaps()).toEqual([2]);
+    expect(text()).toContain('Sodax couldn’t answer. Try again');
+    expect(text()).not.toMatch(/busy|Trying again/);
+  });
+
+  it('a build stopped by the pause is not asked again by itself, and doesn’t say it will be', async () => {
+    h.buildFails = true;
+    h.buildCode = 'SODAX_UNAVAILABLE';
+    await render();
+    await pass(5000);
+    await pass(600_000);
+    expect(h.builds).toHaveLength(1);
+    expect(text()).toContain('Sodax isn’t answering right now. Try again');
+    expect(text()).not.toContain('Trying again');
+  });
+
+  it('not enough balance: the price still shows, and nothing is built', async () => {
+    h.chain = { ...h.chain, 'base:ETH': 0n };
+    showBalances();
+    await render();
+    await pass(5000);
+    expect(text()).toContain('You only have 0 ETH.');
+    expect(text()).toContain('You receive about');
+    expect([h.quotes.length, h.builds.length]).toEqual([1, 0]);
   });
 });
 

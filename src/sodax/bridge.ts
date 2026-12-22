@@ -36,7 +36,7 @@ import { bridgeOutput, withinBridgeLimit } from '../swap/limits';
 import { bridgeOwnerMismatch } from '../swap/owner';
 import { isEvmChain, type DemoChain } from '../tokens';
 import { canBridge } from '../swap/routes';
-import { isSodaxTransportFailure, noteSodaxAnswered, noteSodaxFailure, SODAX_UNAVAILABLE_CODE, sodaxCooldownLeft, sodaxUnavailableMessage } from './cooldown';
+import { askTwice, BRIDGE_LIMIT, isSodaxTransportFailure, noteSodaxAnswered, noteSodaxFailure, SODAX_UNAVAILABLE_CODE, sodaxCooldownLeft, sodaxUnavailableMessage } from './cooldown';
 import { getSodax } from './sodax';
 import { approvalFrom, assetManagerOf, chainKeyOf, checkedApproval, failed, isSourceChain, type ApprovalResult, type SodaxFailure, type SourceChain, type SubmitResult, type SwapPair } from './swap';
 
@@ -92,11 +92,13 @@ async function readLimit(sodax: Sodax, pair: SwapPair): Promise<BridgeLimitResul
  * How much Sodax can bridge for this pair right now: the vault's deposit room or the destination's reserve, whichever is
  * smaller. Compare with `limit.decimals` (limits.ts `withinBridgeLimit`), which isn't necessarily the token's. The page
  * reads it by itself on every pair, so it waits out the Sodax cooldown; a read goes to Sonic's RPC, so a failure doesn't
- * start one.
+ * start one. A failed read is asked once more. `signal`: not wanted any more.
  */
-export async function bridgeLimit(pair: SwapPair): Promise<BridgeLimitResult> {
+export async function bridgeLimit(pair: SwapPair, signal?: AbortSignal): Promise<BridgeLimitResult> {
   if (sodaxCooldownLeft() > 0) return unavailable();
-  return readLimit(await getSodax(), pair);
+  const sodax = await getSodax();
+  if (!sodaxPair(sodax, pair)) return notBridgeable(pair);
+  return askTwice<BridgeLimitResult>(BRIDGE_LIMIT, { ask: () => readLimit(sodax, pair), failed: (r) => !r.ok, paused: unavailable, signal });
 }
 
 /**

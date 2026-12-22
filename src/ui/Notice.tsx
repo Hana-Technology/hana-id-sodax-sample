@@ -33,7 +33,7 @@ export function Notice({ tone, children, look = 'partner' }: { tone: keyof typeo
 /**
  * A limit, a quota or an outage (`isBusy` in src/hana/errors.ts): the same friendly line everywhere. `detail` is the
  * technical side, folded (a code, the service's own message); `children` go between the two (a "Try again").
- * The page never retries by itself: trying again is the user's click.
+ * The page doesn't retry these by itself: trying again is the user's click.
  */
 export function BusyNotice({ detail, children, look }: { detail?: ReactNode; children?: ReactNode; look?: NoticeLook }) {
   return (

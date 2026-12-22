@@ -102,7 +102,8 @@ Afterwards, move what's left to a wallet you control: these keys are test custod
 
 - **Quote** (`src/sodax/swap.ts` `quote`): `sodax.swaps.getQuote` for the pair and amount. Read-only, live mainnet
   prices. Below about $1 of input Sodax's solver answers `-23` "Input amount too low"; Sodax publishes no minimum, so
-  the page lets the quote decide and then says "Sodax's minimum is about $1" at the amount.
+  the page lets the quote decide and then says "Sodax's minimum is about $1" at the amount. It shows without enough
+  balance too. A failed quote is [asked again](pages.md#when-a-service-is-busy).
 - **The cap** (`src/swap/limits.ts`): Journear values every request and refuses one over its cap before any window
   (`mainnet_demo_over_cap`); the page then offers Journear's own max (or, without prices, the amount scaled by Journear's
   value). "Max" (`hanaMaxAmount`) is the most the cap lets through at Journear's prices with a 2% margin, counting the most

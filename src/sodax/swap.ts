@@ -31,7 +31,7 @@ import { checkAgainstSodax, DEMO_TOKENS, isEvmChain, type DemoChain, type DemoTo
 import { minOutput } from '../swap/limits';
 import { approvalMismatch, ownerMismatch } from '../swap/owner';
 import { getSodax } from './sodax';
-import { isSodaxTransportFailure, noteSodaxAnswered, noteSodaxFailure, SODAX_UNAVAILABLE_CODE, sodaxCooldownLeft, sodaxUnavailableMessage } from './cooldown';
+import { askTwice, isSodaxTransportFailure, noteSodaxAnswered, noteSodaxFailure, SODAX_API, SODAX_UNAVAILABLE_CODE, sodaxCooldownLeft, sodaxUnavailableMessage } from './cooldown';
 
 /** How far below the quote the swap may fill (1%). */
 export const SLIPPAGE_BPS = 100n;
@@ -70,23 +70,32 @@ export function failed(error: unknown): SodaxFailure {
 }
 export type QuoteResult = { ok: true; quotedAmount: bigint } | SodaxFailure;
 
-/** A solver quote: how much of `pair.to` `amountIn` (smallest units of `pair.from`) buys right now. Read-only. */
-export async function quote(pair: SwapPair, amountIn: bigint): Promise<QuoteResult> {
-  if (sodaxCooldownLeft() > 0) return { ok: false, code: SODAX_UNAVAILABLE_CODE, message: sodaxUnavailableMessage() };
+/** A solver quote: how much of `pair.to` `amountIn` (smallest units of `pair.from`) buys right now. Read-only. `signal`: not wanted any more. */
+export async function quote(pair: SwapPair, amountIn: bigint, signal?: AbortSignal): Promise<QuoteResult> {
+  const unavailable = (): SodaxFailure => ({ ok: false, code: SODAX_UNAVAILABLE_CODE, message: sodaxUnavailableMessage() });
+  if (sodaxCooldownLeft() > 0) return unavailable();
   const sodax = await getSodax();
-  const r = await sodax.swaps.getQuote({
-    token_src: pair.from.sodaxAddress,
-    token_src_blockchain_id: chainKeyOf(pair.from.chain),
-    token_dst: pair.to.sodaxAddress,
-    token_dst_blockchain_id: chainKeyOf(pair.to.chain),
-    amount: amountIn,
-    quote_type: 'exact_input',
+  const ask = () =>
+    sodax.swaps.getQuote({
+      token_src: pair.from.sodaxAddress,
+      token_src_blockchain_id: chainKeyOf(pair.from.chain),
+      token_dst: pair.to.sodaxAddress,
+      token_dst_blockchain_id: chainKeyOf(pair.to.chain),
+      amount: amountIn,
+      quote_type: 'exact_input',
+    });
+  const r = await askTwice<Awaited<ReturnType<typeof ask>> | null>(SODAX_API, {
+    ask,
+    failed: (a) => !!a && !a.ok && isSodaxTransportFailure(String(a.error.detail.code), a.error.detail.message),
+    paused: () => null,
+    signal,
   });
+  if (!r) return unavailable();
   if (!r.ok) {
     const code = String(r.error.detail.code);
     if (isSodaxTransportFailure(code, r.error.detail.message)) {
       noteSodaxFailure();
-      return { ok: false, code: SODAX_UNAVAILABLE_CODE, message: sodaxUnavailableMessage() };
+      return unavailable();
     }
     noteSodaxAnswered(); // Sodax considered it and said no: it is reachable.
     return { ok: false, code, message: r.error.detail.message };
