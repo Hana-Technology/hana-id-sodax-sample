@@ -49,14 +49,14 @@ import {
   withinBridgeLimit,
 } from '../swap/limits';
 import { HandOffProblem } from '../swap/HandOff';
-import { follow, forget, isFollowed, useSent } from '../swap/sent';
+import { currentJob, follow, forget, handOver, useSent } from '../swap/sent';
 import { bridgeStage } from '../swap/tracker';
 import { useSwapTracker, type Tracking } from '../swap/useSwapTracker';
 import { isOffered, payTokens, receiveTokensFor, USDT_GATE } from '../swap/routes';
 import { CHAIN_NAMES, isGasToken, PAGE_CHAINS, tokenById, type DemoChain, type DemoToken } from '../tokens';
 import { Code } from '../ui/Code';
 import { Fold } from '../ui/Fold';
-import { MainnetDemoStatus, SigningError } from '../ui/MainnetNotices';
+import { MainnetDemoStatus, SigningError, UnknownNotice } from '../ui/MainnetNotices';
 import { BusyNotice, ErrorNotice, Notice } from '../ui/Notice';
 import { PageHead, Panel } from '../ui/Panel';
 import { useAction } from '../ui/useAction';
@@ -305,8 +305,8 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
   const prepare = useAction<Prepared>();
   const approve = useAction<{ hash: string; ok: boolean; resetHash?: string }>();
   const send = useAction<string>();
-  // What this wallet last sent, kept outside the page (src/swap/sent.ts): the page may close, or the account change, while
-  // Journear's window is open.
+  // What this wallet last sent, kept outside the page (src/swap/sent.ts): the page may close or reload, or the account
+  // change, while Journear's window is open.
   const walletKey = `${mode}|${addresses?.evm ?? ''}|${addresses?.stellar ?? ''}`;
   const job = useSent(walletKey);
   const signing = send.running || job?.status === 'signing';
@@ -366,19 +366,22 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only on input changes
   }, [quoteKey]);
   useEffect(() => {
-    // A swap already sent belongs to the previous wallet: stop tracking it here, and show this wallet's own, if any.
+    // A swap already sent belongs to the previous wallet: stop tracking it here.
     tracker.reset();
     resetFlow();
     setOwnerProblem(null);
-    if (job) {
-      const { form } = job;
-      setFromId(form.fromId);
-      setToId(form.toId);
-      setAmountText(form.amountText);
-      setChoice({ pair: pairKey(tokenById(form.fromId), tokenById(form.toId)), mode: form.flow });
-    }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the wallet changes
   }, [walletKey]);
+  // The form shows what was sent, also when that was before a reload or in another tab.
+  useEffect(() => {
+    if (!job) return;
+    const { form } = job;
+    setFromId(form.fromId);
+    setToId(form.toId);
+    setAmountText(form.amountText);
+    setChoice({ pair: pairKey(tokenById(form.fromId), tokenById(form.toId)), mode: form.flow });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per sent swap
+  }, [job?.id]);
 
   const swapArgs: SwapArgs | null =
     addresses && validAmount !== null && quoted !== null
@@ -450,14 +453,16 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
 
   // Follow the transaction once it is sent, or when the page opens again on one.
   useEffect(() => {
-    if (job?.status === 'sent') tracker.start(job.args);
+    if (job?.status !== 'sent') return;
+    tracker.start(job.args);
+    handOver(job);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per sent swap
   }, [job]);
   // Only the transaction that arrived is forgotten: right after a change of account the tracker still shows the old one's.
   const arrived = tracker.tracking?.phase === 'delivered' && job?.status === 'sent' && job.args.srcTxHash === tracker.tracking.srcTxHash;
   useEffect(() => {
-    if (arrived) forget(walletKey);
-  }, [arrived, walletKey]);
+    if (arrived) forget(job);
+  }, [arrived, job]);
 
   // The wallet may have been funded, or used elsewhere, while the tab was in the background.
   const { refresh } = balances;
@@ -470,7 +475,7 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
   }, [refresh]);
 
   const startNew = () => {
-    forget(walletKey);
+    if (job) forget(job);
     setAmountText('');
     tracker.reset();
     resetFlow();
@@ -648,13 +653,13 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
                   {approve.running ? 'Waiting for Journear' : `Approve ${from.symbol}`}
                 </button>
               ) : null}
-              {job?.status === 'unsure' ? null : mode === 'hana' ? (
+              {job?.status === 'unsure' || job?.status === 'unknown' ? null : mode === 'hana' ? (
                 <button
                   type="button"
                   className={`btn ${approvalPending ? 'btn-secondary' : 'btn-primary'}`}
                   disabled={!built || !wallets || !ready || approvalPending || locked || !offered || signsHere === false}
                 onClick={() => {
-                  if (!built || !wallets || !swapArgs || isFollowed(walletKey)) return;
+                  if (!built || !wallets || !swapArgs || currentJob(walletKey)) return;
                   // Only ever send what was built for the signed-in user's own two wallets.
                   const owner = hanaAddresses && {
                     srcAddress: addressOn(built.chain, hanaAddresses),
@@ -721,9 +726,11 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
                 <p>{ownerProblem}</p>
               </Notice>
             ) : null}
-            {job?.status === 'unsure' ? (
+            {job?.status === 'unknown' ? (
+              <UnknownNotice noun={noun} chain={from.chain} account={addresses ? addressOn(from.chain, addresses) : undefined} action={<SmallButton onClick={startNew}>New {noun}</SmallButton>} />
+            ) : job?.status === 'unsure' ? (
               <SigningError error={job.error} chain={from.chain} account={addresses ? addressOn(from.chain, addresses) : undefined} action={<SmallButton onClick={startNew}>New {noun}</SmallButton>} />
-            ) : send.state.status === 'error' ? <SigningError error={send.state.error} chain={from.chain} flow={flow} symbol={from.symbol} action={smallerAmount(send.state.error)} /> : null}
+            ) : send.state.status === 'error' && !maybeSent(send.state.error) ? <SigningError error={send.state.error} chain={from.chain} flow={flow} symbol={from.symbol} action={smallerAmount(send.state.error)} /> : null}
           </>
         )}
       </Panel>

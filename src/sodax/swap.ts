@@ -334,7 +334,7 @@ export type SubmitResult = { ok: true; via: 'backend' | 'relay' | 'hub' } | Soda
  * answers true at once for an EVM chain in 2.4.0, so it doesn't wait) and, only once it succeeded, asks the solver with
  * that very hash (`postExecution`).
  */
-export async function submitToSodax(built: BuiltSwap, srcTxHash: string, srcAddress: string): Promise<SubmitResult> {
+export async function submitToSodax(built: Pick<BuiltSwap, 'chain' | 'intent' | 'relayData'>, srcTxHash: string, srcAddress: string): Promise<SubmitResult> {
   const sodax = await getSodax();
   const srcChainKey = chainKeyOf(built.chain);
   const submitted = await sodax.api.swaps.submitTx({

@@ -5,7 +5,7 @@
 // the page says "still settling", and at TIMEOUT_MS it stops polling and offers to keep watching.
 import type { BridgeProgress, BuiltBridge } from '../sodax/bridge';
 import type { BuiltSwap, SubmitResult, SwapProgress } from '../sodax/swap';
-import type { DemoToken } from '../tokens';
+import type { DemoChain, DemoToken } from '../tokens';
 import type { FlowMode } from './flow';
 
 export const POLL_MS = 6_000;
@@ -35,7 +35,15 @@ interface StartCommon {
   baseline: bigint | undefined;
 }
 
-export type StartArgs = ({ flow: 'swap'; built: BuiltSwap } | { flow: 'bridge'; built: BuiltBridge }) & StartCommon;
+export type StartArgs = (
+  | { flow: 'swap'; built: Pick<BuiltSwap, 'chain' | 'intent' | 'relayData'> }
+  | { flow: 'bridge'; built: Pick<BuiltBridge, 'chain' | 'relayData'> }
+  /** Found again after a reload, and Sodax had already taken it: there is only its status to follow. */
+  | { flow: FlowMode; built: { chain: DemoChain }; handedOver: true }
+) &
+  StartCommon;
+
+const TAKEN: SubmitResult = { ok: true, via: 'backend' };
 
 export interface TrackOps {
   submit(): Promise<SubmitResult>;
@@ -59,11 +67,11 @@ export function opsFor(a: StartArgs): Promise<TrackOps> {
 async function loadOps(a: StartArgs): Promise<TrackOps> {
   if (a.flow === 'bridge') {
     const m = await import('../sodax/bridge');
-    return { submit: () => m.submitBridge(a.built, a.srcTxHash, a.srcAddress), status: () => m.bridgeStatus(a.built.chain, a.srcTxHash) };
+    return { submit: async () => ('handedOver' in a ? TAKEN : m.submitBridge(a.built, a.srcTxHash, a.srcAddress)), status: () => m.bridgeStatus(a.built.chain, a.srcTxHash) };
   }
   const m = await import('../sodax/swap');
   return {
-    submit: () => m.submitToSodax(a.built, a.srcTxHash, a.srcAddress),
+    submit: async () => ('handedOver' in a ? TAKEN : m.submitToSodax(a.built, a.srcTxHash, a.srcAddress)),
     status: () => m.swapStatus(a.built.chain, a.srcTxHash),
     delivery: (h) => m.deliveryTx(a.output.chain, h),
   };

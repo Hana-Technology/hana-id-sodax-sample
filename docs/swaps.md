@@ -13,8 +13,8 @@ default, and it doesn't exist in production). Under it
   window, never auto-approved;
 - each transaction may move **at most $9.99, fee included**, valued by Journear with its own, deliberately high prices for
   ETH, XLM, USDC and EURC (not the page's price source);
-- Journear's window shows a red banner, **"Real funds, test custody: these funds may be lost"**, the request's value and
-  the wallet's balance.
+- Journear's window names the network with "(mainnet)", such as "Base (mainnet)", and shows no banner, limit or balance. A
+  request over the limit never opens it: the page gets an error (`mainnet_demo_over_cap`, below).
 
 **What the page learns.** `useMainnetDemo()` (`@hana-id/react`) gives `{ demo, known }`. `demo` is `hana.mainnetDemo`:
 the rules the vault announced (`evmChains`, such as `[8453, 42161]`, the Stellar passphrase, `txCapUsd: '9.99'`, `txCapUsdMicros`, the
@@ -114,7 +114,14 @@ Afterwards, move what's left to a wallet you control: these keys are test custod
   repeated by itself.
 - **After the click** (`src/swap/sent.ts`): the form is locked while Journear's window is open. The transaction's hash is
   kept outside the page and handed to Sodax at once, so it isn't lost when the user opens another page or changes account;
-  the page shows it again for the wallet that sent it. It is kept in memory: after a reload, the explorer has it.
+  the page shows it again for the wallet that sent it.
+- **After a reload, or in another tab** (`src/swap/sentStore.ts`): the page keeps one small entry per open transaction in
+  this site's `localStorage`, for that wallet only: what the form showed, the time, the hash, the destination balance
+  before it, and, until Sodax has taken it, the data Sodax needs (public, from the transaction). No key, token or email. It
+  goes when the swap arrives, is refused, or the user presses "New swap", and counts for 24 hours. What is read back is
+  checked, and a broken or old entry is ignored. After a reload with Journear's window open there is no hash, so the page
+  says it doesn't know if the swap went through and to check the explorer, and offers no second one until "New swap".
+  With storage blocked or full, it is kept in memory only, and a reload forgets it.
 - **When the network's answer is lost** (`maybeSent` in `src/hana/errors.ts`): the transaction may have gone out, so the
   page says to check the explorer first and takes Swap away until "New swap" is pressed. After an approval, "Check again"
   reads the allowance. A transaction the network refused (too little coin for the fee, or it would fail) never went out.
@@ -246,9 +253,8 @@ Arbitrum is wired everywhere Base is, as Journear's demo treats it ("Arbitrum si
 Arbitrum ⇄ Solana and Arbitrum ⇄ Sui are left out (Journear signs Arbitrum → Solana or Sui payouts, but nothing new is
 added for Solana and Sui while they are paused).
 
-- **Config**: `evm.chains` gains `{ id: 42161, rpcUrl }` (`https://arb1.arbitrum.io/rpc`, the RPC in Sodax's own config and
-  the one Journear's window reads Arbitrum balances from, unless `VITE_ARBITRUM_RPC` is set); Sodax reads Arbitrum
-  through the same RPC, and Journear signs through `arbitrumMainnetProvider`.
+- **Config**: `evm.chains` gains `{ id: 42161, rpcUrl }` (`https://arb1.arbitrum.io/rpc`, the RPC in Sodax's own
+  config, unless `VITE_ARBITRUM_RPC` is set); Sodax reads Arbitrum through the same RPC, and Journear signs through `arbitrumMainnetProvider`.
 - **The SDK**: Journear names 42161 in `hana.mainnetDemo.evmChains` only to SDK 0.9.0 and later. When the demo doesn't
   name it, Arbitrum can't be picked on the swap page, the same as Sonic.
 - **Approval**: USDC on Arbitrum is approved to Sodax's asset manager on Arbitrum (read from Sodax's config for that chain,
@@ -296,8 +302,7 @@ A real partner does the same thing with a **live key** and none of the demo's li
 2. Configure the chains you use in `createHana({ evm: { chains: [{ id: 8453, rpcUrl }] }, stellar: { networkPassphrase:
    'Public Global Stellar Network ; September 2015' } })`, with your own RPC providers (not the public endpoints).
 3. Keep this page's flow: quote, allowance, `createIntent({ raw: true })` before the click, Journear's provider in the click,
-   `submitTx` and status after. There is no $10 cap and no red banner; instead show Journear's normal approval window and
-   your own limits, fees (Sodax partner fees) and slippage.
+   `submitTx` and status after. There is no $9.99 limit; show your own limits, fees (Sodax partner fees) and slippage.
 4. Handle Stellar's onboarding: account activation (Sodax offers sponsored activation, `sodax.sponsoring`) and
    trustlines before the first non-XLM delivery.
 5. Show the Support ID and the error details as this sample does; Sodax's intent hash and transaction links help both

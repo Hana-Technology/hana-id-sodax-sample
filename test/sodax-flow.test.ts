@@ -45,9 +45,13 @@ const h = vi.hoisted(() => ({
   sends: [] as Pending<Built>[],
   approvals: [] as Pending<unknown>[],
   submits: [] as string[],
+  submitted: [] as unknown[],
   submitFails: false,
   stage: 'pending' as string,
 }));
+
+// Each test loads the page afresh, which takes a while on a busy machine.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 });
 
 vi.stubGlobal(
   'fetch',
@@ -63,6 +67,12 @@ vi.mock('../src/sodax/providers', () => {
 });
 vi.mock('../src/balances/useBalances', async (original) => ({ ...(await original<object>()), useBalances: () => h.balances }));
 
+const HEX = `0x${'cc'.repeat(20)}`;
+const INTENT = {
+  ...{ intentId: 7n, creator: HEX, inputToken: HEX, outputToken: HEX, inputAmount: 5n, minOutputAmount: 4n, deadline: 1_800_000_300n },
+  ...{ allowPartialFill: false, srcChain: 30n, dstChain: 27n, srcAddress: HEX, dstAddress: HEX, solver: HEX, data: '0x' },
+};
+
 const build = (kind: 'swap' | 'bridge') => (a: Args) => {
   h.builds.push({ amount: a.amountIn, at: Date.now(), quoted: a.quoted });
   if (h.buildFails) return new Promise((resolve) => setTimeout(() => resolve({ ok: false, code: 'X', message: 'no route' }), 300));
@@ -77,7 +87,8 @@ const build = (kind: 'swap' | 'bridge') => (a: Args) => {
     deadline: BigInt(Math.floor(Date.now() / 1000) + 300),
     builtAt: Date.now(),
     intentHash: `0x${'aa'.repeat(32)}`,
-    relayData: { address: `0x${'cc'.repeat(32)}`, payload: '0x' },
+    relayData: { address: `0x${'cc'.repeat(32)}`, payload: '0xbeef' },
+    intent: INTENT,
   };
   const result = kind === 'swap' ? { ok: true, swap: built } : { ok: true, bridge: built };
   if (!h.heldBuilds) return Promise.resolve(result);
@@ -85,8 +96,9 @@ const build = (kind: 'swap' | 'bridge') => (a: Args) => {
   return new Promise((resolve, reject) => held.push({ what: a.amountIn, resolve: () => resolve(result), reject }));
 };
 const approval = async (a: Args) => (h.needsApproval ? { ok: true, needed: true, tx: { from: a.srcAddress } } : { ok: true, needed: false });
-const submit = async (_b: Built, hash: string) => {
+const submit = async (b: Built, hash: string) => {
   h.submits.push(hash);
+  h.submitted.push(b);
   return h.submitFails ? { ok: false, code: '-5', message: 'queue full' } : { ok: true, via: 'backend' };
 };
 const status = async () => ({ stage: h.stage, source: 'backend', detail: null });
@@ -118,8 +130,13 @@ vi.mock('../src/sodax/bridge', async (original) => ({
   bridgeStatus: status,
 }));
 
-const { SodaxPage } = await import('../src/pages/SodaxPage');
-const { forget } = await import('../src/swap/sent');
+type Page = typeof import('../src/pages/SodaxPage').SodaxPage;
+/** The page as a tab that has just loaded it: its memory is empty, the browser's storage is not. */
+async function openTab(): Promise<Page> {
+  vi.resetModules();
+  return (await import('../src/pages/SodaxPage')).SodaxPage;
+}
+let page: Page;
 
 const A = { evm: `0x${'11'.repeat(20)}`, stellar: `G${'A'.repeat(55)}` };
 const B = { evm: `0x${'22'.repeat(20)}`, stellar: `G${'B'.repeat(55)}` };
@@ -165,7 +182,16 @@ const mount = () => {
   root = createRoot(el);
 };
 const leave = () => act(async () => root.unmount());
-const render = (start?: { from: string; to: string }) => act(async () => root.render(createElement(SodaxPage, start ? { start } : {})));
+/** Reloads the tab: the page's memory is gone, and so is whatever was waiting for Journear's window. */
+async function reload(start?: { from: string; to: string }) {
+  await leave();
+  el.remove();
+  page = await openTab();
+  mount();
+  await render(start);
+  await pass(100);
+}
+const render = (start?: { from: string; to: string }) => act(async () => root.render(createElement(page, start ? { start } : {})));
 async function pass(ms: number) {
   const step = ms > 20_000 ? 1000 : 100;
   for (let t = 0; t < ms; t += step) await act(async () => void (await vi.advanceTimersByTimeAsync(step)));
@@ -195,10 +221,11 @@ const showTab = (shown: boolean) =>
     document.dispatchEvent(new Event('visibilitychange'));
   });
 
-beforeEach(() => {
+beforeEach(async () => {
+  localStorage.clear();
+  page = await openTab();
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.useFakeTimers({ now: 1_800_000_000_000 });
-  for (const a of [A, B]) forget(`hana|${a.evm}|${a.stellar}`);
   Object.assign(h, {
     view: { demo, known: true },
     chain: { 'base:ETH': 10n ** 18n, 'base:USDC': 10n ** 9n, 'stellar:USDC': 500n },
@@ -212,6 +239,7 @@ beforeEach(() => {
     sends: [],
     approvals: [],
     submits: [],
+    submitted: [],
     submitFails: false,
     stage: 'pending',
   });
@@ -256,7 +284,8 @@ describe('what is signed is what is shown', () => {
       await press(main());
       expect(h.sends.map((s) => s.what.tx.amount)).toEqual([3_000_000_000_000_000n]);
       await leave();
-      forget(`hana|${A.evm}|${A.stellar}`);
+      localStorage.clear();
+      page = await openTab();
       mount();
     }
   });
@@ -290,7 +319,8 @@ describe('what is signed is what is shown', () => {
       await press(main());
       expect(h.sends).toHaveLength(1);
       await leave();
-      forget(`hana|${A.evm}|${A.stellar}`);
+      localStorage.clear();
+      page = await openTab();
       mount();
     }
   });
@@ -313,7 +343,8 @@ describe('the click', () => {
       expect(h.sends.map((s) => s.what.srcAddress)).toEqual([A.evm]);
       h.sends = [];
       await leave();
-      forget(`hana|${A.evm}|${A.stellar}`);
+      localStorage.clear();
+      page = await openTab();
       mount();
     }
   });
@@ -699,4 +730,339 @@ it('the balances are read again when the tab shows again', async () => {
   expect(h.refreshes).toBe(0);
   await showTab(true);
   expect(h.refreshes).toBe(1);
+});
+
+describe('a reload', () => {
+  const link = () => el.querySelector('#progress a')?.getAttribute('href');
+  const entries = () => Object.values({ ...localStorage }) as string[];
+  const UNKNOWN = 'This page doesn’t know if your last swap went through. Check Basescan first.';
+  async function click(start?: { from: string; to: string }) {
+    await render(start);
+    await type(start ? '5' : '0.003');
+    await pass(2000);
+    await press(main());
+  }
+  async function send(start?: { from: string; to: string }) {
+    await click(start);
+    await settle(() => h.sends.at(-1)!.resolve(HASH));
+    await pass(100);
+  }
+
+  it('after the send: the same status and link, no second send, and Sodax isn’t told again', async () => {
+    for (const start of [undefined, USDC_BRIDGE]) {
+      h.submits = [];
+      h.sends = [];
+      h.stage = 'pending';
+      h.chain['stellar:USDC'] = 500n;
+      await reload(start);
+      await send(start);
+      await reload();
+      expect(link()).toBe(`https://basescan.org/tx/${HASH}`);
+      expect(amountField().value).toBe(start ? '5' : '0.003');
+      expect(amountField().disabled).toBe(true);
+      expect(el.querySelector<HTMLSelectElement>('#from-token')!.value).toBe(start ? 'base:USDC' : 'base:ETH');
+      expect(main()).toBeUndefined();
+      expect(h.submits).toEqual([HASH]);
+      h.stage = 'failed';
+      await pass(7000);
+      expect(text()).toContain(`Sodax didn’t finish the ${start ? 'bridge' : 'swap'}`);
+      await press(buttons(/^New (swap|bridge)$/)[0]);
+      await reload();
+      expect(link()).toBeUndefined();
+      expect(entries()).toEqual([]);
+    }
+  });
+
+  it('from Stellar: its own kind of hash and link', async () => {
+    const hash = 'ab'.repeat(32);
+    await click({ from: 'stellar:XLM', to: 'base:USDC' });
+    await settle(() => h.sends[0]!.resolve(hash));
+    await reload();
+    expect(link()).toMatch(new RegExp(`stellar.*/tx/${hash}$`));
+  });
+
+  it('it arrives after the reload: counted from the balance before the send, then forgotten', async () => {
+    await send();
+    h.chain['stellar:USDC'] = 50_000_500n;
+    showBalances();
+    await reload();
+    expect(text()).toContain('Arrived on Stellar');
+    expect(text()).toContain('+5 USDC');
+    expect(entries()).toEqual([]);
+  });
+
+  it('before Sodax took it: it is handed over after the reload, with the same data', async () => {
+    for (const start of [undefined, USDC_BRIDGE]) {
+      h.submitted = [];
+      h.submitFails = true;
+      await reload(start);
+      await send(start);
+      h.submitFails = false;
+      await reload();
+      expect(h.submitted).toHaveLength(2);
+      expect(h.submitted[1]).toEqual({ chain: 'base', relayData: { address: `0x${'cc'.repeat(32)}`, payload: '0xbeef' }, ...(start ? {} : { intent: INTENT }) });
+      await press(buttons(/^New (swap|bridge)$/)[0]);
+    }
+  });
+
+  it('while Journear’s window is open, or after its answer was lost: says it doesn’t know, and offers no second send', async () => {
+    for (const lost of [false, true]) {
+      await click();
+      if (lost) await settle(() => h.sends.at(-1)!.reject(LOST));
+      const sends = h.sends.length;
+      await reload();
+      await pass(200_000);
+      expect(text()).toContain(UNKNOWN);
+      expect(el.querySelector(`.notice a[href$="/address/${A.evm}"]`)).not.toBeNull();
+      expect(text()).not.toMatch(/Sent on|Not signed|Nothing was signed|Waiting for Journear/);
+      expect(main()).toBeUndefined();
+      expect(amountField().disabled).toBe(true);
+      expect(h.sends).toHaveLength(sends);
+      await press(buttons(/^New swap$/)[0]);
+      expect(text()).not.toContain(UNKNOWN);
+      await reload();
+      expect(text()).not.toContain(UNKNOWN);
+      await pass(1000);
+      expect(ready()).toBe(true);
+    }
+  });
+
+  it('after a refusal nothing is kept', async () => {
+    await click();
+    expect(entries()).toHaveLength(1);
+    await settle(() => h.sends[0]!.reject(DECLINED));
+    expect(entries()).toEqual([]);
+  });
+
+  it('another account, or signed out: nothing of it shows; the first account sees it again', async () => {
+    await send();
+    signIn(B);
+    await reload();
+    await pass(1000);
+    expect(link()).toBeUndefined();
+    expect(ready()).toBe(true);
+    h.hana = { client, status: 'logged_out', addresses: null, supportId: null, error: null };
+    await reload();
+    expect(link()).toBeUndefined();
+    expect(el.innerHTML).not.toContain(HASH);
+    signIn(A);
+    await render();
+    expect(link()).toContain(HASH);
+  });
+
+  it('keeps only what it needs: no token, no support ID, and less once Sodax has it', async () => {
+    await send();
+    expect(entries().map((e) => JSON.parse(e))).toEqual([
+      { at: expect.any(Number), form: { fromId: 'base:ETH', toId: 'stellar:USDC', amountText: '0.003', flow: 'swap' }, sent: { hash: HASH, before: '500', handOff: null } },
+    ]);
+  });
+
+  it('an entry that is too old, from the future or broken is ignored, and removed at the next send', async () => {
+    await send();
+    const [key, good] = Object.entries({ ...localStorage })[0] as [string, string];
+    const e = JSON.parse(good);
+    const day = 24 * 60 * 60_000;
+    const bad = [
+      'not json',
+      'null',
+      '{}',
+      { ...e, at: Date.now() - day },
+      { ...e, at: Date.now() + day },
+      { ...e, at: 'now' },
+      { ...e, form: { ...e.form, fromId: 'base:NOPE' } },
+      { ...e, form: { ...e.form, toId: 'base:USDC' } },
+      { ...e, form: { ...e.form, flow: 'bridge' } },
+      { ...e, form: { ...e.form, amountText: '<b>1</b>' } },
+      { ...e, sent: { ...e.sent, hash: 'javascript:alert(1)' } },
+      { ...e, sent: undefined },
+    ];
+    for (const b of bad) {
+      localStorage.setItem(key, typeof b === 'string' ? b : JSON.stringify(b));
+      await reload();
+      expect(link(), JSON.stringify(b)).toBeUndefined();
+      expect(text()).not.toContain(UNKNOWN);
+    }
+    localStorage.setItem(key, JSON.stringify({ ...e, at: Date.now() - day + 60_000 }));
+    await reload();
+    expect(link()).toContain(HASH);
+    localStorage.setItem(key, 'not json');
+    await reload();
+    await pass(1000);
+    await press(main());
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(entries()).toHaveLength(1);
+  });
+
+  it('a broken balance or broken data for Sodax: still followed, and nothing broken is sent on', async () => {
+    h.submitFails = true;
+    await send();
+    const [key, good] = Object.entries({ ...localStorage })[0] as [string, string];
+    const e = JSON.parse(good);
+    h.submits = [];
+    const { handOff } = e.sent;
+    for (const x of [{ ...handOff, relayData: { address: 'x', payload: '0x' } }, { ...handOff, intent: { ...handOff.intent, deadline: 'soon' } }, { ...handOff, intent: { ...handOff.intent, solver: 5 } }]) {
+      localStorage.setItem(key, JSON.stringify({ ...e, sent: { ...e.sent, before: '-1', handOff: x } }));
+      await reload();
+      expect(link()).toContain(HASH);
+    }
+    expect(h.submits).toEqual([]);
+    h.chain['stellar:USDC'] = 50_000_500n;
+    await pass(10_000);
+    expect(text()).not.toContain('Arrived');
+  });
+
+  it('storage blocked or full: the page works from memory, as without a reload', async () => {
+    const blocked = () => {
+      throw new DOMException('blocked', 'SecurityError');
+    };
+    for (const methods of [['setItem'], ['setItem', 'getItem', 'removeItem', 'key']] as const) {
+      h.sends = [];
+      const spies = methods.map((m) => vi.spyOn(Storage.prototype, m).mockImplementation(blocked));
+      await click();
+      await leave();
+      mount();
+      await render();
+      expect(main()!.textContent).toBe('Waiting for Journear');
+      await settle(() => h.sends[0]!.resolve(HASH));
+      await pass(1000);
+      expect(link()).toContain(HASH);
+      expect(main()).toBeUndefined();
+      await press(buttons(/^New swap$/)[0]);
+      expect(link()).toBeUndefined();
+      spies.forEach((s) => s.mockRestore());
+      await reload();
+    }
+  });
+});
+
+describe('two tabs of one account', () => {
+  interface Tab {
+    page: Page;
+    root: Root;
+    el: HTMLElement;
+  }
+  const use = (t: Tab) => ({ page, root, el } = t);
+  /** The browser tells the other tab; telling both changes nothing. */
+  const tell = () => act(async () => void window.dispatchEvent(new Event('storage')));
+  async function two(): Promise<[Tab, Tab]> {
+    await render();
+    await pass(1000);
+    const one = { page, root, el };
+    page = await openTab();
+    mount();
+    await render();
+    await pass(1000);
+    return [one, { page, root, el }];
+  }
+  const close = async (t: Tab) => {
+    await act(async () => t.root.unmount());
+    t.el.remove();
+  };
+
+  it('a send in one: the other can’t send, follows it once it is sent, and both see it arrive', async () => {
+    const [one, other] = await two();
+    use(one);
+    await type('0.003');
+    await pass(1000);
+    await press(main());
+    await tell();
+    expect(main()!.textContent).toBe('Waiting for Journear');
+    use(other);
+    expect(text()).toContain('This page doesn’t know if your last swap went through.');
+    expect(amountField().value).toBe('0.003');
+    expect(main()).toBeUndefined();
+    await settle(() => h.sends[0]!.resolve(HASH));
+    await tell();
+    await pass(100);
+    for (const t of [one, other]) {
+      use(t);
+      expect(el.querySelector('#progress a')?.getAttribute('href')).toContain(HASH);
+      expect(text()).not.toContain('doesn’t know');
+    }
+    h.chain['stellar:USDC'] = 50_000_500n;
+    await pass(10_000);
+    await tell();
+    for (const t of [one, other]) {
+      use(t);
+      expect(text()).toContain('+5 USDC');
+    }
+    expect(localStorage.length).toBe(0);
+    await close(one);
+  });
+
+  it('refused in one: the other can send again', async () => {
+    const [one, other] = await two();
+    use(one);
+    await press(main());
+    await tell();
+    await settle(() => h.sends[0]!.reject(DECLINED));
+    await tell();
+    use(other);
+    await pass(1000);
+    expect(ready()).toBe(true);
+    await close(one);
+  });
+
+  it('the other hasn’t heard of it yet: its click looks first, and sends nothing', async () => {
+    const [one, other] = await two();
+    use(one);
+    await press(main());
+    use(other);
+    expect(ready()).toBe(true);
+    await press(main());
+    expect(h.sends).toHaveLength(1);
+    await close(one);
+  });
+
+  it('"New swap" in the other and a second send there: neither transaction is lost', async () => {
+    const [one, other] = await two();
+    const SECOND = `0x${'cd'.repeat(32)}`;
+    use(one);
+    await press(main());
+    await tell();
+    use(other);
+    await press(buttons(/^New swap$/)[0]);
+    await tell();
+    use(one);
+    // Also when its page was left and opened again meanwhile.
+    await leave();
+    root = one.root = createRoot(el);
+    await render();
+    expect(main()!.textContent).toBe('Waiting for Journear');
+    use(other);
+    await type('0.004');
+    await pass(1000);
+    await press(main());
+    expect(h.sends).toHaveLength(2);
+    await settle(() => h.sends[0]!.resolve(HASH));
+    await settle(() => h.sends[1]!.resolve(SECOND));
+    await tell();
+    await pass(100);
+    use(one);
+    expect(el.querySelector('#progress a')?.getAttribute('href')).toContain(HASH);
+    expect(amountField().value).toBe('0.002');
+    use(other);
+    expect(el.querySelector('#progress a')?.getAttribute('href')).toContain(SECOND);
+    expect(amountField().value).toBe('0.004');
+    expect(h.submits.toSorted()).toEqual([HASH, SECOND].toSorted());
+    expect(localStorage.length).toBe(2);
+    await close(one);
+  });
+
+  it('done with it in one: an unsure one ends in the other too', async () => {
+    const [one, other] = await two();
+    use(one);
+    await press(main());
+    await settle(() => h.sends[0]!.reject(LOST));
+    await tell();
+    use(other);
+    await press(buttons(/^New swap$/)[0]);
+    await tell();
+    use(one);
+    await pass(1000);
+    expect(text()).not.toContain('gone through');
+    expect(ready()).toBe(true);
+    await close(one);
+    use(other);
+  });
 });

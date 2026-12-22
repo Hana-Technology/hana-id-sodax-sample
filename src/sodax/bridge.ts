@@ -241,7 +241,7 @@ export function checkBridgeBuiltFor(built: BuiltBridge, owner: { srcAddress: str
  * A bridge from Sonic is submitted nowhere: its `route` runs every hub call in the Sonic transaction itself, so there is
  * nothing to relay. The page then follows it by Sodax's status and the destination balance.
  */
-export async function submitBridge(built: BuiltBridge, srcTxHash: string, srcAddress: string): Promise<SubmitResult> {
+export async function submitBridge(built: Pick<BuiltBridge, 'chain' | 'relayData'>, srcTxHash: string, srcAddress: string): Promise<SubmitResult> {
   if (built.chain === 'sonic') return { ok: true, via: 'hub' };
   const sodax = await getSodax();
   const srcChainKey = chainKeyOf(built.chain);
