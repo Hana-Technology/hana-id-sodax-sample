@@ -20,7 +20,7 @@ main() {
     [ "$(npm_ view "@hana-id/$p@$VERSION" version 2>/dev/null)" = "$VERSION" ] || stop "@hana-id/$p $VERSION isn't on npm yet."
   done
 
-  trap 'echo "Not finished, nothing committed. To start over: git reset --hard && git clean -fd vendor release-day" >&2' ERR
+  trap 'echo "Not finished, nothing committed. To start over: git reset --hard" >&2' ERR
   git apply --index release-day/change.patch
   git rm -rq vendor release-day docs/sdk-0.10.0-upgrade.md
 
