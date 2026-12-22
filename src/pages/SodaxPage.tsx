@@ -14,6 +14,7 @@ import { describeError, isBusy, maybeSent, usdNumber } from '../hana/errors';
 import { closedChains, demoAllows, demoRefusalLine, usdtBridgeOpen } from '../hana/mainnetDemo';
 import { useProgress } from '../progress';
 import { bridgeLimit, buildBridge, checkBridgeApproval, checkBridgeBuiltFor, type BridgeBuildResult, type BridgeLimitResult, isBridgeStale } from '../sodax/bridge';
+import { SODAX_UNAVAILABLE_CODE, sodaxCooldownLeft } from '../sodax/cooldown';
 import { arbitrumMainnetProvider, baseMainnetProvider, baseSepoliaProvider, sonicMainnetProvider, stellarMainnetProvider } from '../sodax/providers';
 import {
   buildSwap,
@@ -49,14 +50,14 @@ import {
   withinBridgeLimit,
 } from '../swap/limits';
 import { HandOffProblem } from '../swap/HandOff';
-import { follow, forget, isFollowed, useSent } from '../swap/sent';
+import { currentJob, follow, forget, handOver, useSent } from '../swap/sent';
 import { bridgeStage } from '../swap/tracker';
 import { useSwapTracker, type Tracking } from '../swap/useSwapTracker';
 import { isOffered, payTokens, receiveTokensFor, USDT_GATE } from '../swap/routes';
 import { CHAIN_NAMES, isGasToken, PAGE_CHAINS, tokenById, type DemoChain, type DemoToken } from '../tokens';
 import { Code } from '../ui/Code';
 import { Fold } from '../ui/Fold';
-import { MainnetDemoStatus, SigningError } from '../ui/MainnetNotices';
+import { MainnetDemoStatus, SigningError, UnknownNotice } from '../ui/MainnetNotices';
 import { BusyNotice, ErrorNotice, Notice } from '../ui/Notice';
 import { PageHead, Panel } from '../ui/Panel';
 import { useAction } from '../ui/useAction';
@@ -185,6 +186,23 @@ type Prepared = { flow: 'swap'; approval: ApprovalResult; build: BuildResult } |
 /** How long a built transaction is kept before the page builds it again: under BRIDGE_TTL_MS and the swap's deadline. */
 const REBUILD_MS = 90_000;
 
+/** Runs `fn` once after `ms`; in a hidden tab it waits until the tab shows again. Returns how to stop it. */
+function afterMs(ms: number, fn: () => void): () => void {
+  const whenShown = () => {
+    if (document.hidden) return;
+    document.removeEventListener('visibilitychange', whenShown);
+    fn();
+  };
+  const t = setTimeout(() => {
+    if (document.hidden) document.addEventListener('visibilitychange', whenShown);
+    else fn();
+  }, ms);
+  return () => {
+    clearTimeout(t);
+    document.removeEventListener('visibilitychange', whenShown);
+  };
+}
+
 /** The pair the form opens on; tests pass another. */
 const START = { from: 'base:ETH', to: 'stellar:USDC' } as const;
 
@@ -244,15 +262,17 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
       return;
     }
     let live = true;
+    const unwanted = new AbortController();
     const t = setTimeout(() => {
       setQ({ key: quoteKey, status: 'loading' });
-      quote(pair, validAmount).then(
+      quote(pair, validAmount, unwanted.signal).then(
         (result) => live && setQ({ key: quoteKey, status: 'done', result }),
         (error: unknown) => live && setQ({ key: quoteKey, status: 'error', error }),
       );
     }, 600);
     return () => {
       live = false;
+      unwanted.abort();
       clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- quoteKey covers pair and amount
@@ -271,15 +291,17 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
       return;
     }
     let live = true;
+    const unwanted = new AbortController();
     const t = setTimeout(() => {
       setLimitState({ key: limitKey, status: 'loading' });
-      bridgeLimit(pair).then(
+      bridgeLimit(pair, unwanted.signal).then(
         (result) => live && setLimitState({ key: limitKey, status: 'done', result }),
         () => live && setLimitState({ key: limitKey, status: 'error' }),
       );
     }, 600);
     return () => {
       live = false;
+      unwanted.abort();
       clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- limitKey covers the pair and the mode
@@ -305,8 +327,8 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
   const prepare = useAction<Prepared>();
   const approve = useAction<{ hash: string; ok: boolean; resetHash?: string }>();
   const send = useAction<string>();
-  // What this wallet last sent, kept outside the page (src/swap/sent.ts): the page may close, or the account change, while
-  // Journear's window is open.
+  // What this wallet last sent, kept outside the page (src/swap/sent.ts): the page may close or reload, or the account
+  // change, while Journear's window is open.
   const walletKey = `${mode}|${addresses?.evm ?? ''}|${addresses?.stellar ?? ''}`;
   const job = useSent(walletKey);
   const signing = send.running || job?.status === 'signing';
@@ -366,19 +388,22 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only on input changes
   }, [quoteKey]);
   useEffect(() => {
-    // A swap already sent belongs to the previous wallet: stop tracking it here, and show this wallet's own, if any.
+    // A swap already sent belongs to the previous wallet: stop tracking it here.
     tracker.reset();
     resetFlow();
     setOwnerProblem(null);
-    if (job) {
-      const { form } = job;
-      setFromId(form.fromId);
-      setToId(form.toId);
-      setAmountText(form.amountText);
-      setChoice({ pair: pairKey(tokenById(form.fromId), tokenById(form.toId)), mode: form.flow });
-    }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the wallet changes
   }, [walletKey]);
+  // The form shows what was sent, also when that was before a reload or in another tab.
+  useEffect(() => {
+    if (!job) return;
+    const { form } = job;
+    setFromId(form.fromId);
+    setToId(form.toId);
+    setAmountText(form.amountText);
+    setChoice({ pair: pairKey(tokenById(form.fromId), tokenById(form.toId)), mode: form.flow });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per sent swap
+  }, [job?.id]);
 
   const swapArgs: SwapArgs | null =
     addresses && validAmount !== null && quoted !== null
@@ -433,31 +458,28 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
   // Kept fresh while the page sits open, so a click later doesn't meet an old one.
   const waiting = built !== null && mode === 'hana' && !locked && signsHere !== false;
   useEffect(() => {
-    if (!waiting) return;
-    // In a hidden tab it waits until the tab shows again.
-    const whenShown = () => {
-      if (!document.hidden) rebuild();
-    };
-    const t = setTimeout(() => {
-      if (document.hidden) document.addEventListener('visibilitychange', whenShown);
-      else rebuild();
-    }, REBUILD_MS);
-    return () => {
-      clearTimeout(t);
-      document.removeEventListener('visibilitychange', whenShown);
-    };
+    if (waiting) return afterMs(REBUILD_MS, rebuild);
   }, [waiting, built, rebuild]);
+
+  // While Sodax is paused, the price or the bridge limit is asked again once when the pause ends.
+  const read = isBridge ? limitRead : q?.key === quoteKey ? q : null;
+  const paused = !locked && read?.status === 'done' && !read.result.ok && read.result.code === SODAX_UNAVAILABLE_CODE;
+  useEffect(() => {
+    if (paused) return afterMs(sodaxCooldownLeft(), () => (isBridge ? setLimitNonce : setQuoteNonce)((n) => n + 1));
+  }, [paused, read, isBridge]);
 
   // Follow the transaction once it is sent, or when the page opens again on one.
   useEffect(() => {
-    if (job?.status === 'sent') tracker.start(job.args);
+    if (job?.status !== 'sent') return;
+    tracker.start(job.args);
+    handOver(job);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per sent swap
   }, [job]);
   // Only the transaction that arrived is forgotten: right after a change of account the tracker still shows the old one's.
   const arrived = tracker.tracking?.phase === 'delivered' && job?.status === 'sent' && job.args.srcTxHash === tracker.tracking.srcTxHash;
   useEffect(() => {
-    if (arrived) forget(walletKey);
-  }, [arrived, walletKey]);
+    if (arrived) forget(job);
+  }, [arrived, job]);
 
   // The wallet may have been funded, or used elsewhere, while the tab was in the background.
   const { refresh } = balances;
@@ -470,7 +492,7 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
   }, [refresh]);
 
   const startNew = () => {
-    forget(walletKey);
+    if (job) forget(job);
     setAmountText('');
     tracker.reset();
     resetFlow();
@@ -648,13 +670,13 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
                   {approve.running ? 'Waiting for Journear' : `Approve ${from.symbol}`}
                 </button>
               ) : null}
-              {job?.status === 'unsure' ? null : mode === 'hana' ? (
+              {job?.status === 'unsure' || job?.status === 'unknown' ? null : mode === 'hana' ? (
                 <button
                   type="button"
                   className={`btn ${approvalPending ? 'btn-secondary' : 'btn-primary'}`}
                   disabled={!built || !wallets || !ready || approvalPending || locked || !offered || signsHere === false}
                 onClick={() => {
-                  if (!built || !wallets || !swapArgs || isFollowed(walletKey)) return;
+                  if (!built || !wallets || !swapArgs || currentJob(walletKey)) return;
                   // Only ever send what was built for the signed-in user's own two wallets.
                   const owner = hanaAddresses && {
                     srcAddress: addressOn(built.chain, hanaAddresses),
@@ -721,9 +743,11 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
                 <p>{ownerProblem}</p>
               </Notice>
             ) : null}
-            {job?.status === 'unsure' ? (
+            {job?.status === 'unknown' ? (
+              <UnknownNotice noun={noun} chain={from.chain} account={addresses ? addressOn(from.chain, addresses) : undefined} action={<SmallButton onClick={startNew}>New {noun}</SmallButton>} />
+            ) : job?.status === 'unsure' ? (
               <SigningError error={job.error} chain={from.chain} account={addresses ? addressOn(from.chain, addresses) : undefined} action={<SmallButton onClick={startNew}>New {noun}</SmallButton>} />
-            ) : send.state.status === 'error' ? <SigningError error={send.state.error} chain={from.chain} flow={flow} symbol={from.symbol} action={smallerAmount(send.state.error)} /> : null}
+            ) : send.state.status === 'error' && !maybeSent(send.state.error) ? <SigningError error={send.state.error} chain={from.chain} flow={flow} symbol={from.symbol} action={smallerAmount(send.state.error)} /> : null}
           </>
         )}
       </Panel>
@@ -859,9 +883,9 @@ function QuoteBox(props: { q: QuoteState | null; pair: SwapPair; amount: bigint 
         <span className="skeleton" style={{ width: '55%', height: 20 }} />
       </div>
     );
-  if (q.status === 'error') return <SodaxProblem what="answer" error={q.error} onRetry={props.onRefresh} />;
+  if (q.status === 'error') return <SodaxProblem what="answer" error={q.error} asksAgain onRetry={props.onRefresh} />;
   // Includes the page's own pause after Sodax failed (src/sodax/cooldown.ts).
-  if (!q.result.ok) return <SodaxProblem what="quote this" error={q.result} onRetry={props.onRefresh} />;
+  if (!q.result.ok) return <SodaxProblem what="quote this" error={q.result} asksAgain onRetry={props.onRefresh} />;
   return (
     <div className="quote-box" aria-live="polite">
       <span className="muted small">You receive about</span>
@@ -885,7 +909,7 @@ function BridgeBox({ to, delivered, read, onRefresh }: { to: DemoToken; delivere
           </span>
         </div>
       ) : null}
-      {failed !== undefined ? <SodaxProblem what="answer" error={failed} onRetry={onRefresh} /> : null}
+      {failed !== undefined ? <SodaxProblem what="answer" error={failed} asksAgain onRetry={onRefresh} /> : null}
     </>
   );
 }
@@ -921,20 +945,24 @@ function TxLink({ chain, hash, label }: { chain: DemoChain; hash: string; label:
   );
 }
 
-/** A Sodax failure in one line with a manual retry; Sodax's own words and code are folded. */
-function SodaxProblem({ what, error, onRetry }: { what: string; error: unknown; onRetry(): void }) {
+/**
+ * A Sodax failure in one line with a manual retry; Sodax's own words and code are folded. `asksAgain`: the page asks
+ * again by itself when Sodax's pause ends (a price, the bridge limit), which it never does for a build.
+ */
+function SodaxProblem({ what, error, asksAgain = false, onRetry }: { what: string; error: unknown; asksAgain?: boolean; onRetry(): void }) {
   const e = (error ?? {}) as { message?: unknown; code?: unknown };
   const detail = typeof e.message === 'string' ? `${e.message}${typeof e.code === 'string' ? ` (code ${e.code})` : ''}` : null;
-  if (isBusy(error))
+  const paused = e.code === SODAX_UNAVAILABLE_CODE;
+  if (!paused && !asksAgain && isBusy(error))
     return (
       <BusyNotice detail={detail}>
         <TryAgain onClick={onRetry} />
       </BusyNotice>
     );
   return (
-    <Notice tone="error">
+    <Notice tone={paused ? 'warn' : 'error'}>
       <p>
-        Sodax couldn’t {what}. <TryAgain onClick={onRetry} />
+        {paused ? `Sodax isn’t answering right now.${asksAgain ? ' Trying again soon.' : ''}` : `Sodax couldn’t ${what}.`} <TryAgain onClick={onRetry} />
       </p>
       {detail ? (
         <Fold summary="Details">

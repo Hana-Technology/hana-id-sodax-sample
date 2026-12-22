@@ -73,6 +73,7 @@ more wallet in Sodax's wallet kit. It uses the same address, so run one of the t
 | The code doesn't arrive | Look in the spam folder, then press **Resend code** |
 | No window opens | Allow pop-ups for `http://localhost:5173` |
 | "The demo is busy right now" | Wait a few minutes |
+| "Sodax isn't answering right now" | Wait a minute. If it still shows, press **Try again** |
 
 Still stuck? Open **Details** on the error, press **Copy details for support** and send it to Journear with your Support ID. Never send a
 private key or a sign-in code.

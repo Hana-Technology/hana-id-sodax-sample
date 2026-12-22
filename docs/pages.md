@@ -41,18 +41,25 @@ Three things the guide asks of every page, which this sample follows:
 
 ## When a service is busy
 
-The demo runs on free tiers and public endpoints, so now and then Journear's API, Sodax or a public RPC limits it. Every
-such failure shows the same notice, "**The demo is busy right now.** Please try again in a few minutes.", with the
+The demo runs on free tiers and public endpoints, so now and then Journear's API, Sodax or a public RPC limits it. Such
+a failure shows the same notice, "**The demo is busy right now.** Please try again in a few minutes.", with the
 code, reason and request ID (or the service's own message) folded under **Details**, with "Copy details for support"
-for Journear's errors. The page never retries by itself: trying again is the user's click. What counts
+for Journear's errors. The page doesn't retry these by itself: trying again is the user's click. What counts
 (`src/hana/errors.ts` `isBusy`, shown by `BusyNotice` in `src/ui/Notice.tsx`):
 
 | Source | Counts as busy |
 |---|---|
 | Journear | `rate_limited` (apart from the longer limits below); `api_unavailable` with no `data.reason`, or `email_match_unavailable` / `path_unconfirmed`, or (NEAR's relayer) `relayer_busy` / `relayer_unavailable` / `near_unavailable` / `near_rpc_unavailable` / `rate_limiter_unavailable` / `directory_unavailable`; `identity_unavailable` with no reason |
 | Any HTTP answer | 429 and 503: a `status` on the error, its `data`, its `response` or a `cause`, or in the message ("Horizon answered 429", viem's "Status: 503") |
-| Sodax | The page's own pause after Sodax failed (`SODAX_UNAVAILABLE`, `src/sodax/cooldown.ts`), a failure with code `429` or `503`, "too many requests" |
+| Sodax | While preparing or approving: a failure with code `429` or `503`, "too many requests" |
 | Any message | "rate limit", "quota", "service unavailable", "temporarily blocked" |
+
+**When Sodax doesn't answer** (`src/sodax/cooldown.ts`), the swap page says so itself. A failed price or bridge limit is
+asked for once more after 2 seconds, and nothing shows unless that fails too. Then, for a price, the page stops asking
+Sodax for 30 seconds (longer each time it fails again, up to 5 minutes), shows "Sodax isn't answering right now. Trying
+again soon.", and asks once when the pause ends, so the notice goes away by itself; "Try again" stays. The bridge limit
+comes from Sonic's RPC, so it starts no pause: the notice is "Sodax couldn't answer." with "Try again". Building,
+approving and sending are never repeated by the page.
 
 Everything else keeps its own message: `api_unavailable` with `mainnet_demo_unconfirmed` ("try again in a few
 seconds"), `path_disputed` or `consent_not_recorded`, `identity_unavailable` with `no_share`, Journear's own `busy`

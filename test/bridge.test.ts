@@ -1,6 +1,6 @@
 import { ChainKeys, DETAILED_STATUS_NOT_DELIVERED, encodeAddress, Sodax } from '@sodax/sdk';
 import { encodeFunctionData, parseAbi } from 'viem';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   bridgeLimit,
   bridgeProgress,
@@ -151,10 +151,38 @@ describe('bridgeLimit', () => {
     expect(sodax.bridge.getBridgeableAmount).not.toHaveBeenCalled();
   });
 
-  it('passes on Sodax’s error, and a read failure doesn’t start the cooldown', async () => {
-    sodax.bridge.getBridgeableAmount.mockResolvedValue({ ok: false, error: { code: 'LOOKUP_FAILED', message: 'rpc down' } } as never);
-    await expect(bridgeLimit(baseToStellar.pair)).resolves.toEqual({ ok: false, code: 'LOOKUP_FAILED', message: 'rpc down' });
-    expect(sodaxCooldownLeft()).toBe(0);
+  describe('a failed read', () => {
+    const down = { ok: false, error: { code: 'LOOKUP_FAILED', message: 'rpc down' } } as never;
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    it('is asked once more after 2 s, unseen when that works', async () => {
+      sodax.bridge.getBridgeableAmount.mockResolvedValueOnce(down);
+      const r = bridgeLimit(baseToStellar.pair);
+      await vi.advanceTimersByTimeAsync(1_900);
+      expect(sodax.bridge.getBridgeableAmount).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(100);
+      await expect(r).resolves.toEqual({ ok: true, limit: LIMIT });
+      expect(sodax.bridge.getBridgeableAmount).toHaveBeenCalledTimes(2);
+    });
+
+    it('passes on Sodax’s error when the second fails too, and doesn’t start the cooldown', async () => {
+      sodax.bridge.getBridgeableAmount.mockResolvedValue(down);
+      const r = bridgeLimit(baseToStellar.pair);
+      await vi.advanceTimersByTimeAsync(60_000);
+      await expect(r).resolves.toEqual({ ok: false, code: 'LOOKUP_FAILED', message: 'rpc down' });
+      expect(sodax.bridge.getBridgeableAmount).toHaveBeenCalledTimes(2);
+      expect(sodaxCooldownLeft()).toBe(0);
+    });
+
+    it('building doesn’t ask again: a failed limit read there fails the build at once', async () => {
+      sodax.bridge.getBridgeableAmount.mockResolvedValue(down);
+      const r = buildBridge(baseToStellar);
+      await vi.advanceTimersByTimeAsync(60_000);
+      await expect(r).resolves.toMatchObject({ ok: false, code: 'LOOKUP_FAILED' });
+      expect(sodax.bridge.getBridgeableAmount).toHaveBeenCalledTimes(1);
+      expect(sodax.bridge.createBridgeIntent).not.toHaveBeenCalled();
+    });
   });
 });
 

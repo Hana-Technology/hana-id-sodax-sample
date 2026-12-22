@@ -25,6 +25,27 @@ export function MainnetDemoStatus({ view }: { view: DemoView }) {
   );
 }
 
+const Explorer = ({ chain, account }: { chain: DemoChain; account?: string }) =>
+  account ? (
+    <a href={accountUrl(chain, account)} target="_blank" rel="noreferrer">
+      {EXPLORER_NAMES[chain]}
+    </a>
+  ) : (
+    EXPLORER_NAMES[chain]
+  );
+
+/** A swap or bridge started before a reload, or in another tab, whose result this page never got. */
+export function UnknownNotice({ noun, chain, account, action }: { noun: string; chain: DemoChain; account?: string; action: ReactNode }) {
+  return (
+    <Notice tone="warn">
+      <p>
+        This page doesn’t know if your last {noun} went through. Check <Explorer chain={chain} account={account} /> first.
+      </p>
+      <div className="actions">{action}</div>
+    </Notice>
+  );
+}
+
 /**
  * A failed signature: Hana's mainnet refusals in plain words, any other error as everywhere else. `action` goes under
  * the explanation (the swap page's "use a smaller amount"); `flow` says whether a swap or a bridge was refused, and
@@ -64,14 +85,7 @@ export function SigningError({
       <Notice tone="error">
         <p>
           <strong>That didn’t work.</strong> It may still have gone through: check{' '}
-          {account ? (
-            <a href={accountUrl(chain, account)} target="_blank" rel="noreferrer">
-              {EXPLORER_NAMES[chain]}
-            </a>
-          ) : (
-            EXPLORER_NAMES[chain]
-          )}{' '}
-          first.
+          <Explorer chain={chain} account={account} /> first.
         </p>
         {action ? <div className="actions">{action}</div> : null}
         <ErrorDetails info={describeError(error)} />
