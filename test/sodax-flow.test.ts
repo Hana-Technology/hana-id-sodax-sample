@@ -54,6 +54,8 @@ const h = vi.hoisted(() => ({
   /** Set: the page's own `quote` and `bridgeLimit` run, on a Sodax that answers while this says so. */
   sodaxUp: null as (() => boolean) | null,
   asked: [] as number[],
+  /** The page's own `quote` and `bridgeLimit`, loaded with the tab: loading them in the call takes real time, which the fake clock doesn't wait for. */
+  real: {} as { quote: typeof import('../src/sodax/swap').quote; bridgeLimit: typeof import('../src/sodax/bridge').bridgeLimit },
 }));
 
 // Each test loads the page afresh, which takes a while on a busy machine.
@@ -132,7 +134,7 @@ vi.mock('../src/sodax/swap', async (original) => ({
   ...(await original<object>()),
   tokenProblems: async () => new Map(),
   quote: async (pair: never, amount: bigint, signal?: AbortSignal) => {
-    if (h.sodaxUp) return (await original<typeof import('../src/sodax/swap')>()).quote(pair, amount, signal);
+    if (h.sodaxUp) return h.real.quote(pair, amount, signal);
     h.quotes.push(Date.now());
     return { ok: true, quotedAmount: amount > 10n ** 12n ? amount / 100_000_000n : amount };
   },
@@ -148,7 +150,7 @@ vi.mock('../src/sodax/bridge', async (original) => ({
   ...(await original<object>()),
   bridgeLimit: async (pair: never, signal?: AbortSignal) =>
     h.sodaxUp
-      ? (await original<typeof import('../src/sodax/bridge')>()).bridgeLimit(pair, signal)
+      ? h.real.bridgeLimit(pair, signal)
       : { ok: true, limit: { amount: 10n ** 12n, decimals: 6, type: 'DEPOSIT_LIMIT' } },
   checkBridgeApproval: approval,
   buildBridge: build('bridge'),
@@ -162,7 +164,11 @@ type Page = typeof import('../src/pages/SodaxPage').SodaxPage;
 /** The page as a tab that has just loaded it: its memory is empty, the browser's storage is not. */
 async function openTab(): Promise<Page> {
   vi.resetModules();
-  return (await import('../src/pages/SodaxPage')).SodaxPage;
+  const { SodaxPage } = await import('../src/pages/SodaxPage');
+  const { quote } = await vi.importActual<typeof import('../src/sodax/swap')>('../src/sodax/swap');
+  const { bridgeLimit } = await vi.importActual<typeof import('../src/sodax/bridge')>('../src/sodax/bridge');
+  h.real = { quote, bridgeLimit };
+  return SodaxPage;
 }
 let page: Page;
 
