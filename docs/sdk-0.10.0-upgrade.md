@@ -2,7 +2,7 @@
 
 A dry run of moving this repository from SDK 0.8.0 to 0.10.0 before the release. This branch has `main` (18bb871) merged
 in and runs both apps on tarballs packed from Journear's `next` branch (`91f738897`) with `chore/signoff-sonic-tokens`
-(`de64c3305`, the Sonic and USDT token rows) merged on top. They are **not** the 0.10.0 release: `package.json` inside
+(`8dc71f048`, the Sonic and USDT token rows) merged on top. They are **not** the 0.10.0 release: `package.json` inside
 says 0.10.0, and the files here are named `hana-id-<pkg>-0.10.0-dryrun.tgz` so they can't be mistaken for it.
 Delete this file before the branch goes to `main`.
 
@@ -11,7 +11,7 @@ Delete this file before the branch goes to `main`.
 | | typecheck | tests | build |
 |---|---|---|---|
 | main app | pass | 34 files, 550 tests | pass |
-| `examples/sodax-wallet-kit` | pass | 10 files, 148 tests | needs a key; not part of `npm test` |
+| `examples/sodax-wallet-kit` | pass | 10 files, 148 tests | pass (needs a key in `.env.local`) |
 
 ## What changed for this repository
 
