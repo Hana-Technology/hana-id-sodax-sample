@@ -82,8 +82,8 @@ export function MainnetDemoStatus({ view }: { view: DemoView }) {
         <p>
           <strong>Journear’s mainnet demo is off for this app.</strong> This is a test app (pk_test_ key): Journear signs for test
           networks only, so it refuses every mainnet signature on this page before anything is signed (<code>4100</code>,{' '}
-          <code>mainnet_not_allowed</code>). Balances, quotes and building the swap are read-only and work. Journear turns the
-          demo on only for its own sandbox demo app; the page updates by itself when it changes.
+          <code>mainnet_not_allowed</code>). Balances, quotes and building the swap are read-only and work. Ask
+          Journear to turn the demo on for your app; this page then updates by itself.
         </p>
       </Notice>
     );

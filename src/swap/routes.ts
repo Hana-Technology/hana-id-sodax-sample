@@ -61,7 +61,7 @@ export const ROUTES: readonly Route[] = [
   // Sonic (S6), both ways with Base and Stellar: swaps of S, wS, USDC, USDT and WETH, and the USDC bridge. In hana-id's
   // merged code: the createIntent reader (B1) and payouts on Sonic (B2); the bridge to Sonic (D1) and from it (D3) are
   // in review. Journear signs on Sonic only when its demo names 146 (`hana.mainnetDemo.evmChains`, SDK 0.10.0 and
-  // later); until then the page says so before the click, and Journear refuses before any window (4100).
+  // later); until then its networks can't be picked (src/hana/mainnetDemo.ts closedChains).
   swap('base', 'sonic'),
   swap('sonic', 'base'),
   swap('stellar', 'sonic'),
@@ -73,7 +73,7 @@ export const ROUTES: readonly Route[] = [
   // Arbitrum (42161), as Base: Journear's demo signs on it exactly as on Base (core mainnet-demo.ts, piece F3): swaps
   // with Base, Stellar and Sonic both ways, and the USDC bridge between any two of Base, Arbitrum and Stellar, and with
   // Sonic both ways under Sonic's switch. Journear signs on Arbitrum only when its demo names 42161
-  // (`hana.mainnetDemo.evmChains`, SDK 0.9.0 and later); until then the page says so before the click.
+  // (`hana.mainnetDemo.evmChains`, SDK 0.9.0 and later); until then Arbitrum can't be picked.
   swap('arbitrum', 'base'),
   swap('base', 'arbitrum'),
   swap('arbitrum', 'stellar'),

@@ -1002,6 +1002,15 @@ main {
   color: var(--ink);
   box-shadow: var(--shadow);
 }
+/* A network that isn't available yet. */
+.seg button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+/* The line naming the networks that aren't available yet, close under the pickers. */
+.seg-note {
+  margin: -8px 0 16px;
+}
 
 .swap-legs {
   display: grid;
@@ -1295,6 +1304,10 @@ section[data-locked] .panel-body > *:not(h2, .locked-note) {
 }
 section[data-locked] .panel-body :disabled {
   cursor: not-allowed;
+}
+/* The whole panel is already dimmed. */
+section[data-locked] .seg button:disabled {
+  opacity: 1;
 }
 
 /* The demo warning: a full-width strip under the top bar, on every page. */

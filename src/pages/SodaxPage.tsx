@@ -11,7 +11,7 @@ import { PreviewForm } from '../balances/PreviewForm';
 import { addressOn, amountOf, snapshotOf, useBalances, valueOf, type Balances, type WalletAddresses } from '../balances/useBalances';
 import { BASE_SEPOLIA } from '../hana/config';
 import { BUSY_MESSAGE, describeError, isBusy, usdNumber } from '../hana/errors';
-import { demoAllows, demoRefusalLine, demoRules, sendStepLine, usdtBridgeOpen } from '../hana/mainnetDemo';
+import { closedChains, demoAllows, demoRefusalLine, demoRules, sendStepLine, usdtBridgeOpen } from '../hana/mainnetDemo';
 import { useProgress } from '../progress';
 import { bridgeLimit, buildBridge, checkBridgeApproval, checkBridgeBuiltFor, type BridgeBuildResult, type BridgeLimitResult, isBridgeStale } from '../sodax/bridge';
 import { arbitrumMainnetProvider, baseMainnetProvider, baseSepoliaProvider, sonicMainnetProvider, stellarMainnetProvider } from '../sodax/providers';
@@ -34,7 +34,7 @@ import {
 } from '../sodax/swap';
 import { ChainPickers } from '../swap/ChainPickers';
 import { approvalText } from '../swap/approval';
-import { flowMode, hasFlowChoice, keepChoice, pairKey, pickPay, resetsPair, type FlowChoice, type FlowMode } from '../swap/flow';
+import { flowMode, hasFlowChoice, keepChoice, pairKey, pickPay, resetsPair, startPair, type FlowChoice, type FlowMode } from '../swap/flow';
 import {
   amountAfterRefusal,
   amountForUsd,
@@ -301,17 +301,25 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
   // The route gates open now: the USDT bridge once Journear lists USDT, read from the SDK (no code change when it does).
   const usdtOpen = usdtBridgeOpen(demoView);
   const open = useMemo(() => (usdtOpen ? [USDT_GATE] : []), [usdtOpen]);
+  // The networks Journear's demo doesn't sign on for this app: shown, but not available yet. Read from the SDK too, so one
+  // opens by itself once Journear switches it on.
+  const closed = closedChains(demoView, PAGE_CHAINS);
+  const chains = PAGE_CHAINS.filter((c) => !closed.includes(c));
   // Building and sending.
   const prepare = useAction<Prepared>();
   const approve = useAction<{ hash: string; ok: boolean; resetHash?: string }>();
   const send = useAction<string>();
-  // A pair the page no longer offers (the USDT bridge closed again) goes back to the start, during render so it never
+  // A pair the page no longer offers (the USDT bridge closed again, a network not available) goes back to the start, during render so it never
   // shows; one being tracked, or with Journear's window open (approve or send), stays (Send off) until it is done.
-  const offered = isOffered(from, to, PAGE_CHAINS, open);
+  const offered = isOffered(from, to, chains, open);
   if (resetsPair(offered, tracker.tracking, send.running || approve.running)) {
-    setFromId(START.from);
-    setToId(START.to);
-    setAmountText('');
+    // Null when the demo names no two networks with a route: the pair then stays, and Build says it isn't available.
+    const back = startPair({ from: tokenById(START.from), to: tokenById(START.to) }, chains, open);
+    if (back) {
+      setFromId(back.from.id);
+      setToId(back.to.id);
+      setAmountText('');
+    }
   }
   // Hana's own numbers for this asset (hana.mainnetDemo.prices); null when the vault doesn't send them.
   const hana = demoView.demo ? hanaPricing(demoView.demo, from) : null;
@@ -476,6 +484,7 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
         <ChainPickers
           pair={pair}
           open={open}
+          closed={closed}
           disabled={sent}
           onPick={(p) => {
             setFromId(p.from.id);

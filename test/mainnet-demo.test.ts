@@ -1,6 +1,6 @@
 import { HanaError, ProviderRpcError, type MainnetDemo } from '@hana-id/web';
 import { describe, expect, it } from 'vitest';
-import { demoAllows, demoRules, isDemoOff, refusalText, type DemoView } from '../src/hana/mainnetDemo';
+import { closedChains, closedChainsLine, demoAllows, demoRules, isDemoOff, refusalText, type DemoView } from '../src/hana/mainnetDemo';
 
 const DEMO: MainnetDemo = {
   evmChains: [8453],
@@ -145,5 +145,29 @@ describe('refusalText: a bridge Journear can’t value yet', () => {
   it('leaves the other refusals alone in bridge mode', () => {
     const cap = new ProviderRpcError(4100, 'refused', { code: 4100, reason: 'mainnet_demo_over_cap', usd: '$12.40', capUsd: '$9.99' });
     expect(refusalText(cap, on, 'base', 'bridge')!.title).toBe('Over Journear’s mainnet demo limit.');
+  });
+});
+
+describe('closedChains: the networks shown as not available yet', () => {
+  const PAGE = ['base', 'arbitrum', 'stellar', 'sonic'] as const;
+  const naming = (evmChains: number[]): DemoView => ({ demo: { ...DEMO, evmChains }, known: true });
+
+  it('follows the networks the demo names, so one opens once Journear names it', () => {
+    expect(closedChains(naming([8453]), PAGE)).toEqual(['arbitrum', 'sonic']);
+    expect(closedChains(naming([8453, 42161]), PAGE)).toEqual(['sonic']);
+    expect(closedChains(naming([8453, 42161, 146]), PAGE)).toEqual([]);
+    expect(closedChains({ demo: { ...DEMO, stellarNetworkPassphrase: 'other' }, known: true }, ['stellar'])).toEqual(['stellar']);
+  });
+
+  it('closes nothing while the demo is off or not known yet', () => {
+    expect(closedChains(off, PAGE)).toEqual([]);
+    expect(closedChains(notKnown, PAGE)).toEqual([]);
+  });
+
+  it('names them in one line', () => {
+    expect(closedChainsLine([])).toBeNull();
+    expect(closedChainsLine(['sonic'])).toBe('Sonic isn’t available yet.');
+    expect(closedChainsLine(['arbitrum', 'sonic'])).toBe('Arbitrum and Sonic aren’t available yet.');
+    expect(closedChainsLine(['base', 'arbitrum', 'sonic'])).toBe('Base, Arbitrum and Sonic aren’t available yet.');
   });
 });

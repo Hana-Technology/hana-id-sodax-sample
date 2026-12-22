@@ -163,11 +163,78 @@ describe('the Sodax page on a chain Journear’s demo doesn’t sign on', () => 
   const ARB_USDC = { from: 'arbitrum:USDC', to: 'base:USDC' };
   const REFUSAL = 'Journear will refuse this before signing: its mainnet demo doesn’t sign on Arbitrum for this app.';
 
-  it('a demo without 42161 (before SDK 0.9.0): the approval step says Journear will refuse', () => {
+  const NOTE = (names: string) => `<p id="closed-chains" class="muted small seg-note">${names} available yet.</p>`;
+  /** The buttons of one picker: the disabled ones, and the pressed one. */
+  function picker(html: string, label: string): { off: string[]; on: string[]; pressed: string | undefined } {
+    const body = html.match(new RegExp(`aria-label="${label}"[^>]*>(.*?)</div>`, 's'))?.[1] ?? '';
+    const all = [...body.matchAll(/<button([^>]*)>([^<]*)</g)].map((m) => ({ attrs: m[1] ?? '', name: m[2] ?? '' }));
+    const names = (list: typeof all) => list.map((b) => b.name);
+    return { off: names(all.filter((b) => b.attrs.includes('disabled'))), on: names(all.filter((b) => !b.attrs.includes('disabled'))), pressed: all.find((b) => b.attrs.includes('aria-pressed="true"'))?.name };
+  }
+
+  it('Sonic switched off: it is shown in both pickers, can’t be chosen, and a line says it isn’t available yet', () => {
+    state.view = { demo: demo([8453, 42161]), known: true };
+    const html = render({ from: 'base:ETH', to: 'stellar:USDC' });
+    expect(picker(html, 'From')).toEqual({ off: ['Sonic'], on: ['Base', 'Arbitrum', 'Stellar'], pressed: 'Base' });
+    expect(picker(html, 'To')).toEqual({ off: ['Sonic'], on: ['Arbitrum', 'Stellar'], pressed: 'Stellar' });
+    expect(html).toContain(NOTE('Sonic isn’t'));
+  });
+
+  it('Sonic switched on by Journear: it can be chosen, with nothing said', () => {
+    const html = render({ from: 'sonic:S', to: 'base:ETH' });
+    expect(picker(html, 'From')).toEqual({ off: [], on: ['Base', 'Arbitrum', 'Stellar', 'Sonic'], pressed: 'Sonic' });
+    expect(html).not.toContain('available yet');
+  });
+
+  it('a pair on a network that isn’t available, either end, goes back to the start before it shows', () => {
+    state.view = { demo: demo([8453, 42161]), known: true };
+    for (const pair of [{ from: 'sonic:USDC', to: 'base:USDC' }, { from: 'base:USDC', to: 'sonic:USDC' }]) {
+      const html = render(pair);
+      expect(select(html, 'from-token').selected).toBe('base:ETH');
+      expect(select(html, 'to-token').selected).toBe('stellar:USDC');
+      expect(html).not.toContain(NOT_OFFERED);
+    }
+  });
+
+  it('without Base, the form starts on the first pair that is available', () => {
+    state.view = { demo: demo([42161]), known: true };
+    const html = render({ from: 'base:ETH', to: 'stellar:USDC' });
+    expect(picker(html, 'From')).toEqual({ off: ['Base', 'Sonic'], on: ['Arbitrum', 'Stellar'], pressed: 'Arbitrum' });
+    expect(picker(html, 'To').pressed).toBe('Stellar');
+    expect(html).toContain(NOTE('Base and Sonic aren’t'));
+  });
+
+  it('with no pair available, the page still renders: every network is off and Build is blocked', () => {
+    state.view = { demo: demo([]), known: true };
+    const html = render({ from: 'base:ETH', to: 'stellar:USDC' });
+    expect(picker(html, 'From').on).toEqual([]);
+    expect(picker(html, 'To').on).toEqual([]);
+    expect(html).toContain(NOT_OFFERED);
+  });
+
+  it('the demo off, or not known yet: every network can be chosen, as before', () => {
+    for (const known of [true, false]) {
+      state.view = { demo: null, known };
+      const html = render({ from: 'sonic:S', to: 'base:ETH' });
+      expect(picker(html, 'From')).toEqual({ off: [], on: ['Base', 'Arbitrum', 'Stellar', 'Sonic'], pressed: 'Sonic' });
+      expect(html).not.toContain('available yet');
+    }
+  });
+
+  it('switched off while a transaction is in Journear’s window: the pair stays with its tokens, and the step says Journear will refuse', () => {
     state.view = { demo: demo([8453]), known: true };
+    state.running = ['send'];
     const html = render(ARB_USDC);
+    expect(select(html, 'from-token').selected).toBe('arbitrum:USDC');
     expect(step(html, 'Allow Sodax to move your USDC')).toContain(REFUSAL);
     expect(html).not.toContain('Approve USDC');
+  });
+
+  it('the demo off: the page says Journear turns it on per app', () => {
+    state.view = { demo: null, known: true };
+    const html = render(ARB_USDC);
+    expect(html).toContain('Ask Journear to turn the demo on for your app; this page then updates by itself.');
+    expect(html).not.toContain('sandbox demo app');
   });
 
   it('with 42161: the approval step is the usual one', () => {

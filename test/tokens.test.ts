@@ -60,7 +60,7 @@ describe('DEMO_TOKENS', () => {
     expect(() => tokenById('base:DOGE')).toThrow();
   });
 
-  it('pins Circle’s addresses (README "Tokens" cites the sources)', () => {
+  it('pins Circle’s addresses (docs/swaps.md "Tokens" cites the sources)', () => {
     expect(tokenById('base:USDC').contract).toBe('0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913');
     expect(tokenById('base:EURC').contract).toBe('0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42');
     expect(tokenById('arbitrum:USDC').contract).toBe('0xaf88d065e77c8cC2239327C5EDb3A432268e5831');

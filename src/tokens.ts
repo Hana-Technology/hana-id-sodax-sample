@@ -2,7 +2,7 @@
 // tokens (sodax.config.getSupportedSwapTokensByChainId). Base and Stellar have USDC and EURC; Solana and Sui have USDC
 // only (Circle has no EURC there that Sodax lists, and Journear's mainnet demo lists none: MAINNET_DEMO). Every address,
 // issuer, mint and coin type was checked against Circle's published list, the issuer's stellar.toml, the chain itself,
-// @sodax/sdk 2.4.0's packaged config and Journear's MAINNET_DEMO (README "Tokens"), and `checkAgainstSodax` compares
+// @sodax/sdk 2.4.0's packaged config and Journear's MAINNET_DEMO (docs/swaps.md "Tokens"), and `checkAgainstSodax` compares
 // them with the config packaged in @sodax/sdk when the swap page loads.
 //
 // Arbitrum (42161) has ETH and Circle's USDC (no EURC: Circle has none there that Journear's demo lists), as Journear's

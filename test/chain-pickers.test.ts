@@ -111,6 +111,32 @@ describe('ChainPickers on today’s page (Base, Arbitrum, Stellar and Sonic)', (
   });
 });
 
+describe('ChainPickers with a network that isn’t available yet', () => {
+  const off = (html: string) => [...html.matchAll(/<button[^>]*disabled=""[^>]*>([^<]*)</g)].map((m) => m[1]);
+
+  it('keeps it in both lists, disabled, and ties the line that names it to both groups', () => {
+    const html = render({ closed: ['sonic'] });
+    expect(buttons(html)).toEqual(buttons(render()));
+    expect(off(html)).toEqual(['Sonic', 'Sonic']);
+    expect(html).toContain('Sonic isn’t available yet.');
+    expect(html.match(/aria-describedby="closed-chains"/g)).toHaveLength(2);
+    expect(render()).not.toContain('closed-chains');
+  });
+
+  it('a pick never falls back to it: USDC on Stellar → Sonic, then Base, goes to a network that is open', () => {
+    const onPick = vi.fn();
+    const el = ChainPickers({ pair: { from: tokenById('stellar:USDC'), to: tokenById('sonic:USDC') }, disabled: false, onPick, closed: ['sonic', 'arbitrum'] });
+    (el as ReactElement<{ children: ReactElement<{ onPick(c: DemoChain): void }>[] }>).props.children[0]!.props.onPick('base');
+    expect(onPick).toHaveBeenCalledWith({ from: tokenById('base:USDC'), to: tokenById('stellar:USDC') });
+  });
+
+  it('with two networks and one of them closed, neither direction can be picked', () => {
+    const html = render({ chains: TWO, closed: ['stellar'] });
+    expect(off(html)).toEqual(['Base → Stellar', 'Stellar → Base']);
+    expect(html).toContain('Stellar isn’t available yet.');
+  });
+});
+
 describe('ChainPickers with every network (Solana and Sui wait on the Tech Lead)', () => {
   it('shows a source and a destination picker, under the same labels', () => {
     const html = render({ chains: DEMO_CHAINS });

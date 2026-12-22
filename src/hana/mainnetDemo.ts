@@ -94,6 +94,23 @@ export function demoAllows(view: DemoView, chain: DemoChain): boolean | null {
 }
 
 /**
+ * The networks among `chains` that Journear's demo doesn't sign on for this app, so the swap page's pickers show them as
+ * not available yet, as a source and as a destination (Journear refuses both). Read from the demo itself: a network opens
+ * here by itself once Journear names it. Empty while the demo is off or not known yet: the page then only shows what a
+ * swap looks like, and its notices say nothing is signed.
+ */
+export const closedChains = (view: DemoView, chains: readonly DemoChain[]): DemoChain[] =>
+  view.demo ? chains.filter((c) => demoAllows(view, c) === false) : [];
+
+/** The line under the network pickers for `closed`, or null when every network is open. */
+export function closedChainsLine(closed: readonly DemoChain[]): string | null {
+  const names = closed.map((c) => CHAIN_NAMES[c]);
+  if (names.length === 0) return null;
+  if (names.length === 1) return `${names[0]} isn’t available yet.`;
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} aren’t available yet.`;
+}
+
+/**
  * The three USDT tokens of the USDT bridge, by chain id: Sonic's, Base's and Arbitrum's (src/tokens.ts; Journear's
  * BRIDGE_USDT in core mainnet-demo.ts).
  */
