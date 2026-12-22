@@ -2,10 +2,10 @@ import { useHana, useMainnetDemo } from '@hana-id/react';
 import type { HanaError } from '@hana-id/web';
 import type { ReactNode } from 'react';
 import { accountUrl, EXPLORER_NAMES } from '../balances/links';
-import { describeError, isRefusal, maybeSent } from '../hana/errors';
+import { cantPayFee, describeError, isRefusal, maybeSent } from '../hana/errors';
 import { isDemoOff, refusalText, type DemoView } from '../hana/mainnetDemo';
 import type { FlowMode } from '../swap/flow';
-import type { DemoChain } from '../tokens';
+import { CHAIN_NAMES, gasToken, type DemoChain } from '../tokens';
 import { ErrorDetails, ErrorNotice, Notice } from './Notice';
 
 /**
@@ -50,6 +50,15 @@ export function SigningError({
 }) {
   const view = useMainnetDemo();
   const text = refusalText(error, view, chain, flow, symbol);
+  if (!text && cantPayFee(error))
+    return (
+      <Notice tone="error">
+        <p>
+          You need a little {gasToken(chain).symbol} on {CHAIN_NAMES[chain]} for the network fee.
+        </p>
+        <ErrorDetails info={describeError(error)} />
+      </Notice>
+    );
   if (!text && maybeSent(error))
     return (
       <Notice tone="error">

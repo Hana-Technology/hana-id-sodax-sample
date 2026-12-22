@@ -365,6 +365,10 @@ describe('maybeSent: whether a failed send may still have gone out', () => {
       new ProviderRpcError(-32603, 'busy', { code: 'api_unavailable' }),
       new HanaError('popup_blocked', 'x'),
       new HanaError(-32603, 'x', { reason: 'receipt_rpc_unreachable' }),
+      new ProviderRpcError(3, 'reverted'),
+      new ProviderRpcError(-32000, 'insufficient funds for gas * price + value'),
+      new ProviderRpcError(-32000, 'gas required exceeds allowance (0)'),
+      new ProviderRpcError(-32603, 'Execution reverted: TRANSFER_FAILED'),
     ])
       expect(maybeSent(e), String(e)).toBe(false);
   });

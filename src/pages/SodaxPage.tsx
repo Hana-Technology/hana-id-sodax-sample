@@ -453,7 +453,8 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
     if (job?.status === 'sent') tracker.start(job.args);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per sent swap
   }, [job]);
-  const arrived = tracker.tracking?.phase === 'delivered';
+  // Only the transaction that arrived is forgotten: right after a change of account the tracker still shows the old one's.
+  const arrived = tracker.tracking?.phase === 'delivered' && job?.status === 'sent' && job.args.srcTxHash === tracker.tracking.srcTxHash;
   useEffect(() => {
     if (arrived) forget(walletKey);
   }, [arrived, walletKey]);

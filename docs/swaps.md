@@ -117,7 +117,8 @@ Afterwards, move what's left to a wallet you control: these keys are test custod
   the page shows it again for the wallet that sent it. It is kept in memory: after a reload, the explorer has it.
 - **When the network's answer is lost** (`maybeSent` in `src/hana/errors.ts`): the transaction may have gone out, so the
   page says to check the explorer first and takes Swap away until "New swap" is pressed. After an approval, "Check again"
-  reads the allowance. "Not signed." and "Not approved." are only for a refusal (`4001` or `4100`).
+  reads the allowance. A transaction the network refused (too little coin for the fee, or it would fail) never went out.
+  "Not signed." and "Not approved." are only for a refusal (`4001` or `4100`).
 - **Approval** (`checkApproval`): USDC and EURC on Base need an ERC-20 allowance for Sodax's asset manager:
   `sodax.swaps.isAllowanceValid` and, when it's short, the unsigned `sodax.swaps.approve({ raw: true })`, sent with
   Journear's provider in its own click. ETH and Stellar inputs need none.

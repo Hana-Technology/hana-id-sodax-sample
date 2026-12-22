@@ -407,13 +407,23 @@ export const isRefusal = (e: unknown): boolean => {
   return code === 4001 || code === 4100;
 };
 
+/** The network's own refusals of a transaction: it would fail, or the wallet can't pay for it. Nothing went out. */
+const NODE_REFUSED = /insufficient funds|execution reverted|gas required exceeds/i;
+
+const messageOf = (e: unknown): string => str((e as { message?: unknown } | null)?.message) ?? '';
+
+/** True when the wallet has too little of the network's own coin to pay the fee. */
+export const cantPayFee = (e: unknown): boolean => /insufficient funds|gas required exceeds/i.test(messageOf(e)) && !/execution reverted/i.test(messageOf(e));
+
 /**
  * Whether a failed send may still have gone out: signed, then the network's answer was lost or was an error. False for
- * everything that comes before the broadcast: Journear's own codes, and the adapter's check of its RPC.
+ * everything that comes before the broadcast: Journear's own codes, the adapter's check of its RPC, and a transaction the
+ * network refused (code 3, or its words for it).
  */
 export function maybeSent(e: unknown): boolean {
   const code = (e as { code?: unknown } | null)?.code;
   if (typeof code === 'string' || (typeof code === 'number' && NOT_SENT_CODES.has(code))) return false;
+  if (code === 3 || NODE_REFUSED.test(messageOf(e))) return false;
   const info = describeError(e);
   if (info.reason === 'receipt_rpc_unreachable' || info.reason === 'receipt_rpc_wrong_chain') return false;
   // A provider error with Journear's code in `data.code`.

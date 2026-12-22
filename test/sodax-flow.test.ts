@@ -39,6 +39,8 @@ const h = vi.hoisted(() => ({
   /** Set: builds wait here until the test answers them. */
   heldBuilds: null as Pending<bigint>[] | null,
   buildFails: false,
+  /** Set: builds come back for this wallet, whoever asked. */
+  builtFor: null as string | null,
   needsApproval: false,
   sends: [] as Pending<Built>[],
   approvals: [] as Pending<unknown>[],
@@ -67,7 +69,7 @@ const build = (kind: 'swap' | 'bridge') => (a: Args) => {
   const built = {
     chain: a.pair.from.chain,
     dstChain: a.pair.to.chain,
-    srcAddress: a.srcAddress,
+    srcAddress: h.builtFor ?? a.srcAddress,
     dstAddress: a.dstAddress,
     tx: { from: a.srcAddress, amount: a.amountIn },
     minOutputAmount: a.quoted,
@@ -205,6 +207,7 @@ beforeEach(() => {
     builds: [],
     heldBuilds: null,
     buildFails: false,
+    builtFor: null,
     needsApproval: false,
     sends: [],
     approvals: [],
@@ -294,6 +297,27 @@ describe('what is signed is what is shown', () => {
 });
 
 describe('the click', () => {
+  it('sends nothing when what was built is for another wallet', async () => {
+    for (const start of [undefined, USDC_BRIDGE]) {
+      h.builtFor = B.evm;
+      await render(start);
+      await type(start ? '5' : '0.002');
+      await pass(2000);
+      expect(ready()).toBe(true);
+      await press(main());
+      expect(h.sends).toHaveLength(0);
+      expect(text()).toContain('It was built for another wallet. Nothing was signed. Try again.');
+      h.builtFor = null;
+      await pass(2000);
+      await press(main());
+      expect(h.sends.map((s) => s.what.srcAddress)).toEqual([A.evm]);
+      h.sends = [];
+      await leave();
+      forget(`hana|${A.evm}|${A.stellar}`);
+      mount();
+    }
+  });
+
   it('sends in the click itself, once, however often it is pressed', async () => {
     await render();
     await pass(1000);
@@ -401,7 +425,61 @@ describe('while Journear’s window is open', () => {
   });
 });
 
+describe('two accounts, each with a swap', () => {
+  for (const lost of [false, true]) {
+    it(`the first one’s arrives while the second one’s ${lost ? 'answer was lost' : 'window is open'}: the second one is kept`, async () => {
+      await render();
+      await pass(1000);
+      await press(main());
+      await settle(() => h.sends[0]!.resolve(HASH));
+      signIn(B);
+      await render();
+      await pass(1000);
+      await press(main());
+      expect(h.sends.map((s) => s.what.srcAddress)).toEqual([A.evm, B.evm]);
+      if (lost) await settle(() => h.sends[1]!.reject(LOST));
+      signIn(A);
+      await render();
+      h.chain['stellar:USDC'] = 70_000_500n;
+      await pass(10_000);
+      expect(text()).toContain('Arrived on Stellar');
+      signIn(B);
+      await render();
+      await pass(2000);
+      expect(text()).not.toContain('Arrived');
+      expect(amountField().disabled).toBe(true);
+      if (lost) {
+        expect(text()).toContain('It may still have gone through');
+        expect(main()).toBeUndefined();
+      } else {
+        expect(main()!.textContent).toBe('Waiting for Journear');
+        expect(ready()).toBe(false);
+      }
+    });
+  }
+});
+
 describe('a send that failed', () => {
+  it('no coin for the fee: says so in one line, and it can be tried again', async () => {
+    for (const [start, message, line] of [
+      [undefined, 'insufficient funds for gas * price + value', 'You need a little ETH on Base for the network fee.'],
+      [{ from: 'sonic:USDC', to: 'stellar:XLM' }, 'gas required exceeds allowance (0)', 'You need a little S on Sonic for the network fee.'],
+    ] as const) {
+      h.chain['sonic:USDC'] = 10n ** 9n;
+      showBalances();
+      await render(start);
+      await type(start ? '5' : '0.002');
+      await pass(1000);
+      await press(main());
+      await settle(() => h.sends.at(-1)!.reject(new ProviderRpcError(-32000, message)));
+      expect(text()).toContain(line);
+      expect(text()).not.toMatch(/gone through|Not signed|didn’t work/);
+      expect(ready()).toBe(true);
+      await leave();
+      mount();
+    }
+  });
+
   it('refused: "Not signed.", and it can be tried again', async () => {
     for (const code of [4001, 4100]) {
       await render();
