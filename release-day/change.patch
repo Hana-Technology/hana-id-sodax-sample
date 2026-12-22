@@ -1,136 +1,18 @@
 diff --git a/docs/journear-sdk.md b/docs/journear-sdk.md
-index cf61e71..d5f630d 100644
+index 7183d5f..a091845 100644
 --- a/docs/journear-sdk.md
 +++ b/docs/journear-sdk.md
-@@ -1,53 +1,34 @@
+@@ -1,8 +1,5 @@
  # The Journear SDK in this repository
  
--> The next section still describes the 0.8.0 tarballs. It changes when SDK 0.10.0 is on npm and `vendor/` goes away
+-> **Not yet:** 0.10.1 isn't on npm. Until it is, this repository installs a test build of 0.10.0 from `vendor/`
 -> ([the steps](sdk-0.10.0-upgrade.md)).
-+## The packages
- 
--## The Journear SDK in `vendor/`
-+The four `@hana-id/*` packages come from npm, at exactly **0.10.1**. `npm install` installs them.
- 
--The `@hana-id/*` packages aren't on a registry yet, so Journear sends tarballs of one release and you commit them:
-+| Package | What it gives you |
-+|---|---|
-+| `@hana-id/core` | What the others share, and the NEAR borsh codec (`@hana-id/core/near`) |
-+| `@hana-id/web` | `createHana`, the EIP-1193 provider, the Stellar and NEAR signers, gas-free EVM actions (`hana.evm`) |
-+| `@hana-id/react` | `HanaProvider`, `useHana`, `useWallet`, `useIdentityToken`, `useEmailSharing`, `useMainnetDemo` |
-+| `@hana-id/sodax` | The Sodax wallet providers. It needs the `@sodax/types` your `@sodax/sdk` pins (2.4.0 here) |
- 
-+In your own app:
-+
-+```sh
-+npm install @hana-id/core @hana-id/web @hana-id/react @hana-id/sodax @sodax/types@2.4.0
- ```
--vendor/hana-id-core-0.8.0.tgz     always (the others depend on it); @hana-id/core/near: the NEAR borsh codec, nearDelegateNonce
--vendor/hana-id-web-0.8.0.tgz      createHana, the EIP-1193 provider, the Stellar signer, the NEAR signer (hana.near), gas-free EVM actions (hana.evm)
--vendor/hana-id-react-0.8.0.tgz    HanaProvider, useHana, useWallet, useIdentityToken, useEmailSharing, useMainnetDemo
--vendor/hana-id-sodax-0.8.0.tgz    the Sodax wallet providers
--vendor/SHA256SUMS                 check with: (cd vendor && shasum -a 256 -c SHA256SUMS)
--```
- 
--Check them against Journear's checksums before you commit them (the guide's section 2: `shasum -a 256 *.tgz`).
--`package.json` depends on them by path (`"@hana-id/web": "file:vendor/hana-id-web-0.8.0.tgz"`), so every install gets
--the same bytes, and plain `npm install` installs all four (the guide's `npm install ./hana-id-core-0.8.0.tgz …` lines
--are how you add them to your own app). Install all four together: `@hana-id/web` and `@hana-id/sodax` depend on
--`@hana-id/core`, and npm would otherwise look for it on the registry. `@hana-id/sodax` also needs the `@sodax/types`
--your `@sodax/sdk` pins (2.4.0 here).
 -
--These are SDK **0.8.0**: packed from Journear's hana-id repository at the release tag `sdk-v0.8.0` (commit
--`732c8273`) with its own steps (`pnpm run pack:check`, then `pnpm pack` per package), with `vendor/SHA256SUMS` beside
--them (core `3ec96fe4…`, web `9bdf02e6…`, react `531a390a…`, sodax `2fa59d58…`). 0.8.0 isn't on a registry yet: until
--it is, the files in `vendor/` are the ones to use. Over 0.7.0, `@hana-id/core` gained `dist/removal-text.*`,
--`reviewed-programs.*`, `sodax-deposit.*`, `sodax-hub-assets.*` and `sodax-own-addresses.*`; web, react and sodax have
--the same files.
--
--**`vendor/next/`: a preview, for the wallet-kit example only.** `hana-id-core`, `hana-id-web` and `hana-id-sodax`
--packed the same way from Journear's `next` branch at commit `df2110a9` (2026-12-17, not a release), with their own
--`vendor/next/SHA256SUMS` (core `31c29820…`, web `2a1d4558…`, sodax `178c61e6…`). They add Journear Passport's Solana
--and Sui wallets for Sodax apps (`@hana-id/sodax/solana`, `/sui`) and `hana.sui.publicKey`. Inside they still say
--0.8.0, so tell them from the release by path and checksum, not by version. Only `examples/sodax-wallet-kit` uses
--them (its README, "Solana devnet and Sui testnet"); this app stays on the 0.8.0 release above.
--
--**`vendor/next/hana-id-*-next-1db85ace.tgz`: the Sonic preview, for this app's hand test (S6).** All four packages,
--packed from Journear's `next` branch at commit `1db85ace` (2026-12-21, not a release) with `pnpm run pack:check`, then
--`pnpm pack` per package, listed in `vendor/next/SHA256SUMS`. Inside they say 0.10.0, but they are **not** the 0.10.0
--release: that tag comes after the Sonic work ships, and its tarballs then replace the four in `vendor/` the usual way.
--They are what tells this app about Sonic: Journear names Sonic (146) in `hana.mainnetDemo.evmChains`, and sends the
--S and USDT prices, only to SDK 0.10.0 and later.
--
--The **dev switch**, clearly not for a partner's app: `npm run sdk:next` installs the four preview tarballs over
--`node_modules` without touching `package.json` or `package-lock.json` (`npm install --no-save`), and clears Vite's cache;
--`npm run sdk:release` (`npm ci`) puts the 0.8.0 release back. Committed code always builds and tests on the release.
--On the preview, one test differs, as the 0.10.0 notes say: a `4001` with no reason now reads "Not signed. Try again."
--(`test/errors.test.ts`), which the 0.10.0 vendoring will take up.
-+**To upgrade:** move all the `@hana-id/*` packages to the same version, run `npm install`, and start once with
-+`npm run dev -- --force`. Without `--force`, Vite can keep serving the old SDK.
-+
-+## What changed in each version
-+
-+**0.10.1.** This sample went from 0.8.0 straight to 0.10.1. For its pages:
-+
-+- A `4001` with no reason reads "Not signed. Try again."
-+- With Journear's mainnet demo on for your app, the SDK can be told about **Arbitrum** (from 0.9.0) and **Sonic** (from
-+  0.10.0, once Journear switches it on). Until then Sonic can't be picked, and the USDT bridge is hidden.
-+- USDT on Base, Arbitrum and Sonic is on the SDK's token list.
-+- Six names are gone from `@hana-id/core/decode`. This sample used none of them.
+ The four `@hana-id/*` packages come from npm, at exactly **0.10.1**. `npm install` installs them.
  
- 0.8.0 over 0.7.0 (the guide's 0.8.0 release notes): code written for 0.7.0 builds as it is, and this sample's
- typecheck and tests passed on 0.8.0 before any other change. The one addition is **passkey sign-in**, off until
-@@ -62,7 +43,7 @@ trustline. The Sodax page already asks for the trustline first. The unsigned req
- byte the same as on 2.2.0, apart from the random intent id.
- 
- Earlier: 0.7.0 (tag `sdk-v0.7.0`, commit `e907409b`). This sample went from 0.5.2 straight to 0.7.0 (0.5.3 was never
--vendored here; there is no 0.6.0).
-+used here; there is no 0.6.0).
- 
- 0.7.0 over 0.5.2 (the guide's 0.5.3 and 0.7.0 release notes): code written for 0.5.2 builds as it is, and this
- sample's typecheck and tests passed on 0.7.0 before any other change. What changed for a page:
-@@ -99,9 +80,7 @@ already hidden during a sign-in (not disabled to avoid a `login_cancelled`), and
- **Upgrading from 0.7.0 to 0.8.0** (the guide's steps, in short): the same steps as below, then add `'passkey'`
- wherever a page lists every `loginProgress` step.
- 
--**Upgrading from 0.5.2 to 0.7.0** (the guide's steps, in short): replace the four tarballs together, check them against
--the new `SHA256SUMS` (`(cd vendor && shasum -a 256 -c SHA256SUMS)`), run `npm install`, and clear Vite's cache (delete
--`node_modules/.vite`, or start `npm run dev -- --force`). Nothing else has to change; `walletLoading` is optional.
-+**Upgrading from 0.5.2 to 0.7.0** (the guide's steps, in short): upgrade as above. Nothing else has to change; `walletLoading` is optional.
- 
- 0.5.2 over 0.5.1 (the guide's 0.5.2 release notes): **one behaviour changed**, and code written for 0.5.1 builds as
- it is.
-@@ -118,8 +97,7 @@ it is.
- 
- **Upgrading from 0.5.1 to 0.5.2** (the guide's steps, in short):
- 
--1. Replace the four tarballs together, check them against the new `SHA256SUMS`, run `npm install`, and clear Vite's
--   cache (delete `node_modules/.vite`, or start `npm run dev -- --force`), or it keeps serving the old SDK.
-+1. Upgrade as above.
- 2. If you start a sign-in, a link or email sharing from anything other than a click (an effect on page load, a timer),
-    move it into the click, or, for a connection restored on page load, check `hana.addresses` first. This sample calls
-    them only in clicks, so nothing changes in it; `examples/sodax-wallet-kit/`'s add-on checks `hana.addresses` (its
-@@ -147,8 +125,7 @@ it is.
- 
- **Upgrading from 0.5.0 to 0.5.1** (the guide's steps, in short):
- 
--1. Replace the four tarballs together, check them against the new `SHA256SUMS`, run `npm install`, and clear Vite's
--   cache (delete `node_modules/.vite`, or start `npm run dev -- --force`), or it keeps serving the old SDK.
-+1. Upgrade as above.
- 2. If your "Disconnect" calls wagmi's `disconnect` (or anything else that sends `wallet_revokePermissions` for
-    `eth_accounts`): it now signs the user out of your site, in every tab and on every chain, and the next "Connect"
-    asks them to sign in again. To keep them signed in, don't call wagmi's `disconnect`: hide the wallet on your side
-@@ -180,8 +157,6 @@ use `useHana().client.near` and `useHana().addresses.near`, as the NEAR step doe
- 'signed_out'` (Journear signed this device out: the sample's "Signed out" notice, [Signed out by Journear](pages.md#signed-out-by-journear)) and `launcher`'s `clickable`;
- nothing in an app written for 0.3.0 has to change. 0.3.0 added email sharing (`useEmailSharing()`,
- `hana.requestEmailSharing()`), Journear's live mainnet demo prices (`hana.mainnetDemo.prices`) and `useMainnetDemo()`.
--After replacing the tarballs, run `npm install` and restart `npm run dev` with `--force` (or delete
--`node_modules/.vite`): Vite's pre-bundled copy of the old SDK otherwise keeps being served.
- 
- ### Dependency warnings
- 
+ | Package | What it gives you |
 diff --git a/docs/pages.md b/docs/pages.md
-index 837d590..9057e64 100644
+index 1042147..7991ebf 100644
 --- a/docs/pages.md
 +++ b/docs/pages.md
 @@ -199,7 +199,7 @@ tomorrow."
@@ -142,14 +24,14 @@ index 837d590..9057e64 100644
  up, `http://localhost:5173` allowed for a local app, and chain 31337 in this sample's `evm.chains`; hana-id's own
  end-to-end tests (`apps/e2e/tests/evm-sponsor.spec.ts`) cover that path instead.
  
-@@ -265,5 +265,4 @@ src/
+@@ -266,5 +266,4 @@ src/
  server/                 the identity token backend (Node, jose): verify.ts, app.ts, index.ts
  test/                   unit tests (vitest); fixtures/: recorded Solana and Sui mainnet answers for the readers
  scripts/                npm run setup, npm start and its port check
 -vendor/                 the Journear SDK tarballs
  ```
 diff --git a/docs/setup.md b/docs/setup.md
-index 512b978..43d47fc 100644
+index 1474760..6a96f67 100644
 --- a/docs/setup.md
 +++ b/docs/setup.md
 @@ -48,7 +48,7 @@ By hand:
@@ -381,10 +263,10 @@ index aae3be5..817666e 100644
      "@noble/hashes": "1.8.0",
      "@phosphor-icons/react": "2.1.10",
 diff --git a/src/hana/config.ts b/src/hana/config.ts
-index 51d00c8..224551f 100644
+index e4ea892..f946013 100644
 --- a/src/hana/config.ts
 +++ b/src/hana/config.ts
-@@ -21,7 +21,7 @@ export const BASE_MAINNET = {
+@@ -23,7 +23,7 @@ export const BASE_MAINNET = {
  } as const;
  
  // Arbitrum One (42161), for the Sodax steps as Base: Journear's demo signs on it as on Base, and only when
@@ -393,16 +275,16 @@ index 51d00c8..224551f 100644
  // doesn't, Arbitrum can't be picked on the swap page. Offchain Labs' public RPC: the one Sodax's
  // own config uses, and the one Journear's approval window reads Arbitrum balances from.
  export const ARBITRUM_MAINNET = {
-diff --git a/src/hana/mainnetDemo.ts b/src/hana/mainnetDemo.ts
-index e013c5a..cff053f 100644
---- a/src/hana/mainnetDemo.ts
-+++ b/src/hana/mainnetDemo.ts
+diff --git a/src/sodax/mainnetDemo.ts b/src/sodax/mainnetDemo.ts
+index df54aab..2ac0feb 100644
+--- a/src/sodax/mainnetDemo.ts
++++ b/src/sodax/mainnetDemo.ts
 @@ -37,7 +37,7 @@ export const demoNetworks = (demo: MainnetDemo): DemoNetworks => ({
   * Whether Hana's demo signs on `chain` for this app: true or false, or null while it can't tell. Arbitrum is true only
   * when the demo names 42161, which Journear tells SDK 0.9.0 and later only; Sonic only when it names 146, which
   * Journear tells SDK 0.10.0 and later only. Solana and Sui are false: the SDK this page
-- * is on (0.10.0) reports no Solana or Sui mainnet demo, and the page offers no route from them (src/swap/routes.ts); P6
-+ * is on (0.10.1) reports no Solana or Sui mainnet demo, and the page offers no route from them (src/swap/routes.ts); P6
+- * is on (0.10.0) reports no Solana or Sui mainnet demo, and the page offers no route from them (src/sodax/routes.ts); P6
++ * is on (0.10.1) reports no Solana or Sui mainnet demo, and the page offers no route from them (src/sodax/routes.ts); P6
   * and P7 of M7 read it from the preview SDK.
   */
  export function demoAllows(view: DemoView, chain: DemoChain): boolean | null {
@@ -416,7 +298,7 @@ index e013c5a..cff053f 100644
  export function usdtBridgeOpen(view: DemoView, listed: (chainId: number, address: string) => boolean = sdkListsUsdt): boolean {
    const demo = view.demo;
 diff --git a/test/usdt-bridge.test.ts b/test/usdt-bridge.test.ts
-index 7b16751..f95c7fc 100644
+index 73ae211..d278dd6 100644
 --- a/test/usdt-bridge.test.ts
 +++ b/test/usdt-bridge.test.ts
 @@ -48,7 +48,7 @@ describe('the USDT bridge appears only when Journear’s listing has it', () =>
