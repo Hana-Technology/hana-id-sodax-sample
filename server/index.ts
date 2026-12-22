@@ -1,11 +1,18 @@
 // The sample backend: `npm run server` (reads .env.local). Vite proxies the page's /api calls here.
 import { createServer } from 'node:http';
 import { createApp } from './app.ts';
+import { placeholderAppIdProblem } from './app-id.ts';
 
 const issuer = process.env.HANA_IDENTITY_ISSUER || 'https://hana-id-api-sandbox-dev.tingtc.workers.dev/v1/identity';
 const appId = process.env.HANA_APP_ID ?? '';
 const pins = (process.env.HANA_IDENTITY_PINS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 const port = Number(process.env.PORT ?? 8787);
+
+const problem = placeholderAppIdProblem(appId);
+if (problem) {
+  console.error(problem);
+  process.exit(1);
+}
 
 const handle = createApp({ issuer, appId, pins });
 createServer((req, res) => {

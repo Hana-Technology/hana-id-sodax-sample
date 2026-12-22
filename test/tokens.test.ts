@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { checkAgainstSodax, DEMO_CHAINS, DEMO_TOKENS, gasToken, isBridgePair, isGasToken, PAGE_CHAINS, PAGE_TOKENS, tokenById, tokensOn, type DemoChain } from '../src/tokens';
 
 describe('DEMO_TOKENS', () => {
-  it('has the gas token, USDC and EURC on each chain', () => {
-    expect(tokensOn('base').map((t) => t.symbol)).toEqual(['ETH', 'USDC', 'EURC']);
+  it('has the gas token, USDC and EURC on each chain (and Base’s bridge-only USDT)', () => {
+    expect(tokensOn('base').map((t) => t.symbol)).toEqual(['ETH', 'USDC', 'EURC', 'USDT']);
     expect(tokensOn('stellar').map((t) => t.symbol)).toEqual(['XLM', 'USDC', 'EURC']);
     expect(gasToken('base').symbol).toBe('ETH');
     expect(gasToken('stellar').symbol).toBe('XLM');
@@ -15,16 +15,30 @@ describe('DEMO_TOKENS', () => {
     expect(tokensOn('sui').map((t) => t.symbol)).toEqual(['SUI', 'USDC']);
     expect(gasToken('solana').symbol).toBe('SOL');
     expect(gasToken('sui').symbol).toBe('SUI');
-    expect(DEMO_TOKENS.filter(isGasToken).map((t) => t.id)).toEqual(['base:ETH', 'stellar:XLM', 'sonic:S', 'solana:SOL', 'sui:SUI']);
+    expect(DEMO_TOKENS.filter(isGasToken).map((t) => t.id)).toEqual(['base:ETH', 'arbitrum:ETH', 'stellar:XLM', 'sonic:S', 'solana:SOL', 'sui:SUI']);
   });
 
-  it('shows Base, Stellar and Sonic on the page today', () => {
-    expect(DEMO_CHAINS).toEqual(['base', 'stellar', 'sonic', 'solana', 'sui']);
-    expect(PAGE_CHAINS).toEqual(['base', 'stellar', 'sonic']);
+  it('shows Base, Arbitrum, Stellar and Sonic on the page today', () => {
+    expect(DEMO_CHAINS).toEqual(['base', 'arbitrum', 'stellar', 'sonic', 'solana', 'sui']);
+    expect(PAGE_CHAINS).toEqual(['base', 'arbitrum', 'stellar', 'sonic']);
     expect(PAGE_TOKENS.map((t) => t.id)).toEqual([
-      'base:ETH', 'base:USDC', 'base:EURC', 'stellar:XLM', 'stellar:USDC', 'stellar:EURC',
-      'sonic:S', 'sonic:wS', 'sonic:USDC', 'sonic:USDT', 'sonic:WETH',
+      'base:ETH', 'base:USDC', 'base:EURC', 'base:USDT', 'arbitrum:ETH', 'arbitrum:USDC', 'arbitrum:USDT',
+      'stellar:XLM', 'stellar:USDC', 'stellar:EURC', 'sonic:S', 'sonic:wS', 'sonic:USDC', 'sonic:USDT', 'sonic:WETH',
     ]);
+  });
+
+  // Journear's MAINNET_DEMO for 42161 and MAINNET_DEMO_SPOKE_USDT, and its known-token list (hana-id packages/core at
+  // origin/next): Arbitrum's ETH and Circle's USDC; Base's and Arbitrum's USDT, bridge-only.
+  it('has ETH, USDC and bridge-only USDT on Arbitrum, and bridge-only USDT on Base, at Journear’s addresses', () => {
+    expect(tokensOn('arbitrum').map((t) => [t.symbol, t.sodaxAddress, t.decimals, t.priceSymbol, t.bridgeOnly ?? false])).toEqual([
+      ['ETH', '0x0000000000000000000000000000000000000000', 18, 'ETH', false],
+      ['USDC', '0xaf88d065e77c8cC2239327C5EDb3A432268e5831', 6, 'USDC', false],
+      ['USDT', '0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9', 6, 'USDT', true],
+    ]);
+    expect(tokenById('base:USDT')).toMatchObject({ contract: '0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2', decimals: 6, priceSymbol: 'USDT', bridgeOnly: true });
+    expect(gasToken('arbitrum').id).toBe('arbitrum:ETH');
+    // Only these two are bridge-only: Sonic's USDT is swapped too.
+    expect(DEMO_TOKENS.filter((t) => t.bridgeOnly).map((t) => t.id)).toEqual(['base:USDT', 'arbitrum:USDT']);
   });
 
   // The S6 plan (section 2.6, read from Sonic with two providers agreeing) and Journear's MAINNET_DEMO listing for 146.
@@ -49,6 +63,7 @@ describe('DEMO_TOKENS', () => {
   it('pins Circle’s addresses (README "Tokens" cites the sources)', () => {
     expect(tokenById('base:USDC').contract).toBe('0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913');
     expect(tokenById('base:EURC').contract).toBe('0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42');
+    expect(tokenById('arbitrum:USDC').contract).toBe('0xaf88d065e77c8cC2239327C5EDb3A432268e5831');
     expect(tokenById('stellar:USDC').issuer).toBe('GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN');
     expect(tokenById('stellar:EURC').issuer).toBe('GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2');
     expect(tokenById('solana:USDC').mint).toBe('EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v');
@@ -92,7 +107,7 @@ describe('DEMO_TOKENS', () => {
 });
 
 describe('checkAgainstSodax', () => {
-  const same = (t: (typeof DEMO_TOKENS)[number]) => ({ address: t.chain === 'base' || t.chain === 'sonic' ? t.sodaxAddress.toUpperCase() : t.sodaxAddress, decimals: t.decimals });
+  const same = (t: (typeof DEMO_TOKENS)[number]) => ({ address: t.chain === 'base' || t.chain === 'arbitrum' || t.chain === 'sonic' ? t.sodaxAddress.toUpperCase() : t.sodaxAddress, decimals: t.decimals });
 
   it('reports nothing when Sodax agrees (Base addresses compared case-insensitively)', () => {
     expect(checkAgainstSodax(same).size).toBe(0);
@@ -104,14 +119,16 @@ describe('checkAgainstSodax', () => {
     expect([...problems.keys()].sort()).toEqual(['solana:USDC', 'sui:SUI', 'sui:USDC']);
   });
 
-  it('agrees with the config packaged in @sodax/sdk 2.4.0, on all five networks', () => {
+  it('agrees with the config packaged in @sodax/sdk 2.4.0, on all six networks', () => {
     const sodax = new Sodax();
-    const keys: Record<DemoChain, string> = { base: ChainKeys.BASE_MAINNET, stellar: ChainKeys.STELLAR_MAINNET, solana: ChainKeys.SOLANA_MAINNET, sui: ChainKeys.SUI_MAINNET, sonic: ChainKeys.SONIC_MAINNET };
+    const keys: Record<DemoChain, string> = { base: ChainKeys.BASE_MAINNET, arbitrum: ChainKeys.ARBITRUM_MAINNET, stellar: ChainKeys.STELLAR_MAINNET, solana: ChainKeys.SOLANA_MAINNET, sui: ChainKeys.SUI_MAINNET, sonic: ChainKeys.SONIC_MAINNET };
     const problems = checkAgainstSodax((t) => sodax.config.findSupportedTokenBySymbol(keys[t.chain] as typeof ChainKeys.BASE_MAINNET, t.symbol));
     expect([...problems.entries()]).toEqual([]);
     // Sodax lists no EURC on Solana or Sui.
     expect(sodax.config.findSupportedTokenBySymbol(ChainKeys.SOLANA_MAINNET, 'EURC')).toBeUndefined();
     expect(sodax.config.findSupportedTokenBySymbol(ChainKeys.SUI_MAINNET, 'EURC')).toBeUndefined();
+    // Nor on Arbitrum.
+    expect(sodax.config.findSupportedTokenBySymbol(ChainKeys.ARBITRUM_MAINNET, 'EURC')).toBeUndefined();
   });
 
   it('reports a token Sodax doesn’t list, a different address and different decimals', () => {
@@ -150,6 +167,12 @@ describe('isBridgePair', () => {
   it('is false on one chain', () => {
     expect(isBridgePair(t('base:USDC'), t('base:USDC'))).toBe(false);
     expect(isBridgePair(t('solana:USDC'), t('solana:USDC'))).toBe(false);
+  });
+
+  it('is true for USDT ⇄ USDT across chains (the route table offers it only once Journear lists USDT)', () => {
+    expect(isBridgePair(t('base:USDT'), t('arbitrum:USDT'))).toBe(true);
+    expect(isBridgePair(t('sonic:USDT'), t('base:USDT'))).toBe(true);
+    expect(isBridgePair(t('base:USDT'), t('sonic:USDC'))).toBe(false);
   });
 
   it('is true for USDC to and from Solana and Sui (the route table decides which bridges are offered)', () => {

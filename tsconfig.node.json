@@ -14,12 +14,15 @@
       "vite/client"
     ],
     "strict": true,
+    "allowJs": true,
+    "checkJs": true,
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true,
     "noEmit": true,
     "jsx": "react-jsx"
   },
   "include": [
+    "scripts",
     "server",
     "test",
     "vite.config.ts",

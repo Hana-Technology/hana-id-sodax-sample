@@ -5,10 +5,12 @@
   "description": "Journear Passport offered as one more wallet inside Sodax's wallet kit, switched on per partner (a worked example).",
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.12"
   },
+  "packageManager": "npm@10.9.0",
   "scripts": {
     "postinstall": "patch-package --error-on-fail --error-on-warn",
+    "setup": "node ../../scripts/setup.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
@@ -62,5 +64,22 @@
     "valibot@<1.2.0": "1.5.0",
     "ws@^7.0.0": "7.5.14",
     "ws@^8.0.0": "8.23.0"
+  },
+  "allowScripts": {
+    "bigint-buffer": false,
+    "blake-hash": false,
+    "bufferutil": false,
+    "core-js": false,
+    "core-js-pure": false,
+    "esbuild": false,
+    "keccak": false,
+    "protobufjs": false,
+    "secp256k1": false,
+    "tiny-secp256k1": false,
+    "utf-8-validate": false,
+    "usb": false,
+    "workerd": false,
+    "@stellar/stellar-sdk": false,
+    "fsevents": false
   }
 }

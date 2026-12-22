@@ -153,7 +153,7 @@ describe('the approval before a swap from Sonic', () => {
     expect(built.ok).toBe(true);
     expect(sodax.swaps.createIntent).toHaveBeenCalledTimes(1);
     if (!built.ok) return;
-    await sendSwap(built.swap, { base: fakeWallet(), sonic: wallet, stellar: {} as SwapWallets['stellar'] });
+    await sendSwap(built.swap, { base: fakeWallet(), sonic: wallet, arbitrum: fakeWallet(), stellar: {} as SwapWallets['stellar'] });
     expect(wallet.sent.map((x) => x.data)).toEqual([APPROVE_USDT.data, '0xintent']);
   });
 
@@ -213,7 +213,7 @@ describe('a swap to Sonic from Base', () => {
     await expect(checkApproval(swapArgs('base:ETH', 'sonic:USDC'))).resolves.toEqual({ ok: true, needed: false });
     const base = fakeWallet();
     const sonic = fakeWallet();
-    await sendSwap({ chain: 'base', tx: intentTx }, { base, sonic, stellar: {} as SwapWallets['stellar'] });
+    await sendSwap({ chain: 'base', tx: intentTx }, { base, sonic, arbitrum: fakeWallet(), stellar: {} as SwapWallets['stellar'] });
     expect(base.sent).toHaveLength(1);
     expect(sonic.sent).toHaveLength(0);
   });
@@ -250,11 +250,11 @@ describe('no partner fee, a 10-minute deadline, an unpadded gas limit', () => {
 
   it('sends Sodax’s transaction on Sonic exactly as built, with no gas limit added', async () => {
     const sonic = fakeWallet();
-    await sendSwap({ chain: 'sonic', tx: intentTx }, { base: fakeWallet(), sonic, stellar: {} as SwapWallets['stellar'] });
+    await sendSwap({ chain: 'sonic', tx: intentTx }, { base: fakeWallet(), sonic, arbitrum: fakeWallet(), stellar: {} as SwapWallets['stellar'] });
     expect(sonic.sent).toEqual([intentTx]);
     expect(sonic.sent[0]).not.toHaveProperty('gas');
     expect(sonic.sent[0]).not.toHaveProperty('gasLimit');
-    expect(() => evmWallet('stellar', { base: fakeWallet(), sonic })).toThrow();
+    expect(() => evmWallet('stellar', { base: fakeWallet(), arbitrum: fakeWallet(), sonic })).toThrow();
   });
 });
 
@@ -306,8 +306,8 @@ describe('balances on Sonic', () => {
     const empty = { amounts: new Map<string, bigint>() };
     const stellar = ok({ balances: new Map(), spendableXlm: 0n } as never);
     const sonic = ok({ amounts: new Map([['sonic:S', 4n * 10n ** 18n], ['sonic:wS', 4n * 10n ** 18n], ['sonic:WETH', 10n ** 15n]]) });
-    expect(totalUsd({ prices, base: ok(empty), stellar, sonic: { status: 'loading' } })).toBeUndefined();
-    expect(totalUsd({ prices, base: ok(empty), stellar, sonic })).toBeCloseTo(0.1 + 0.1 + 3, 6);
+    expect(totalUsd({ prices, base: ok(empty), arbitrum: ok(empty), stellar, sonic: { status: 'loading' } })).toBeUndefined();
+    expect(totalUsd({ prices, base: ok(empty), arbitrum: ok(empty), stellar, sonic })).toBeCloseTo(0.1 + 0.1 + 3, 6);
   });
 
   it('keeps 2 S back for gas, and values wS at S and Sonic’s fee in S with Journear’s prices', () => {
@@ -378,7 +378,7 @@ describe('the USDC bridge, both ways', () => {
     expect(sodax.bridge.createBridgeIntent).not.toHaveBeenCalled();
     const built = await buildBridge(a);
     if (!built.ok) throw new Error('expected a build');
-    const hash = await sendSwap(built.bridge, { base: fakeWallet(), sonic, stellar: {} as SwapWallets['stellar'] });
+    const hash = await sendSwap(built.bridge, { base: fakeWallet(), sonic, arbitrum: fakeWallet(), stellar: {} as SwapWallets['stellar'] });
     expect(sonic.sent.map((x) => x.data)).toEqual([APPROVE_ROUTER.data, '0xroute']);
     expect(txUrl(built.bridge.chain, hash)).toBe(`https://sonicscan.org/tx/${hash}`);
   });
@@ -391,7 +391,7 @@ describe('the USDC bridge, both ways', () => {
     if (!built.ok) throw new Error('expected a build');
     const base = fakeWallet();
     const sonic = fakeWallet();
-    const hash = await sendSwap(built.bridge, { base, sonic, stellar: {} as SwapWallets['stellar'] });
+    const hash = await sendSwap(built.bridge, { base, sonic, arbitrum: fakeWallet(), stellar: {} as SwapWallets['stellar'] });
     expect(base.sent).toHaveLength(1);
     expect(sonic.sent).toHaveLength(0);
     expect(txUrl(built.bridge.chain, hash)).toBe(`https://basescan.org/tx/${hash}`);
@@ -409,9 +409,13 @@ describe('the USDC bridge, both ways', () => {
     // The approval comes first, then the build.
     expect(sendStepLine({ built: true, approvalPending: true, signsHere: true, flow: 'bridge', token: t('sonic:USDC'), capText: '$9.99' })).toBe('Approve USDC first (step 2).');
     expect(sendStepLine({ built: false, approvalPending: false, signsHere: null, flow: 'bridge', token: t('sonic:USDC'), capText: '$9.99' })).toBe('Build the bridge first.');
+    // A Sonic ERC-20 on an SDK without 146: the refusal, not “Approve first”.
+    expect(sendStepLine({ built: true, approvalPending: true, signsHere: false, flow: 'bridge', token: t('sonic:USDT'), capText: '$9.99' })).toBe(
+      'Journear will refuse this before signing: its mainnet demo doesn’t sign on Sonic for this app.',
+    );
   });
 
-  it('carries USDC only: USDT on Sonic isn’t bridged yet (D1214 adds it)', async () => {
+  it('bridges a symbol only into the same symbol: Sonic’s USDT to Base’s USDC is no bridge', async () => {
     await expect(buildBridge(bridgeArgs('sonic:USDT', 'base:USDC', 1_000_000n))).resolves.toMatchObject({ ok: false, code: 'NOT_BRIDGEABLE' });
   });
 });

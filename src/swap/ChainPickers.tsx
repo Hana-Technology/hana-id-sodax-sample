@@ -11,10 +11,23 @@ import { destinationChains, sourceChains } from './routes';
  */
 export const PICKER_LABELS = { source: 'From', destination: 'To' } as const;
 
-export function ChainPickers({ pair, disabled, onPick, chains = PAGE_CHAINS }: { pair: PickedPair; disabled: boolean; onPick(p: PickedPair): void; chains?: readonly DemoChain[] }) {
-  const sources = sourceChains(chains);
-  const destinations = destinationChains(pair.from.chain, chains);
-  const twoWay = sources.every((c) => destinationChains(c, chains).length === 1);
+export function ChainPickers({
+  pair,
+  disabled,
+  onPick,
+  chains = PAGE_CHAINS,
+  open = [],
+}: {
+  pair: PickedPair;
+  disabled: boolean;
+  onPick(p: PickedPair): void;
+  chains?: readonly DemoChain[];
+  /** The route gates open now (routes.ts USDT_GATE): a gated route's networks are listed only once it is open. */
+  open?: readonly string[];
+}) {
+  const sources = sourceChains(chains, open);
+  const destinations = destinationChains(pair.from.chain, chains, open);
+  const twoWay = sources.every((c) => destinationChains(c, chains, open).length === 1);
   const pick = (next: PickedPair) => {
     if (next.from.id !== pair.from.id || next.to.id !== pair.to.id) onPick(next);
   };
@@ -22,16 +35,16 @@ export function ChainPickers({ pair, disabled, onPick, chains = PAGE_CHAINS }: {
     return (
       <div className="seg" role="group" aria-label="Direction">
         {sources.map((c) => (
-          <button key={c} type="button" aria-pressed={pair.from.chain === c} disabled={disabled} onClick={() => c !== pair.from.chain && pick(pickSource(pair, c, chains))}>
-            {`${CHAIN_NAMES[c]} → ${CHAIN_NAMES[destinationChains(c, chains)[0]!]}`}
+          <button key={c} type="button" aria-pressed={pair.from.chain === c} disabled={disabled} onClick={() => c !== pair.from.chain && pick(pickSource(pair, c, chains, open))}>
+            {`${CHAIN_NAMES[c]} → ${CHAIN_NAMES[destinationChains(c, chains, open)[0]!]}`}
           </button>
         ))}
       </div>
     );
   return (
     <>
-      <ChainSeg label={PICKER_LABELS.source} chains={sources} value={pair.from.chain} disabled={disabled} onPick={(c) => pick(pickSource(pair, c, chains))} />
-      <ChainSeg label={PICKER_LABELS.destination} chains={destinations} value={pair.to.chain} disabled={disabled} onPick={(c) => pick(pickDestination(pair, c, chains))} />
+      <ChainSeg label={PICKER_LABELS.source} chains={sources} value={pair.from.chain} disabled={disabled} onPick={(c) => pick(pickSource(pair, c, chains, open))} />
+      <ChainSeg label={PICKER_LABELS.destination} chains={destinations} value={pair.to.chain} disabled={disabled} onPick={(c) => pick(pickDestination(pair, c, chains, open))} />
     </>
   );
 }

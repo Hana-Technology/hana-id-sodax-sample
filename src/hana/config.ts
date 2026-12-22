@@ -1,5 +1,6 @@
 // Everything Hana needs to start, in one place: the publishable key and environment from .env.local, and the chains
 // this app signs on. See docs/integration.md section 3 ("Create the client").
+import { isPublishableKey } from '@hana-id/core';
 import { HANA_ENVIRONMENTS, type HanaConfig } from '@hana-id/web';
 
 export const BASE_SEPOLIA = {
@@ -17,6 +18,17 @@ export const BASE_MAINNET = {
   name: 'Base',
   rpcUrl: import.meta.env.VITE_BASE_RPC || 'https://mainnet.base.org',
   explorer: 'https://basescan.org',
+} as const;
+
+// Arbitrum One (42161), for the Sodax steps as Base: Journear's demo signs on it as on Base, and only when
+// `hana.mainnetDemo.evmChains` lists 42161, which Journear tells SDK 0.9.0 and later only (this page is on 0.8.0, so
+// until the SDK moves, the page says Journear will refuse before the click). Offchain Labs' public RPC: the one Sodax's
+// own config uses, and the one Journear's approval window reads Arbitrum balances from.
+export const ARBITRUM_MAINNET = {
+  id: 42161,
+  name: 'Arbitrum',
+  rpcUrl: import.meta.env.VITE_ARBITRUM_RPC || 'https://arb1.arbitrum.io/rpc',
+  explorer: 'https://arbiscan.io',
 } as const;
 
 // Stellar mainnet ("pubnet"), where Sodax's Stellar spoke lives. Hana's Sodax Stellar provider signs for it by passing
@@ -116,6 +128,7 @@ export function buildConfig(env: Pick<ImportMetaEnv, 'VITE_HANA_PUBLISHABLE_KEY'
       chains: [
         { id: BASE_SEPOLIA.id, rpcUrl: BASE_SEPOLIA.rpcUrl },
         { id: BASE_MAINNET.id, rpcUrl: BASE_MAINNET.rpcUrl },
+        { id: ARBITRUM_MAINNET.id, rpcUrl: ARBITRUM_MAINNET.rpcUrl },
         { id: SONIC_MAINNET.id, rpcUrl: SONIC_MAINNET.rpcUrl },
       ],
       defaultChainId: BASE_SEPOLIA.id,
@@ -127,7 +140,9 @@ export function buildConfig(env: Pick<ImportMetaEnv, 'VITE_HANA_PUBLISHABLE_KEY'
   };
   let problem: ConfigProblem | null = null;
   if (!publishableKey || publishableKey === 'pk_test_replace_me') problem = { kind: 'missing_key' };
-  else if (!/^pk_(test|live)_[A-Za-z0-9]+$/.test(publishableKey)) problem = { kind: 'bad_key' };
+  // The SDK's own rule (pk_test_ or pk_live_, then 16 to 64 base58 characters), so a mistyped key gets this page's
+  // setup screen rather than the SDK's start-up error.
+  else if (!isPublishableKey(publishableKey)) problem = { kind: 'bad_key' };
   else if (!(HANA_ENVIRONMENTS as readonly string[]).includes(environment)) problem = { kind: 'unknown_env', env: environment };
   return { hana, problem };
 }

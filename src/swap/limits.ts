@@ -24,9 +24,11 @@ export const SODAX_TOO_LOW_CODE = '-23';
 
 /**
  * Gas kept back by the max helper, and the most the page assumes a transaction's fee can cost when it values one the
- * way Hana does: ample for an approval and a swap on Base, a Soroban call on Stellar, a Sodax deposit on Solana or Sui.
+ * way Hana does: ample for an approval and a swap on Base or Arbitrum, a Soroban call on Stellar, a Sodax deposit on Solana or Sui.
  * The SDK fills gas and fees when it sends, so the exact fee isn't known before the click.
  *
+ * - Arbitrum: 0.00005 ETH, as Base: Arbitrum's fees (its L2 gas plus the L1 data part) for an approval or a Sodax
+ *   deposit are a small fraction of it.
  * - Solana: 0.002 SOL covers the 5,000-lamport signature fee and a priority fee many times over. A wallet's SOL also
  *   can't drop below the rent-exempt minimum (0.00089088 SOL) without going to 0, and the readers take that off
  *   first (src/balances/solana.ts `spendableSol`), so this reserve is for the fee alone.
@@ -36,6 +38,7 @@ export const SODAX_TOO_LOW_CODE = '-23';
  */
 export const GAS_RESERVE: Record<DemoChain, bigint> = {
   base: 50_000_000_000_000n, // 0.00005 ETH
+  arbitrum: 50_000_000_000_000n, // 0.00005 ETH
   stellar: 5_000_000n, // 0.5 XLM, on top of the account's locked reserve
   solana: 2_000_000n, // 0.002 SOL (lamports)
   sui: 50_000_000n, // 0.05 SUI (MIST)

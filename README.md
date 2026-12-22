@@ -1,8 +1,21 @@
 # Journear Passport × Sodax integration sample
 
+## Quick start (5 minutes)
+
+You need Node 22.12+ (`nvm use`) and the key and app ID Journear sent you.
+
+```sh
+npm run setup -- --key pk_test_… --app app_…   # writes .env.local, installs
+npm start                                       # page and backend; Ctrl-C stops both
+```
+
+Open http://localhost:5173. The wallet-kit example: the same `npm run setup -- --key pk_test_…` in
+[`examples/sodax-wallet-kit/`](examples/sodax-wallet-kit/), then `npm run dev`.
+
 A small web app that shows, step by step, how a partner adds **Journear Passport** (embedded wallets from a Google or email
-sign-in) to their own app and uses those wallets with the **Sodax SDK**: a cross-chain swap between Base, Stellar and Sonic,
-any way round, from one of the user's Journear wallets to another, and, for USDC, Sodax's 1:1 stablecoin bridge. Since SDK
+sign-in) to their own app and uses those wallets with the **Sodax SDK**: a cross-chain swap between Base, Arbitrum, Stellar
+and Sonic, any way round, from one of the user's Journear wallets to another, and, for USDC, Sodax's 1:1 stablecoin bridge
+(and for USDT between Base, Arbitrum and Sonic, once Journear lists it: [below](#the-usdt-bridge)). Since SDK
 0.4.0 it also shows the user's **NEAR** account on testnet: a guestbook write that needs no NEAR (Journear's relayer
 pays the fee) and a NEP-413 signature.
 
@@ -16,8 +29,8 @@ the tarballs Journear hands over, and only what Journear's partner documentation
 | 3 | Sign | `personal_sign`, a Base Sepolia transaction (`eth_signTransaction`, optional broadcast), a Stellar message, each through Journear's approval window; "Check in with no network fee" (`hana.evm`, SDK 0.5.0) only when Journear offers it ([below](#check-in-with-no-network-fee)) |
 | 4 | Identity token | `useIdentityToken()`, its claims (decoded for display), "Share my email" (`useEmailSharing()`, the `email` claim), and a backend (`server/`) that verifies it (a build with no backend shows a note instead) |
 | 5 | NEAR | The user's NEAR testnet account (`hana.near`, SDK 0.4.0); "Write with no NEAR" to a guestbook (`hana.near.activate`, a NEP-366 delegate action, `signDelegateAction`, `relay`) and its latest messages; a NEP-413 message (`signMessage`), checked locally. Testnet only ([below](#near-step-5)) |
-| 6 | Balances | ETH, USDC, EURC on Base, S, wS, USDC, USDT, WETH on Sonic and XLM, USDC, EURC on Stellar (mainnet), USD values, Stellar trustlines and "Add USDC trustline" |
-| 7 | Sodax swap | Between Base, Stellar and Sonic, any way round (pick the source and the destination): live quote, "Max" from Journear's own prices, ERC-20 approval, the built intent, Journear's signature, Sodax's status, and the balances updating when the output lands. For USDC ⇄ USDC, a Bridge/Swap switch (Bridge by default): "you receive exactly X (1:1)" and Sodax's available limit |
+| 6 | Balances | ETH, USDC, EURC, USDT on Base, ETH, USDC, USDT on Arbitrum, S, wS, USDC, USDT, WETH on Sonic and XLM, USDC, EURC on Stellar (mainnet), USD values, Stellar trustlines and "Add USDC trustline" |
+| 7 | Sodax swap | Between Base, Arbitrum, Stellar and Sonic, any way round (pick the source and the destination): live quote, "Max" from Journear's own prices, ERC-20 approval, the built intent, Journear's signature, Sodax's status, and the balances updating when the output lands. For USDC ⇄ USDC, a Bridge/Swap switch (Bridge by default): "you receive exactly X (1:1)" and Sodax's available limit; USDT ⇄ USDT is a bridge only, shown once Journear lists USDT |
 
 Every action sits next to the code that runs it, and the SDK calls live in small modules you can lift into your own
 app: `src/hana/` (Journear, NEAR in `src/hana/near.ts`), `src/identity/` and `server/` (identity token),
@@ -34,13 +47,14 @@ uses `http://localhost:5173` (the address the test app allows), so run one of th
 > `hana-id-*` hosts.
 
 > **Test networks, plus one capped mainnet demo.** Journear's test keys (`pk_test_…`) come from the NEAR testnet MPC and
-> are disposable until Journear's address freeze. Sodax has no testnet, so steps 6 and 7 use **Base and Stellar mainnet**
-> under Journear's sandbox "mainnet demo" exception (below, on for this sample's app): real funds on test custody.
+> are disposable until Journear's address freeze. Sodax has no testnet, so steps 6 and 7 use **Base, Arbitrum and Stellar mainnet**
+> under Journear's sandbox "mainnet demo" exception (below). It is off by default; Journear switches it on for your test
+> app during the pilot: real funds on test custody.
 > Keep less than $10 in the wallet.
 
 ## Prerequisites
 
-- Node 22 or later and npm.
+- Node 22.12 or later and npm.
 - Chrome, Edge, Firefox or Safari (recent versions), with pop-ups allowed for `http://localhost:5173`.
 - A Journear test app on `sandbox-dev` (Journear creates it for you, below) whose allowed origins include
   `http://localhost:5173`.
@@ -51,7 +65,8 @@ uses `http://localhost:5173` (the address the test app allows), so run one of th
 
 Journear's partner guide is `docs/integration.md` (Journear sends it with the SDK): section 1 covers this, section 5 the
 origins and section 6 the Google client. During the pilot **Journear creates your organisation, registers your scope on
-chain and creates your test app**; you don't create them in the portal yourself.
+chain, creates your test app and does the console setup**, then sends you a filled-in `.env.local`; you don't do these in
+the portal yourself.
 
 > **Google sign-in on sandbox-dev works only for Journear's test users.** Journear's shared Google login runs on a Google
 > consent screen in testing mode, so Google lets through only the Google accounts Journear has added as test users.
@@ -75,7 +90,8 @@ chain and creates your test app**; you don't create them in the portal yourself.
    address only, and expires after 7 days). This comes first: Journear can register your scope only once your owners have
    accepted, because their Google accounts become its **on-chain owners**. Later, sign in at the portal for sandbox-dev,
    <https://hana-id-console-sandbox-dev.tingtc.workers.dev>, with **Sign in with Google**.
-3. **Journear registers your scope and creates the test app**, then sends you:
+3. **Journear registers your scope, creates the test app and does its console setup**, then sends you:
+   - a filled-in **`.env.local`** with the next two values;
    - its **publishable key**, `pk_test_…`: public by design, it ships in your page;
    - its **app id**, `app_…`: your backend checks identity tokens against it;
    - the SDK tarballs with their checksums ([below](#the-journear-sdk-in-vendor)) and the partner guide.
@@ -112,7 +128,7 @@ the port rather than letting Vite pick 5174.
 ## Install and run
 
 ```sh
-cp .env.example .env.local      # then put your pk_test_ key (and app id) in it
+cp .env.example .env.local      # then put your pk_test_ key (and app id) in it, or use the .env.local Journear sent
 npm install                     # installs the Journear SDK from vendor/*.tgz
 npm run dev                     # http://localhost:5173
 npm run server                  # second terminal: the identity token backend on 127.0.0.1:8787
@@ -126,7 +142,11 @@ npm test                        # unit tests (no network): config, errors, which
                                 # which limits have their own message, Support ID,
                                 # token decoding, the backend, the page with and without a backend (VITE_HAS_BACKEND),
                                 # amount formatting, the cap, "Max" (Journear's prices) and over-cap helpers, the token list,
-                                # Horizon parsing,
+                                # Horizon parsing, the route table and the network pickers, Arbitrum (balances,
+                                # swaps from it, the USDC bridge to and from Sonic with the router-wallet approval),
+                                # the USDT bridge's gate (shown only when Journear's listing has it) and its hub calls,
+                                # the Sodax page's form rendered with the gate open and shut (a closed pair resets),
+                                # the approval and send steps on a chain Journear's demo doesn't sign on,
                                 # the check that a built swap or bridge belongs to the signed-in wallets, the mainnet
                                 # demo state and the plain-language mainnet refusals, the bridge (pairs, default and
                                 # switch, limits and decimals, submit and status with a mocked Sodax), the tracker's
@@ -149,6 +169,7 @@ npm run build                   # production build into dist/
 | `VITE_HANA_ENVIRONMENT` | page | `sandbox-dev` (NEAR testnet), the environment this sample uses (`HANA_ENVIRONMENTS` lists what SDK 0.8.0 ships: `sandbox-dev` only) |
 | `VITE_BASE_SEPOLIA_RPC` | page | Optional: your own Base Sepolia RPC (default `https://sepolia.base.org`) |
 | `VITE_BASE_RPC` | page | Optional: your own Base mainnet RPC (default `https://mainnet.base.org`) |
+| `VITE_ARBITRUM_RPC` | page | Optional: your own Arbitrum One RPC (default `https://arb1.arbitrum.io/rpc`, Offchain Labs' public one, as in Sodax's config) |
 | `VITE_SONIC_RPC` | page | Optional: your own Sonic mainnet RPC (default `https://rpc.soniclabs.com`) |
 | `VITE_STELLAR_HORIZON` | page | Optional: your own Stellar mainnet Horizon (default `https://horizon.stellar.org`) |
 | `VITE_STELLAR_SOROBAN_RPC` | page | Optional: your own Stellar mainnet Soroban RPC (default `https://rpc.ankr.com/stellar_soroban`, the one Sodax's config uses) |
@@ -199,7 +220,7 @@ seconds"), `path_disputed` or `consent_not_recorded`, `identity_unavailable` wit
 `src/hana/errors.ts` `describeError`). Journear's errors carry `error.userMessage`, a plain sentence the SDK works out
 from the code and `data.reason` alone, and `userMessageFor(code, data)` gives the same for an error a library rebuilt
 (the Journear code in `data.code`). The notices show it, except where the sample knows more: the long limits below
-(with the wait), a mainnet demo refusal (Journear's internal demo, which the SDK has no sentence for), and a reason the
+(with the wait), a mainnet demo refusal (which the SDK has no sentence for), and a reason the
 SDK words only by its code while the sample has a closer line (some NEAR relayer reasons, email sharing being off for
 the app, the vault's load reasons). An error that isn't Journear's (Sodax, an RPC) keeps the sample's own text. The
 sample matches only codes and reasons, never either text: both may be reworded.
@@ -533,7 +554,7 @@ app's scope, on **NEAR testnet**. It exists on chain only once something is sent
 
 **Testnet only, and gated.** Every NEAR call names `network: 'testnet'`, the guestbook must be a `.testnet` account
 (`nearTestnetConfig`), and the step shows nothing to sign unless the client's key is a test key (`client.testApp`).
-A test app's Journear refuses NEAR mainnet (4100 `mainnet_not_allowed`): Journear's mainnet demo covers Base and Stellar only,
+A test app's Journear refuses NEAR mainnet (4100 `mainnet_not_allowed`): Journear's mainnet demo covers Base, Arbitrum and Stellar only,
 never NEAR. The Sodax and Balances pages are untouched. There is no separate mainnet build of this sample: the hosted
 demo is the same build with the same test key, so the NEAR step there is on NEAR testnet like everywhere else. Never
 fund a test app's NEAR account on mainnet.
@@ -551,14 +572,17 @@ section 8 has it with `@near-js/transactions`) and `client.exportKey('near')`.
 
 ## The mainnet demo (steps 6 and 7)
 
-Sodax runs on **mainnet only**: its hub is Sonic mainnet and every spoke (Base, Stellar, …) is a mainnet deployment.
+Sodax runs on **mainnet only**: its hub is Sonic mainnet and every spoke (Base, Arbitrum, Stellar, …) is a mainnet deployment.
 There is no Sodax testnet. A test app's Journear keys, on the other hand, sign for test networks only. To show a real
-swap anyway, Journear runs a **sandbox-only "mainnet demo"** exception, which Journear staff turn on per app (it is on for
-this sample's app on `sandbox-dev`; partner apps can't get it, and it doesn't exist in production). Under it
+swap anyway, Journear runs a **sandbox-only "mainnet demo"** exception, which Journear staff turn on per test app (off by
+default; on for Journear's hosted demo and, during the pilot, for your app on `sandbox-dev`; you can't set it in the
+portal, and it doesn't exist in production). Under it
 (`docs/integration.md` section 12):
 
-- Journear signs on **Base (8453)** and **Stellar's public network** for that app, every request through Journear's window,
-  never auto-approved;
+- Journear signs on **Base (8453)** and **Stellar's public network** for that app, and on **Arbitrum (42161)** for SDK 0.9.0
+  and later (this app is on 0.8.0, so the page says Journear will refuse on Arbitrum until the SDK moves; see
+  [Arbitrum](#arbitrum-42161)), and on **Sonic (146)** under its own switch for SDK 0.10.0 and later; every request
+  through Journear's window, never auto-approved;
 - each transaction may move **at most $9.99, fee included**, valued by Journear with its own, deliberately high prices for
   ETH, XLM, USDC and EURC (not the page's price source);
 - Journear's window shows a red banner, **"Real funds, test custody: these funds may be lost"**, the request's value and
@@ -639,10 +663,10 @@ nothing moves (the swap flow above still works).
 9. On Sodax swap, choose **USDC** on both sides, either direction: the switch appears, on **Bridge**. Check "you receive
    exactly" and "Sodax can bridge up to".
 10. Type an amount, or press **Max** (the most Journear's limit lets through, never more than Sodax's limit).
-11. **Build bridge**. From Base or Sonic, approve USDC in Journear's window first if the allowance is short; from Stellar
-    there is no approval. To Stellar, the USDC trustline has to exist (the balances panel adds it).
-    Sonic works both ways, to and from Base or Stellar, once Journear signs on Sonic (SDK 0.10.0); before that the page
-    says Journear will refuse.
+11. **Build bridge**. From Base, Arbitrum or Sonic, approve USDC in Journear's window first if the allowance is short;
+    from Stellar there is no approval. To Stellar, the USDC trustline has to exist (the balances panel adds it).
+    Sonic works both ways, to and from Base, Arbitrum or Stellar, once Journear signs on Sonic (SDK 0.10.0); Arbitrum
+    once Journear signs on it (SDK 0.9.0). Before that the page says Journear will refuse.
 12. **Bridge with Journear** and approve. The page hands it to Sodax and shows "Relaying", then "Settled on Sodax's hub".
 13. Keep watching: only the destination balance going up ends it, usually within a few minutes. **New bridge** resets.
 
@@ -686,18 +710,20 @@ check and simulation before it signs, so Journear's window would open outside th
 
 ### The bridge (USDC ⇄ USDC)
 
-Sodax's bridge carries USDC between Base, Stellar and Sonic through a shared vault on its hub: 1:1 after the decimals change,
-no solver, no slippage, no deadline and no $1 minimum. Only USDC qualifies among this sample's tokens: EURC has a separate
-vault per chain, so EURC pairs are swap-only (`src/tokens.ts` `isBridgePair`, with `sodax.bridge.isBridgeable` deciding).
+Sodax's bridge carries USDC between Base, Arbitrum, Stellar and Sonic through a shared vault on its hub: 1:1 after the
+decimals change, no solver, no slippage, no deadline and no $1 minimum. USDC qualifies among this sample's tokens, and
+USDT between Base, Arbitrum and Sonic once Journear lists it ([below](#the-usdt-bridge)): EURC has a separate vault per
+chain, so EURC pairs are swap-only (`src/tokens.ts` `isBridgePair`, with `sodax.bridge.isBridgeable` deciding).
 
 - **Mode** (`src/swap/flow.ts`): a Bridge/Swap switch appears only for USDC ⇄ USDC, on Bridge by default. The user's choice
   lasts as long as the pair; another token or the opposite direction goes back to the default, and every other pair is
-  forced to Swap. The mode is part of the key that throws away a built transaction.
+  forced to Swap, but a USDT bridge, which has no swap (`hasFlowChoice`). The mode is part of the key that throws away a
+  built transaction.
 - **Amount and limit** (`src/swap/limits.ts`): `bridgeOutput` is the 1:1 result (7 → 6 decimals rounds down). `bridgeLimit`
   (`src/sodax/bridge.ts`) reads `sodax.bridge.getBridgeableAmount`, once per pair and again when building, and
   `withinBridgeLimit` compares in the limit's own `decimals`. No limit read, no build.
-- **Approval** (`checkBridgeApproval`): USDC on Base gets the same ERC-20 approval flow as swaps (an earlier swap's
-  allowance counts). USDC on Sonic is approved for the user's own router wallet (`sodax.bridge.isAllowanceValid`, then
+- **Approval** (`checkBridgeApproval`): USDC on Base or Arbitrum gets the same ERC-20 approval flow as swaps, to Sodax's
+  asset manager on that chain (an earlier swap's allowance counts). USDC on Sonic is approved for the user's own router wallet (`sodax.bridge.isAllowanceValid`, then
   the approval, then the build; see Sonic below). A Stellar source needs none, and `sodax.bridge.approve` is never called for one: it would build a
   trustline. Bridging to Stellar keeps the swap's trustline blocker.
 - **Build** (`buildBridge`): `sodax.bridge.createBridgeIntent({ raw: true })`, before the click.
@@ -751,12 +777,11 @@ and Stellar, and the USDC bridge both ways. Sonic ⇄ Solana and Sonic ⇄ Sui a
     with no partner fee (`usdcBridgeTemplate`): approve and deposit into the sodaUSDC vault, withdraw the destination's
     hub asset at the 18-decimal amount, then the payout of exactly the amount the page shows. The vault, the hub asset
     manager and each network's USDC hub asset are pinned and held equal to the SDK's config by test.
-  - USDC only. **USDT** is decided (D1214: Base and Arbitrum USDT, with direct Base ⇄ Arbitrum moves) but not signed
-    by Journear yet; adding it is `'USDT'` in `BRIDGE_SYMBOLS` (`src/tokens.ts`), Base's USDT token, and its rows in
-    `src/swap/routes.ts`.
+  - USDT goes the same way through Sodax's USDT vault (`bridgeTemplate`), offered only once Journear lists it
+    ([below](#the-usdt-bridge)).
 - **Approvals read back**: before Journear is asked, the page decodes each approval Sodax built: exactly
   `approve(spender, amount)` on the input token from the user (0 for a reset), the spender being the Intents contract for
-  a Sonic swap, the router wallet for a Sonic bridge, the asset manager on Base (`approvalMismatch`). `isAllowanceValid`
+  a Sonic swap, the router wallet for a Sonic bridge, the asset manager on Base or Arbitrum (`approvalMismatch`). `isAllowanceValid`
   also checks that the receiving side is ready (a Stellar trustline, say), so it can ask for an approval that isn't
   strictly needed; it is still exact, so that costs one signature and nothing more.
 - **A swap sent on Sonic** after Sodax's backend doesn't take it: no relay (it is already on the hub). The page waits
@@ -772,6 +797,54 @@ and Stellar, and the USDC bridge both ways. Sonic ⇄ Solana and Sonic ⇄ Sui a
 Not confirmed live: Journear's vault signing on 146 (its Sonic switch-on, and hana-id's bridge pieces D1 and D3), the
 bridge both ways, the router's `route` and the reset against real chains, the Sonic fallback after a backend miss, and
 the timing of a Sonic payout.
+
+### Arbitrum (42161)
+
+Arbitrum is wired everywhere Base is, as Journear's demo treats it (hana-id core `mainnet-demo.ts`, piece F3: "Arbitrum
+signs exactly as Base does"): ETH and Circle's USDC (no EURC there).
+
+| Route | Journear's rule (hana-id core, `origin/next`) |
+|---|---|
+| Swaps Arbitrum ⇄ Base, Arbitrum ⇄ Stellar | Arbitrum signs as Base, under the same cap and checks, its deposits bound to the user's own hub wallet under relay 23 (`mainnet-demo-arbitrum.test.ts`: the SDK's Arbitrum swaps, "a Base swap to Arbitrum and a Stellar swap to Arbitrum") |
+| Swaps Arbitrum ⇄ Sonic | Under Sonic's switch: payouts on Sonic from Base, Arbitrum and Stellar; a swap from Sonic paying out on Arbitrum (`mainnet-demo-sonic.test.ts`, `sodax-sonic-payout.test.ts`) |
+| USDC bridge Arbitrum ⇄ Base, Arbitrum ⇄ Stellar | "The USDC bridge between any two of Base, Arbitrum and Stellar" (`mainnet-demo-arbitrum.test.ts`) |
+| USDC bridge Arbitrum ⇄ Sonic | Under Sonic's switch, once Sonic's USDC is off Journear's list awaiting the Tech Lead: a deposit on Arbitrum to the user on Sonic; from Sonic, the approval of the user's own router wallet, then `route` (`mainnet-demo-sonic-bridge.test.ts`) |
+| USDT bridge Arbitrum ⇄ Base, Arbitrum ⇄ Sonic | [The USDT bridge](#the-usdt-bridge), below |
+
+Arbitrum ⇄ Solana and Arbitrum ⇄ Sui are left out (Journear signs Arbitrum → Solana or Sui payouts, but nothing new is
+added for Solana and Sui while they are paused).
+
+- **Config**: `evm.chains` gains `{ id: 42161, rpcUrl }` (`https://arb1.arbitrum.io/rpc`, the RPC in Sodax's own config and
+  the one Journear's window reads Arbitrum balances from, unless `VITE_ARBITRUM_RPC` is set); Sodax reads Arbitrum
+  through the same RPC, and Journear signs through `arbitrumMainnetProvider`.
+- **The SDK**: Journear names 42161 in `hana.mainnetDemo.evmChains` only to SDK 0.9.0 and later. This app stays on 0.8.0,
+  so the page offers the Arbitrum routes and says before the click that Journear will refuse a request that starts on
+  Arbitrum (`demoAllows`, the same gate as Sonic's); a swap or bridge to Arbitrum is signed on its source chain as
+  usual. Moving the SDK needs no change here.
+- **Approval**: USDC on Arbitrum is approved to Sodax's asset manager on Arbitrum (read from Sodax's config for that chain,
+  not Base's). ETH needs none. "Max" keeps 0.00005 ETH back for gas, as on Base.
+- **Balances and links**: an Arbitrum card (ETH, USDC, USDT by `balanceOf`), Arbiscan links.
+
+### The USDT bridge
+
+USDT moves through Sodax's USDT vault between Base, Arbitrum and Sonic, every way round, one move per request (D1214).
+Base's and Arbitrum's USDT are bridge-only in Journear's demo: no swap pays or receives them (`bridgeOnly` in
+`src/tokens.ts`), so a USDT ⇄ USDT pair is always a bridge with no Bridge/Swap switch. Sonic's USDT still swaps.
+
+**How it turns on, by itself.** The six USDT rows in `src/swap/routes.ts` wait for one gate, `USDT_GATE`. The page opens
+it only when `usdtBridgeOpen` (`src/hana/mainnetDemo.ts`) reads all of these from the SDK at runtime:
+
+1. **Journear lists all three USDT tokens**: Sonic's, Base's and Arbitrum's are on the SDK's token list (`knownToken`
+   from `@hana-id/core`). Today all three are on Journear's list awaiting the Tech Lead, so none is there. Journear moves
+   each row to its token list once the issuer's page is checked, and signs USDT only when all three have moved.
+2. **The demo names Base, Arbitrum and Sonic** in `hana.mainnetDemo.evmChains` (the USDT bridge is read only under Sonic's
+   switch, SDK 0.10.0 and later).
+3. **The demo prices USDT**: `hana.mainnetDemo.prices.assets.USDT` (SDK 0.10.0 and later).
+
+Until then the USDT tokens on Base and Arbitrum are never in the "You pay" or "You receive" lists, so the bridge is never
+shown and then refused. When Journear ships an SDK with the three rows listed and its demo names the chains, the option
+appears with no code change here. If the gate closes again while a USDT pair is picked, the form goes back to its
+start. Journear's vault has the last word either way.
 
 ### What hasn't been confirmed live
 
@@ -804,7 +877,8 @@ A real partner does the same thing with a **live key** and none of the demo's li
 
 ## Tokens
 
-Each chain's gas token plus Circle's USDC and EURC (and on Sonic, wS, USDT and WETH too): Sodax lists them all as swap tokens
+Each chain's gas token plus Circle's USDC and EURC (no EURC on Arbitrum; on Sonic, wS, USDT and WETH too; and USDT on Base
+and Arbitrum, for the USDT bridge only): Sodax lists them all as swap tokens
 (`sodax.config.getSupportedSwapTokensByChainId`), and quotes route for every pair under $10. Sodax lists more (weETH,
 cbBTC, SODA, bnUSD, …); this sample keeps to the most familiar ones. `src/tokens.ts` holds them, and the swap page
 compares them with the config packaged in `@sodax/sdk` (`checkAgainstSodax`) and disables any token that disagrees.
@@ -814,10 +888,13 @@ compares them with the config packaged in `@sodax/sdk` (`checkAgainstSodax`) and
 | ETH | Base | native | Base's gas token; Sodax uses `0x000…000` |
 | USDC | Base | `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913` (6 decimals) | [Circle: USDC contract addresses](https://developers.circle.com/stablecoins/usdc-contract-addresses), on-chain `symbol()`/`decimals()`, Sodax config |
 | EURC | Base | `0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42` (6 decimals) | [Circle: EURC contract addresses](https://developers.circle.com/stablecoins/eurc-contract-addresses), on-chain, Sodax config |
+| USDT | Base | `0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2` (6 decimals; bridge only) | Journear's token list (awaiting the Tech Lead), Sodax config |
+| ETH | Arbitrum | native; Sodax uses `0x000…000` | Arbitrum's gas token |
+| USDC | Arbitrum | `0xaf88d065e77c8cC2239327C5EDb3A432268e5831` (6 decimals) | Circle's USDC list, Journear's token list and `MAINNET_DEMO`, Sodax config |
+| USDT | Arbitrum | `0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9` (6 decimals; bridge only; the contract calls itself "USD₮0") | Journear's token list (awaiting the Tech Lead), Sodax config |
 | XLM | Stellar | native; Sodax uses its asset contract `CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA` | Stellar's gas token; contract id computed from the native asset on pubnet |
 | USDC | Stellar | issuer `GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN`; asset contract `CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75` | Circle's USDC list, the issuer's [stellar.toml](https://www.centre.io/.well-known/stellar.toml), contract id computed from `USDC:GA5Z…` on pubnet, Sodax config |
 | EURC | Stellar | issuer `GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2`; asset contract `CDTKPWPLOURQA2SGTKTUQOWRCBZEORB4BWBOMJ3D3ZTQQSGE5F6JBQLV` | Circle's EURC list, [circle.com stellar.toml](https://www.circle.com/.well-known/stellar.toml), contract id computed, Sodax config |
-
 | S | Sonic | native; Sodax uses `0x000…000` (18 decimals) | Sonic's gas token |
 | wS | Sonic | `0x039e2fB66102314Ce7b64Ce5Ce3E5183bc94aD38` (18 decimals; priced as S) | Sodax config; on-chain `decimals()` (S6 plan 2.6) |
 | USDC | Sonic | `0x29219dd400f2Bf60E5a23d13Be72B486D4038894` (6 decimals) | Circle's USDC list, Sodax config, on-chain |

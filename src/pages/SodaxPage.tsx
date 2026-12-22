@@ -11,10 +11,10 @@ import { PreviewForm } from '../balances/PreviewForm';
 import { addressOn, amountOf, snapshotOf, useBalances, valueOf, type Balances, type WalletAddresses } from '../balances/useBalances';
 import { BASE_SEPOLIA } from '../hana/config';
 import { BUSY_MESSAGE, describeError, isBusy, usdNumber } from '../hana/errors';
-import { demoAllows, demoRules, sendStepLine } from '../hana/mainnetDemo';
+import { demoAllows, demoRefusalLine, demoRules, sendStepLine, usdtBridgeOpen } from '../hana/mainnetDemo';
 import { useProgress } from '../progress';
 import { bridgeLimit, buildBridge, checkBridgeApproval, checkBridgeBuiltFor, type BridgeBuildResult, type BridgeLimitResult, isBridgeStale } from '../sodax/bridge';
-import { baseMainnetProvider, baseSepoliaProvider, sonicMainnetProvider, stellarMainnetProvider } from '../sodax/providers';
+import { arbitrumMainnetProvider, baseMainnetProvider, baseSepoliaProvider, sonicMainnetProvider, stellarMainnetProvider } from '../sodax/providers';
 import {
   buildSwap,
   checkApproval,
@@ -34,7 +34,7 @@ import {
 } from '../sodax/swap';
 import { ChainPickers } from '../swap/ChainPickers';
 import { approvalText } from '../swap/approval';
-import { flowMode, keepChoice, pairKey, type FlowChoice, type FlowMode } from '../swap/flow';
+import { flowMode, hasFlowChoice, keepChoice, pairKey, pickPay, resetsPair, type FlowChoice, type FlowMode } from '../swap/flow';
 import {
   amountAfterRefusal,
   amountForUsd,
@@ -58,8 +58,8 @@ import {
 import { HandOffText } from '../swap/HandOff';
 import { bridgeStage } from '../swap/tracker';
 import { useSwapTracker, type Tracking } from '../swap/useSwapTracker';
-import { canBridge, payTokens, receiveTokens } from '../swap/routes';
-import { CHAIN_NAMES, isGasToken, tokenById, type DemoChain, type DemoToken } from '../tokens';
+import { canBridge, isOffered, payTokens, receiveTokensFor, USDT_GATE } from '../swap/routes';
+import { CHAIN_NAMES, isGasToken, PAGE_CHAINS, tokenById, type DemoChain, type DemoToken } from '../tokens';
 import { MainnetDemoStatus, RealFundsWarning, SigningError } from '../ui/MainnetNotices';
 import { BusyNotice, ErrorNotice, Notice } from '../ui/Notice';
 import { PageHead, Panel } from '../ui/Panel';
@@ -186,15 +186,18 @@ type LimitState = { key: string; status: 'loading' } | { key: string; status: 'd
 
 type Prepared = { flow: 'swap'; approval: ApprovalResult; build: BuildResult } | { flow: 'bridge'; approval: ApprovalResult; build: BridgeBuildResult };
 
-export function SodaxPage() {
+/** The pair the form opens on; tests pass another. */
+const START = { from: 'base:ETH', to: 'stellar:USDC' } as const;
+
+export function SodaxPage({ start = START }: { start?: { from: string; to: string } }) {
   const { client, status, addresses: hanaAddresses, supportId } = useHana();
   const { addresses, mode } = useDemoAddresses();
   const balances = useBalances(addresses);
   const tracker = useSwapTracker(balances);
   const { markDone } = useProgress();
 
-  const [fromId, setFromId] = useState('base:ETH');
-  const [toId, setToId] = useState('stellar:USDC');
+  const [fromId, setFromId] = useState<string>(start.from);
+  const [toId, setToId] = useState<string>(start.to);
   const [amountText, setAmountText] = useState('0.002');
   const from = tokenById(fromId);
   const to = tokenById(toId);
@@ -202,7 +205,8 @@ export function SodaxPage() {
   const amount = parseAmount(amountText, from.decimals);
   const validAmount = amount !== null && amount > 0n ? amount : null;
 
-  // Bridge or swap: USDC ⇄ USDC starts on Bridge, every other pair is a swap, and the choice lasts as long as the pair.
+  // Bridge or swap: USDC ⇄ USDC starts on Bridge, USDT ⇄ USDT is only ever a bridge, every other pair is a swap, and the
+  // choice lasts as long as the pair.
   const pairId = pairKey(from, to);
   const [choice, setChoice] = useState<FlowChoice | null>(null);
   if (keepChoice(choice, pairId) !== choice) setChoice(null);
@@ -220,7 +224,13 @@ export function SodaxPage() {
   const wallets = useMemo<(SwapWallets & { sepolia: ReturnType<typeof baseSepoliaProvider> }) | null>(
     () =>
       client
-        ? { base: baseMainnetProvider(client), stellar: stellarMainnetProvider(client), sonic: sonicMainnetProvider(client), sepolia: baseSepoliaProvider(client) }
+        ? {
+            base: baseMainnetProvider(client),
+            arbitrum: arbitrumMainnetProvider(client),
+            stellar: stellarMainnetProvider(client),
+            sonic: sonicMainnetProvider(client),
+            sepolia: baseSepoliaProvider(client),
+          }
         : null,
     [client],
   );
@@ -288,6 +298,21 @@ export function SodaxPage() {
   const capUsd = rules?.capUsd ?? DEFAULT_TX_CAP_USD;
   const capText = rules?.capText ?? `$${DEFAULT_TX_CAP_USD}`;
   const signsHere = demoAllows(demoView, from.chain);
+  // The route gates open now: the USDT bridge once Journear lists USDT, read from the SDK (no code change when it does).
+  const usdtOpen = usdtBridgeOpen(demoView);
+  const open = useMemo(() => (usdtOpen ? [USDT_GATE] : []), [usdtOpen]);
+  // Building and sending.
+  const prepare = useAction<Prepared>();
+  const approve = useAction<{ hash: string; ok: boolean; resetHash?: string }>();
+  const send = useAction<string>();
+  // A pair the page no longer offers (the USDT bridge closed again) goes back to the start, during render so it never
+  // shows; one being tracked, or with Journear's window open (approve or send), stays (Send off) until it is done.
+  const offered = isOffered(from, to, PAGE_CHAINS, open);
+  if (resetsPair(offered, tracker.tracking, send.running || approve.running)) {
+    setFromId(START.from);
+    setToId(START.to);
+    setAmountText('');
+  }
   // Hana's own numbers for this asset (hana.mainnetDemo.prices); null when the vault doesn't send them.
   const hana = demoView.demo ? hanaPricing(demoView.demo, from) : null;
 
@@ -315,10 +340,6 @@ export function SodaxPage() {
   const max = walletMax !== null && limitMax !== null && limitMax < walletMax ? limitMax : walletMax;
   const minHint = fromPrice !== undefined ? amountForUsd(SODAX_MIN_USD_HINT, from.decimals, fromPrice) : null;
 
-  // Building and sending.
-  const prepare = useAction<Prepared>();
-  const approve = useAction<{ hash: string; ok: boolean; resetHash?: string }>();
-  const send = useAction<string>();
   const [expired, setExpired] = useState(false);
   const [ownerProblem, setOwnerProblem] = useState<string | null>(null);
   const sent = tracker.tracking !== null;
@@ -402,7 +423,7 @@ export function SodaxPage() {
     void balances.refresh();
   };
 
-  const blockers = swapBlockers({ addresses, mode, balances, flow, from, to, validAmount, spendable, quoted, cap, capText, problems, limit: limit ?? null, limitRead });
+  const blockers = swapBlockers({ addresses, mode, balances, flow, from, to, offered, validAmount, spendable, quoted, cap, capText, problems, limit: limit ?? null, limitRead });
 
   // Hana refused the amount as over its cap: offer Hana's own max, or the amount scaled by Hana's value of it.
   const smallerAmount = (error: unknown): ReactNode => {
@@ -423,9 +444,9 @@ export function SodaxPage() {
   return (
     <>
       <PageHead title="Swap across chains with Sodax">
-        Sodax swaps between Base, Stellar and Sonic, any way round, from one of the user’s Journear wallets to another,
-        and bridges USDC between them 1:1. Sodax runs on mainnet only, so this moves real funds, kept under the per-transaction limit
-        of Journear’s mainnet demo.
+        Sodax swaps between Base, Arbitrum, Stellar and Sonic, any way round, from one of the user’s Journear wallets to
+        another, and bridges USDC between them 1:1{usdtOpen ? ', and USDT between Base, Arbitrum and Sonic' : ''}. Sodax runs on
+        mainnet only, so this moves real funds, kept under the per-transaction limit of Journear’s mainnet demo.
       </PageHead>
 
       <RealFundsWarning />
@@ -454,6 +475,7 @@ export function SodaxPage() {
         ) : null}
         <ChainPickers
           pair={pair}
+          open={open}
           disabled={sent}
           onPick={(p) => {
             setFromId(p.from.id);
@@ -465,27 +487,41 @@ export function SodaxPage() {
         <div className="swap-legs">
           <div className="field">
             <label htmlFor="from-token">You pay, on {CHAIN_NAMES[from.chain]}</label>
-            <TokenSelect id="from-token" tokens={payTokens(from.chain, to.chain)} value={fromId} problems={problems} disabled={sent} onChange={(id) => (setFromId(id), setAmountText(''))} />
+            <TokenSelect
+              id="from-token"
+              tokens={payTokens(from.chain, to.chain, PAGE_CHAINS, open)}
+              value={fromId}
+              problems={problems}
+              disabled={sent}
+              onChange={(id) => {
+                const p = pickPay(pair, tokenById(id), PAGE_CHAINS, open);
+                setFromId(p.from.id);
+                setToId(p.to.id);
+                setAmountText('');
+              }}
+            />
           </div>
           <span className="swap-arrow" aria-hidden>
             <ArrowRight size={18} />
           </span>
           <div className="field">
             <label htmlFor="to-token">You receive, on {CHAIN_NAMES[to.chain]}</label>
-            <TokenSelect id="to-token" tokens={receiveTokens(from.chain, to.chain)} value={toId} problems={problems} disabled={sent} onChange={setToId} />
+            <TokenSelect id="to-token" tokens={receiveTokensFor(from, to.chain, PAGE_CHAINS, open)} value={toId} problems={problems} disabled={sent} onChange={setToId} />
           </div>
         </div>
 
         {canBridge(from, to) ? (
           <div className="flow-switch">
-            <div className="seg" role="group" aria-label="Bridge or swap">
-              {(['bridge', 'swap'] as const).map((m) => (
-                <button key={m} type="button" aria-pressed={flow === m} disabled={sent} onClick={() => setChoice({ pair: pairId, mode: m })}>
-                  {m === 'bridge' ? 'Bridge' : 'Swap'}
-                </button>
-              ))}
-            </div>
-            <span className="muted small">{isBridge ? 'Exactly 1:1 through Sodax’s USDC vault, no slippage.' : 'A solver’s quote; the rate can differ from 1:1.'}</span>
+            {hasFlowChoice(from, to) ? (
+              <div className="seg" role="group" aria-label="Bridge or swap">
+                {(['bridge', 'swap'] as const).map((m) => (
+                  <button key={m} type="button" aria-pressed={flow === m} disabled={sent} onClick={() => setChoice({ pair: pairId, mode: m })}>
+                    {m === 'bridge' ? 'Bridge' : 'Swap'}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            <span className="muted small">{isBridge ? `Exactly 1:1 through Sodax’s ${from.symbol} vault, no slippage.` : 'A solver’s quote; the rate can differ from 1:1.'}</span>
           </div>
         ) : null}
 
@@ -551,8 +587,8 @@ export function SodaxPage() {
           <Notice tone="warn">
             <p>
               <strong>A failed bridge has no automatic refund.</strong> Unlike a swap, which returns the input if it expires
-              unfilled, a bridge that fails after it is sent (for example, the destination runs out of USDC or a call on
-              Sodax’s hub reverts) can leave the USDC on Sodax’s hub until someone moves it. To reach it, use your own key
+              unfilled, a bridge that fails after it is sent (for example, the destination runs out of {from.symbol} or a call on
+              Sodax’s hub reverts) can leave the {from.symbol} on Sodax’s hub until someone moves it. To reach it, use your own key
               (“Export private key” on the <a href={href('wallet')}>Wallet</a> page) or contact Journear support
               {supportId ? ` with your Support ID (${supportId})` : ' with your Support ID'} and the transaction link. Journear’s{' '}
               {capText} limit per transaction applies to every bridge, so that is the most one bridge can put at risk here.
@@ -603,7 +639,9 @@ export function SodaxPage() {
               state={approval?.ok && !approval.needed ? 'done' : approval?.ok && approval.needed ? (approve.state.status === 'error' ? 'error' : 'now') : 'todo'}
               title={`Allow Sodax to move your ${from.symbol}`}
             >
-              {approval?.ok && approval.needed ? (
+              {signsHere === false ? (
+                demoRefusalLine(from.chain)
+              ) : approval?.ok && approval.needed ? (
                 <>
                   {approvalText(from, flow, !!approval.resetTx)}
                   <div className="actions">
@@ -715,7 +753,7 @@ export function SodaxPage() {
                   <button
                     type="button"
                     className="btn btn-primary"
-                    disabled={!built || !wallets || mode !== 'hana' || approvalPending || send.running || sent}
+                    disabled={!built || !wallets || mode !== 'hana' || approvalPending || send.running || sent || !offered || signsHere === false}
                     onClick={() => {
                       if (!built || !wallets) return;
                       // Only ever send what was built for the signed-in user's own two wallets.
@@ -757,7 +795,7 @@ export function SodaxPage() {
                 ) : null}
               </>
             )}
-            {send.state.status === 'error' ? <SigningError error={send.state.error} chain={from.chain} flow={flow} action={smallerAmount(send.state.error)} /> : null}
+            {send.state.status === 'error' ? <SigningError error={send.state.error} chain={from.chain} flow={flow} symbol={from.symbol} action={smallerAmount(send.state.error)} /> : null}
           </Step>
 
           <TrackingSteps first={from.kind === 'erc20' ? 5 : 4} flow={flow} tracking={tracker.tracking} to={to} onKeepWatching={tracker.keepWatching} />
@@ -780,7 +818,8 @@ export function SodaxPage() {
       <TestnetPanel wallets={wallets} addresses={mode === 'hana' ? addresses : null} />
 
       <p className="footer-note">
-        Tokens: ETH, USDC and EURC on Base; XLM, USDC and EURC on Stellar; S, wS, USDC, USDT and WETH on Sonic, checked against the config packaged with Sodax’s SDK using{' '}
+        Tokens: ETH, USDC, EURC and USDT (bridge only) on Base; ETH, USDC and USDT (bridge only) on Arbitrum; XLM, USDC and EURC on
+        Stellar; S, wS, USDC, USDT and WETH on Sonic, checked against the config packaged with Sodax’s SDK using{' '}
         <code>sodax.config.findSupportedTokenBySymbol</code>
         {problems && problems.size ? `: ${[...problems.values()].join('; ')}` : ''}. USD values: Sodax’s oracle, approximate.{' '}
         {hana ? 'Journear’s limit: Journear’s own prices, above.' : 'Journear’s limit: Journear’s value of the request has the last word.'}
@@ -796,6 +835,7 @@ function swapBlockers(a: {
   flow: FlowMode;
   from: DemoToken;
   to: DemoToken;
+  offered: boolean;
   validAmount: bigint | null;
   spendable: bigint | undefined;
   quoted: bigint | null;
@@ -806,6 +846,7 @@ function swapBlockers(a: {
   limitRead: LimitState | null;
 }): string[] {
   const out: string[] = [];
+  if (!a.offered) out.push('This pair isn’t available right now. Pick another.');
   if (!a.addresses) out.push('Sign in (step 1), or preview an address above.');
   for (const t of [a.from, a.to]) {
     const p = a.problems?.get(t.id);
@@ -1039,7 +1080,7 @@ function TrackingSteps({ first, flow, tracking: t, to, onKeepWatching }: { first
       </Step>
       <Step n={first + 1} state={solverState} title={isBridge ? 'Settling on Sodax’s hub' : 'Sodax hub and solver'}>
         {!t ? (
-          isBridge ? 'Sodax’s hub moves the USDC through its vault toward the destination.' : 'The intent is registered on Sodax’s hub chain and a solver fills it.'
+          isBridge ? `Sodax’s hub moves the ${to.symbol} through its vault toward the destination.` : 'The intent is registered on Sodax’s hub chain and a solver fills it.'
         ) : (
           <>
             {isBridge ? BRIDGE_STAGE_TEXT[bridgeStage(t)] : stage ? STAGE_TEXT[stage] : 'Waiting for the first status…'}

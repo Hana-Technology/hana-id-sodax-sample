@@ -33,12 +33,14 @@ export function ownerMismatch(built: BuiltOwnerFields, expected: ExpectedOwner):
 }
 
 export interface BuiltBridgeFields {
-  /** The source transaction's sender and its data (hex on Base and Sonic, base64 transaction XDR on Stellar). */
+  /** The source transaction's sender and its data (hex on Base, Arbitrum and Sonic, base64 transaction XDR on Stellar). */
   txFrom: string;
   txData: string;
+  /** The bridged symbol, which picks the vault: USDC (also when absent) or USDT. */
+  symbol?: string;
   /** `relayData.payload`: the calls the user's hub wallet runs, ABI-encoded. */
   payload: string;
-  /** The page's chains at each end ('base', 'stellar', 'sonic'). Without them, neither end is read as Sonic. */
+  /** The page's chains at each end ('base', 'arbitrum', 'stellar', 'sonic'). Without them, neither end is read as Sonic. */
   chain?: string;
   dstChain?: string;
   /** A Sonic source's transaction: where it goes and the S it carries (both checked: the router, and 0). */
@@ -63,13 +65,16 @@ export interface ExpectedBridgeOwner {
   encodedDst: string;
 }
 
-/** Sonic's USDC, the only token this page bridges to Sonic (src/tokens.ts `sonic:USDC`). */
+/** Sonic's USDC and USDT, the tokens this page bridges to Sonic (src/tokens.ts `sonic:USDC`, `sonic:USDT`). */
 export const SONIC_USDC = '0x29219dd400f2Bf60E5a23d13Be72B486D4038894';
+export const SONIC_USDT = '0x6047828dc181963ba44974801FF68e538dA5eaF9';
 /** Sodax's wallet router on Sonic: a bridge from Sonic is a `route` call to it (@sodax/sdk 2.4.0 `walletRouter`). */
 export const SONIC_WALLET_ROUTER = '0xC67C3e55c665E78b25dc9829B3Aa5af47d914733';
 
 /** Sodax's USDC vault (sodaUSDC) on the hub: every USDC bridge deposits into it and withdraws from it. */
 export const SODA_USDC_VAULT = '0xAbbb91c0617090F0028BDC27597Cd0D038F3A833';
+/** Sodax's USDT vault (sodaUSDT) on the hub, the same for every USDT bridge (Journear's SODAX_BRIDGE_VAULTS). */
+export const SODA_USDT_VAULT = '0xbDf1F453FCB61424011BBDDCB96cFDB30f3Fe876';
 /** Sodax's hub asset manager on Sonic: pays a bridge out to another network. */
 export const HUB_ASSET_MANAGER = '0x60c5681bD1DB4e50735c4cA3386005A4BA4937C0';
 
@@ -80,8 +85,26 @@ export const HUB_ASSET_MANAGER = '0x60c5681bD1DB4e50735c4cA3386005A4BA4937C0';
  */
 export const USDC_HUB: Readonly<Record<string, { hubAsset: string; decimals: number }>> = {
   base: { hubAsset: '0x72E852545B024ddCbc5b70C1bCBDAA025164259C', decimals: 6 },
+  arbitrum: { hubAsset: '0xdB7BdA65c3a1C51D64dC4444e418684677334109', decimals: 6 },
   stellar: { hubAsset: '0x348007B53F25A9A857aB8eA81ec9E3CCBCf440f2', decimals: 7 },
   sonic: { hubAsset: SONIC_USDC, decimals: 6 },
+};
+
+/**
+ * Each USDT end as the hub holds it: Base's and Arbitrum's USDT hub assets and Sonic's USDT itself, 6 decimals each
+ * (Journear's SODAX_USDT_VAULT_MEMBERS and SODAX_USDT_VAULT_HUB_MEMBER; test/arbitrum.test.ts holds them equal to
+ * @sodax/sdk 2.4.0's). Stellar has no USDT.
+ */
+export const USDT_HUB: Readonly<Record<string, { hubAsset: string; decimals: number }>> = {
+  base: { hubAsset: '0x23889bD0e8E718D47a72FdD8B82DA39ec856240F', decimals: 6 },
+  arbitrum: { hubAsset: '0x3C0a80C6a1110fC80309382b3989eC626c135eE9', decimals: 6 },
+  sonic: { hubAsset: SONIC_USDT, decimals: 6 },
+};
+
+/** Each bridged symbol's vault, its ends and its token on Sonic (what a bridge to Sonic pays out in). */
+const VAULTS: Readonly<Record<string, { vault: string; hub: Readonly<Record<string, { hubAsset: string; decimals: number }>>; onSonic: string }>> = {
+  USDC: { vault: SODA_USDC_VAULT, hub: USDC_HUB, onSonic: SONIC_USDC },
+  USDT: { vault: SODA_USDT_VAULT, hub: USDT_HUB, onSonic: SONIC_USDT },
 };
 
 const VAULT = parseAbi(['function deposit(address token, uint256 amount)', 'function withdraw(address token, uint256 amount)']);
@@ -95,18 +118,24 @@ const APPROVE_CALL = parseAbi(['function approve(address spender, uint256 amount
  * destination's decimals).
  */
 export function usdcBridgeTemplate(chain: string, dstChain: string, encodedDst: string, amount: bigint): { payload: string; delivered: bigint } | null {
-  const src = USDC_HUB[chain];
-  const dst = USDC_HUB[dstChain];
-  if (!src || !dst || chain === dstChain || amount <= 0n) return null;
+  return bridgeTemplate('USDC', chain, dstChain, encodedDst, amount);
+}
+
+/** The same for `symbol`'s vault: USDC (usdcBridgeTemplate) or USDT, through the sodaUSDT vault. Null for anything else. */
+export function bridgeTemplate(symbol: string, chain: string, dstChain: string, encodedDst: string, amount: bigint): { payload: string; delivered: bigint } | null {
+  const v = Object.hasOwn(VAULTS, symbol) ? VAULTS[symbol]! : null;
+  const src = v && Object.hasOwn(v.hub, chain) ? v.hub[chain] : undefined;
+  const dst = v && Object.hasOwn(v.hub, dstChain) ? v.hub[dstChain] : undefined;
+  if (!v || !src || !dst || chain === dstChain || amount <= 0n) return null;
   const w = amount * 10n ** BigInt(18 - src.decimals);
   const delivered = w / 10n ** BigInt(18 - dst.decimals);
   const call = (address: string, data: Hex) => [address as Hex, 0n, data] as const;
   const calls = [
-    call(src.hubAsset, encodeFunctionData({ abi: APPROVE_CALL, functionName: 'approve', args: [SODA_USDC_VAULT, amount] })),
-    call(SODA_USDC_VAULT, encodeFunctionData({ abi: VAULT, functionName: 'deposit', args: [src.hubAsset as Hex, amount] })),
-    call(SODA_USDC_VAULT, encodeFunctionData({ abi: VAULT, functionName: 'withdraw', args: [dst.hubAsset as Hex, w] })),
+    call(src.hubAsset, encodeFunctionData({ abi: APPROVE_CALL, functionName: 'approve', args: [v.vault as Hex, amount] })),
+    call(v.vault, encodeFunctionData({ abi: VAULT, functionName: 'deposit', args: [src.hubAsset as Hex, amount] })),
+    call(v.vault, encodeFunctionData({ abi: VAULT, functionName: 'withdraw', args: [dst.hubAsset as Hex, w] })),
     dstChain === 'sonic'
-      ? call(SONIC_USDC, encodeFunctionData({ abi: ERC20, functionName: 'transfer', args: [encodedDst as Hex, delivered] }))
+      ? call(v.onSonic, encodeFunctionData({ abi: ERC20, functionName: 'transfer', args: [encodedDst as Hex, delivered] }))
       : call(HUB_ASSET_MANAGER, encodeFunctionData({ abi: HUB_TRANSFER, functionName: 'transfer', args: [dst.hubAsset as Hex, encodedDst as Hex, delivered, '0x'] })),
   ];
   return { payload: encodeAbiParameters(HUB_CALLS, [calls]), delivered };
@@ -130,14 +159,15 @@ function hubCalls(payload: string): readonly HubCall[] | null {
 /**
  * The recipient the bridge's last hub call pays, as hex; null when it isn't the expected call. To another network: the
  * hub asset manager's `transfer(token, to, amount, data)`. To Sonic (`toSonic`): a plain `transfer(to, amount)` on
- * Sonic's USDC itself, with no S attached.
+ * the bridged token on Sonic itself (`symbol`: USDC unless said), with no S attached.
  */
-export function bridgeRecipient(payload: string, toSonic = false): string | null {
+export function bridgeRecipient(payload: string, toSonic = false, symbol = 'USDC'): string | null {
   const last = hubCalls(payload)?.at(-1);
   if (!last) return null;
   try {
     if (toSonic) {
-      if (!same(last[0], SONIC_USDC) || last[1] !== 0n) return null;
+      const onSonic = Object.hasOwn(VAULTS, symbol) ? VAULTS[symbol]!.onSonic : null;
+      if (!onSonic || !same(last[0], onSonic) || last[1] !== 0n) return null;
       const call = decodeFunctionData({ abi: ERC20, data: last[2] });
       return call.functionName === 'transfer' ? call.args[0] : null;
     }
@@ -200,15 +230,16 @@ function hexOfTxData(data: string): string {
 /** Null when the bridge pays from and delivers to the expected wallets; otherwise what doesn't match, in plain words. */
 export function bridgeOwnerMismatch(built: BuiltBridgeFields, expected: ExpectedBridgeOwner): string | null {
   if (!same(built.txFrom, expected.srcAddress)) return 'The bridge was built to be paid from another wallet.';
-  const recipient = bridgeRecipient(built.payload, built.dstChain === 'sonic');
+  const symbol = built.symbol ?? 'USDC';
+  const recipient = bridgeRecipient(built.payload, built.dstChain === 'sonic', symbol);
   if (recipient === null) return 'The bridge’s delivery instructions couldn’t be read.';
   if (!same(recipient, expected.encodedDst)) return 'The bridge would deliver to another wallet.';
   // Every hub call, exactly as Sodax's SDK makes them for this pair and amount with no partner fee: no extra call, the
   // right vault, the right withdrawal and payout, and the amount the page shows.
-  const template = built.chain && built.dstChain && built.amount !== undefined ? usdcBridgeTemplate(built.chain, built.dstChain, expected.encodedDst, built.amount) : null;
+  const template = built.chain && built.dstChain && built.amount !== undefined ? bridgeTemplate(symbol, built.chain, built.dstChain, expected.encodedDst, built.amount) : null;
   if (!template || !same(template.payload, built.payload) || built.delivered !== template.delivered) return 'The bridge’s hub calls aren’t the ones this page expects.';
   // The payload checked above is only what gets signed if the transaction carries it: inside the deposit on Base and
-  // Stellar, as the calls after the first in the `route` on Sonic.
+  // Arbitrum and Stellar, as the calls after the first in the `route` on Sonic.
   if (built.chain === 'sonic') return sonicRouteMismatch(built, expected.srcAddress);
   if (!hexOfTxData(built.txData).includes(built.payload.replace(/^0x/, '').toLowerCase())) return 'The bridge’s transaction doesn’t carry the delivery instructions just checked.';
   return null;

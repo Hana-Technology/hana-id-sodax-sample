@@ -9,6 +9,8 @@ interface ImportMetaEnv {
   readonly VITE_BASE_SEPOLIA_RPC?: string;
   /** Optional: your own Base mainnet RPC (balances, Sodax, Hana's Base provider). Defaults to https://mainnet.base.org. */
   readonly VITE_BASE_RPC?: string;
+  /** Optional: your own Arbitrum One RPC (balances, Sodax, Hana's Arbitrum provider). Defaults to https://arb1.arbitrum.io/rpc. */
+  readonly VITE_ARBITRUM_RPC?: string;
   /** Optional: your own Sonic mainnet RPC (balances, Sodax, Hana's Sonic provider). Defaults to https://rpc.soniclabs.com. */
   readonly VITE_SONIC_RPC?: string;
   /** Optional: your own Stellar mainnet Horizon. Defaults to https://horizon.stellar.org. */

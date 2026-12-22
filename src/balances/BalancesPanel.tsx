@@ -19,13 +19,13 @@ import { amountOf, snapshotOf, valueOf, type Balances, type Load, type WalletAdd
 const DISPLAY_FRACTION: Record<string, number> = { ETH: 6, XLM: 4, USDC: 2, EURC: 2, S: 4, wS: 4, USDT: 2, WETH: 6 };
 
 /** The chains the panel shows, in order: one card each. */
-const PANEL_CHAINS = ['base', 'sonic', 'stellar'] as const;
+const PANEL_CHAINS = ['base', 'arbitrum', 'sonic', 'stellar'] as const;
 
 /** Total USD of every known balance, or undefined until prices and every chain are in. */
-export function totalUsd(b: Pick<Balances, 'prices' | 'base' | 'sonic' | 'stellar'>): number | undefined {
+export function totalUsd(b: Pick<Balances, 'prices' | 'base' | 'arbitrum' | 'sonic' | 'stellar'>): number | undefined {
   const prices = valueOf(b.prices);
   const snap = snapshotOf(b);
-  if (!prices || !snap.base || !snap.sonic || !snap.stellar) return undefined;
+  if (!prices || !snap.base || !snap.arbitrum || !snap.sonic || !snap.stellar) return undefined;
   let total = 0;
   for (const chain of PANEL_CHAINS) {
     for (const t of tokensOn(chain)) {
@@ -58,7 +58,7 @@ export function BalancesPanel(props: {
       <div className="balances-foot">
         <div>
           <span className="balances-total">{total === undefined ? '…' : `≈ ${formatUsd(total)}`}</span>
-          <span className="muted"> in this wallet across all three chains</span>
+          <span className="muted"> in this wallet across all four chains</span>
           <div className="muted small">
             USD values are approximate: Sodax’s price oracle
             {prices ? '' : b.prices.status === 'error' ? ' is unavailable right now' : ' is loading'}.
@@ -86,7 +86,7 @@ export function BalancesPanel(props: {
 }
 
 function ChainCard({ chain, address, balances: b, mode, watching }: { chain: DemoChain; address: string; balances: Balances; mode: AddressMode; watching?: string | null }) {
-  const load: Load<unknown> = chain === 'base' ? b.base : chain === 'sonic' ? b.sonic : b.stellar;
+  const load: Load<unknown> = chain === 'base' ? b.base : chain === 'arbitrum' ? b.arbitrum : chain === 'sonic' ? b.sonic : b.stellar;
   const known = valueOf(load);
   const stellar = chain === 'stellar' ? valueOf(b.stellar) : undefined;
   const prices = valueOf(b.prices);

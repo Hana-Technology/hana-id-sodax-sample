@@ -1,0 +1,192 @@
+// The Sodax page rendered whole (server render: no effects, so no requests), with Journear's demo, the USDT gate and the
+// tracker set by the test. It checks the form the user sees with the USDT gate open and shut, and the steps' lines on a
+// chain Journear's demo doesn't sign on.
+import type { MainnetDemo } from '@hana-id/web';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DemoView } from '../src/hana/mainnetDemo';
+import type { Tracking } from '../src/swap/tracker';
+
+const state = vi.hoisted(() => ({
+  view: { demo: null, known: false } as DemoView,
+  gateOpen: false,
+  tracking: null as Tracking | null,
+  /** Which of the page's actions are in flight (Journear's window open): 'approve', 'send'. */
+  running: [] as string[],
+  /** The page's useAction calls in this render, in order: prepare, approve, send (counted from the tracker call). */
+  actionCalls: 0,
+}));
+
+vi.stubGlobal(
+  'fetch',
+  vi.fn(() => {
+    throw new Error('network blocked');
+  }),
+);
+
+vi.mock('@hana-id/react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@hana-id/react')>()),
+  useMainnetDemo: () => state.view,
+}));
+
+vi.mock('../src/hana/mainnetDemo', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/hana/mainnetDemo')>()),
+  usdtBridgeOpen: () => state.gateOpen,
+}));
+
+vi.mock('../src/ui/useAction', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../src/ui/useAction')>();
+  const names = ['prepare', 'approve', 'send'];
+  return {
+    ...real,
+    useAction: <T>() => {
+      const action = real.useAction<T>();
+      const name = names[state.actionCalls++];
+      return name && state.running.includes(name) ? { ...action, running: true } : action;
+    },
+  };
+});
+
+vi.mock('../src/swap/useSwapTracker', () => ({
+  // Called once per render of the page, before its actions: restart their count.
+  useSwapTracker: () => {
+    state.actionCalls = 0;
+    return { tracking: state.tracking, start: () => {}, reset: () => {}, keepWatching: () => {}, baselineOf: () => undefined };
+  },
+}));
+
+const { HanaProvider } = await import('@hana-id/react');
+const { SodaxPage } = await import('../src/pages/SodaxPage');
+const { SigningError } = await import('../src/ui/MainnetNotices');
+const { ProviderRpcError } = await import('@hana-id/web');
+
+const render = (start: { from: string; to: string }) =>
+  renderToStaticMarkup(createElement(HanaProvider, { config: { publishableKey: 'pk_test_example', environment: 'sandbox-dev' } }, createElement(SodaxPage, { start })));
+
+/** The options of one select, by id, and which one is selected. */
+function select(html: string, id: string): { options: string[]; selected: string | null } {
+  const body = html.match(new RegExp(`<select id="${id}"[^>]*>(.*?)</select>`, 's'))?.[1];
+  if (body === undefined) throw new Error(`no select #${id}`);
+  const options = [...body.matchAll(/<option value="([^"]+)"/g)].map((o) => o[1] ?? '');
+  const selected = body.match(/<option value="([^"]+)"[^>]*selected=""/)?.[1] ?? null;
+  return { options, selected };
+}
+
+/** One numbered step's markup, by its title. */
+function step(html: string, title: string): string {
+  const at = html.indexOf(title);
+  if (at < 0) throw new Error(`no step “${title}”`);
+  const end = html.indexOf('</li>', at);
+  return html.slice(at, end);
+}
+
+const demo = (evmChains: number[]) =>
+  ({ evmChains, stellarNetworkPassphrase: 'Public Global Stellar Network ; September 2015', txCapUsd: '9.99', txCapUsdMicros: '9990000', pricesReviewedAt: '2026-12-14', pricesValidUntilMs: 0, prices: null }) as unknown as MainnetDemo;
+
+const TRACKING: Tracking = {
+  flow: 'bridge',
+  srcTxHash: `0x${'ab'.repeat(32)}`,
+  startedAt: 0,
+  submit: { status: 'running' },
+  progress: null,
+  deliveryTxHash: null,
+  baseline: undefined,
+  received: null,
+  phase: 'watching',
+};
+
+const USDT_PAIR = { from: 'base:USDT', to: 'arbitrum:USDT' };
+const NOT_OFFERED = 'This pair isn’t available right now. Pick another.';
+
+beforeEach(() => {
+  state.view = { demo: demo([8453, 42161, 146]), known: true };
+  state.gateOpen = false;
+  state.tracking = null;
+  state.running = [];
+});
+
+describe('the Sodax page: the form with the USDT gate open and shut', () => {
+  it('gate open: Base’s USDT pays and Arbitrum’s USDT is received', () => {
+    state.gateOpen = true;
+    const html = render(USDT_PAIR);
+    expect(select(html, 'from-token')).toMatchObject({ selected: 'base:USDT' });
+    expect(select(html, 'from-token').options).toContain('base:USDT');
+    expect(select(html, 'to-token')).toEqual({ options: ['arbitrum:USDT'], selected: 'arbitrum:USDT' });
+    expect(html).not.toContain(NOT_OFFERED);
+    // USDT is bridge-only: no Bridge/Swap switch.
+    expect(html).not.toContain('aria-label="Bridge or swap"');
+  });
+
+  it('gate shut: the pay list has no USDT, and a USDT pair goes back to the default before it shows', () => {
+    const html = render(USDT_PAIR);
+    expect(select(html, 'from-token').selected).toBe('base:ETH');
+    expect(select(html, 'to-token').selected).toBe('stellar:USDC');
+    expect(html).toContain('You receive, on Stellar');
+    for (const id of ['from-token', 'to-token']) expect(select(html, id).options.some((o) => o.endsWith(':USDT'))).toBe(false);
+  });
+
+  it('gate shut on Base → Arbitrum: USDC only, no USDT to pay or receive', () => {
+    const html = render({ from: 'base:USDC', to: 'arbitrum:USDC' });
+    expect(select(html, 'from-token').options).not.toContain('base:USDT');
+    expect(select(html, 'to-token').options).not.toContain('arbitrum:USDT');
+    state.gateOpen = true;
+    expect(select(render({ from: 'base:USDC', to: 'arbitrum:USDC' }), 'from-token').options).toContain('base:USDT');
+  });
+
+  it('gate shut while a USDT bridge is tracked: the pair stays (locked), offers no USDT, and Build is blocked', () => {
+    state.tracking = TRACKING;
+    const html = render(USDT_PAIR);
+    // Not reset: still Base → Arbitrum, though no list offers USDT with the gate shut.
+    expect(html).toContain('You receive, on Arbitrum');
+    expect(select(html, 'from-token').options).not.toContain('base:USDT');
+    expect(select(html, 'to-token').options).toEqual([]);
+    expect(html).toContain(NOT_OFFERED);
+    state.gateOpen = true;
+    expect(render(USDT_PAIR)).not.toContain(NOT_OFFERED);
+  });
+
+  for (const action of ['send', 'approve']) {
+    it(`gate shut while the ${action} is in Journear’s window (not tracked yet): the pair stays, so its result isn’t lost`, () => {
+      state.running = [action];
+      const html = render(USDT_PAIR);
+      expect(html).toContain('You receive, on Arbitrum');
+      expect(html).toContain(NOT_OFFERED);
+      // Once it is done (and not tracked), the reset follows.
+      state.running = [];
+      expect(render(USDT_PAIR)).toContain('You receive, on Stellar');
+    });
+  }
+});
+
+describe('the Sodax page on a chain Journear’s demo doesn’t sign on', () => {
+  const ARB_USDC = { from: 'arbitrum:USDC', to: 'base:USDC' };
+  const REFUSAL = 'Journear will refuse this before signing: its mainnet demo doesn’t sign on Arbitrum for this app.';
+
+  it('SDK 0.8.0 (no 42161): the approval step says Journear will refuse', () => {
+    state.view = { demo: demo([8453]), known: true };
+    const html = render(ARB_USDC);
+    expect(step(html, 'Allow Sodax to move your USDC')).toContain(REFUSAL);
+    expect(html).not.toContain('Approve USDC');
+  });
+
+  it('with 42161: the approval step is the usual one', () => {
+    const html = render(ARB_USDC);
+    expect(step(html, 'Allow Sodax to move your USDC')).toContain('Checked when you build the bridge.');
+    expect(html).not.toContain(REFUSAL);
+  });
+});
+
+describe('a bridge Journear can’t check yet: the line follows the token', () => {
+  const unknown = new ProviderRpcError(4100, 'refused', { code: 4100, reason: 'mainnet_demo_unknown_call' });
+  const shown = (symbol: string) =>
+    renderToStaticMarkup(
+      createElement(HanaProvider, { config: { publishableKey: 'pk_test_example', environment: 'sandbox-dev' } }, createElement(SigningError, { error: unknown, chain: 'base', flow: 'bridge', symbol })),
+    );
+
+  it('USDC offers Swap; USDT says to try again later', () => {
+    expect(shown('USDC')).toContain('To move USDC now, choose Swap above.');
+    expect(shown('USDT')).toContain('USDT can only be bridged here, so try again later.');
+    expect(shown('USDT')).not.toContain('choose Swap');
+  });
+});
