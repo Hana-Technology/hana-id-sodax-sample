@@ -1,4 +1,3 @@
-import { supportIdFromSub } from '@hana-id/core/support-id';
 import { useEmailSharing, useHana, useIdentityToken } from '@hana-id/react';
 import { ArrowClockwise, CheckCircle, EnvelopeSimple, ShieldCheck } from '@phosphor-icons/react';
 import { useEffect, useMemo } from 'react';
@@ -112,11 +111,6 @@ function EmailSharingPanel({ email, refresh }: { email: string | null; refresh: 
 
   return (
     <Panel id="email-sharing" title="Share the user’s email" code={EMAIL_CODE} codeTitle="useEmailSharing()">
-      <p>
-        Your backend sees a user’s email only if they share it with your app, on Journear’s own sheet (your app’s name and the
-        exact address). Nothing is mandatory, and the user can stop at any time. The app’s email sharing setting has to be
-        on in Journear’s partner portal (app page, Login &amp; sessions).
-      </p>
       <dl className="kv" style={{ marginBottom: 14 }}>
         <dt>In this token</dt>
         <dd className={email ? 'mono' : undefined}>{email ?? 'No email: not shared yet'}</dd>
@@ -127,26 +121,24 @@ function EmailSharingPanel({ email, refresh }: { email: string | null; refresh: 
           <EnvelopeSimple size={18} aria-hidden />
           {email ? 'Manage email sharing' : 'Share my email'}
         </button>
-        {email ? <span className="muted small">Journear’s window offers “Stop sharing”.</span> : null}
       </div>
       {state === 'granted' ? (
         <Notice tone="good">
           <p>
-            <strong>Shared.</strong> New identity tokens carry <code>email</code> and <code>email_verified</code>.
+            <strong>Shared.</strong>
           </p>
         </Notice>
       ) : null}
       {state === 'declined' ? (
         <Notice tone="info">
           <p>
-            <strong>Not shared.</strong> New tokens have no <code>email</code> claim. A token issued before you stopped keeps
-            it until it expires (at most 1 hour), and an address the backend stored is the backend’s to delete.
+            <strong>Not shared.</strong>
           </p>
         </Notice>
       ) : null}
       {state === 'dismissed' ? (
         <Notice tone="info">
-          <p>The window was closed: nothing changed.</p>
+          <p>Nothing changed.</p>
         </Notice>
       ) : null}
       {error ? <ErrorNotice error={error} title="Couldn’t open email sharing." /> : null}
@@ -172,10 +164,6 @@ export function VerifyPanel({
   if (!hasBackend)
     return (
       <Panel id="verify" title="Verify it on your backend" code={SERVER_CODE} codeTitle="On your server">
-        <p>
-          Your server checks the token’s signature, issuer, audience and type before it trusts who the user is. The code
-          on this panel is what the sample’s backend (<code>server/</code>) runs.
-        </p>
         <Notice tone="info">
           <p>{NO_BACKEND_NOTE}</p>
         </Notice>
@@ -192,10 +180,6 @@ export function VerifyPanel({
 
   return (
     <Panel id="verify" title="Verify it on your backend" code={SERVER_CODE} codeTitle="On your server">
-      <p>
-        The sample’s backend (<code>server/</code>, run with <code>npm run server</code>) checks the signature, issuer,
-        audience and type, then answers with the user it found.
-      </p>
       <div className="actions">
         <button
           type="button"
@@ -230,7 +214,7 @@ export function VerifyPanel({
               ))}
             </dd>
             <dt>Keys pinned</dt>
-            <dd>{verify.state.value.identity.pinned ? 'Yes' : 'No (the JWKS URL alone is trusted)'}</dd>
+            <dd>{verify.state.value.identity.pinned ? 'Yes' : 'No'}</dd>
           </dl>
         </div>
       ) : null}
@@ -245,7 +229,7 @@ export function VerifyPanel({
 }
 
 export function IdentityPage() {
-  const { status, supportId } = useHana();
+  const { status } = useHana();
   const { identityToken, refresh, error } = useIdentityToken();
   const { markDone } = useProgress();
   const refreshAction = useAction<string | null>();
@@ -258,14 +242,6 @@ export function IdentityPage() {
       return null;
     }
   }, [identityToken]);
-  const sub = typeof decoded?.claims.sub === 'string' ? decoded.claims.sub : null;
-  const computedSupportId = useMemo(() => {
-    try {
-      return sub ? supportIdFromSub(sub) : null; // a TypeError for anything that isn't a sub
-    } catch {
-      return null;
-    }
-  }, [sub]);
   const email = decoded?.claims.email_verified === true && typeof decoded.claims.email === 'string' ? decoded.claims.email : null;
 
   useEffect(() => {
@@ -275,7 +251,7 @@ export function IdentityPage() {
   if (status !== 'logged_in') {
     return (
       <>
-        <PageHead title="Tell your backend who the user is">A signed token your server verifies against Journear’s published keys.</PageHead>
+        <PageHead title="Tell your backend who the user is">A signed token your server verifies with Journear’s public keys.</PageHead>
         <SignInFirst what="get an identity token" />
       </>
     );
@@ -284,8 +260,7 @@ export function IdentityPage() {
   return (
     <>
       <PageHead title="Tell your backend who the user is">
-        The identity token is a short-lived signed JWT that says who the user is in your app, which wallets they hold and
-        which session this is. Your server verifies it with Journear’s public keys, without calling Journear.
+        A signed token your server verifies with Journear’s public keys.
       </PageHead>
 
       <Panel id="token" title="Get a token" code={PAGE_CODE} codeTitle="In the page">
@@ -305,24 +280,6 @@ export function IdentityPage() {
                 ))}
               </tbody>
             </table>
-            <Notice tone="info">
-              <p>
-                Decoded in the browser for display only (header: <code>{String(decoded.header.alg)}</code>,{' '}
-                <code>{String(decoded.header.typ)}</code>). Decoding proves nothing: only your backend’s verification does.
-              </p>
-            </Notice>
-            {computedSupportId ? (
-              <Notice tone={computedSupportId === supportId ? 'good' : 'info'}>
-                <p>
-                  Support ID computed from <code>sub</code>: <strong className="mono">{computedSupportId}</strong>
-                  {supportId
-                    ? computedSupportId === supportId
-                      ? ', the same as useHana().supportId.'
-                      : `, but useHana().supportId is ${supportId}.`
-                    : '.'}
-                </p>
-              </Notice>
-            ) : null}
             <div className="actions" style={{ marginTop: 16 }}>
               <button
                 type="button"

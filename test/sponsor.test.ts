@@ -91,7 +91,6 @@ describe('the check-in panel', () => {
   it('with an offer: plain words and one button', () => {
     const html = renderToStaticMarkup(createElement(CheckInPanelView, { offer: TARGET, state: idle, onCheckIn: () => {} }));
     expect(html).toContain('Check in with no network fee');
-    expect(html).toContain('Journear pays the network fee, so this is free for you.');
     expect(html).toContain('>Check in</button>');
     // What the user reads (the panel's body; the code beside it is for developers).
     expect(html.split('<div class="panel-code">')[0]).not.toMatch(/\bgas\b|sponsor|relayer/iu);

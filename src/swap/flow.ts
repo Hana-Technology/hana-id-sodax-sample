@@ -4,7 +4,7 @@
 // the pair does: changing the token or the networks forgets it. The source and destination pickers keep the tokens'
 // symbols where they can. Pure, so it is unit-tested.
 import { gasToken, PAGE_CHAINS, type DemoChain, type DemoToken } from '../tokens';
-import { canBridge, destinationChains, findRoute, payTokens, receiveTokensFor } from './routes';
+import { canBridge, destinationChains, findRoute, isOffered, offeredRoutes, payTokens, receiveTokensFor } from './routes';
 
 export type FlowMode = 'swap' | 'bridge';
 
@@ -91,7 +91,19 @@ export function pickSource(current: PickedPair, from: DemoChain, chains: readonl
 }
 
 /**
- * Whether the form goes back to its default pair: when the pair is no longer offered (a route's gate shut), but not while
+ * The pair the form goes back to: `preferred` while the page offers it, else the first offered route among `chains`, or
+ * null when nothing is offered.
+ */
+export function startPair(preferred: PickedPair, chains: readonly DemoChain[] = PAGE_CHAINS, open: readonly string[] = []): PickedPair | null {
+  if (isOffered(preferred.from, preferred.to, chains, open)) return preferred;
+  const first = offeredRoutes(chains, open)[0];
+  if (!first) return null;
+  return withPay(keepSymbol(payTokens(first.from, first.to, chains, open), preferred.from.symbol, first.from), first.to, preferred.to.symbol, chains, open);
+}
+
+/**
+ * Whether the form goes back to its default pair: when the pair is no longer offered (a route's gate shut, or a network
+ * Journear's demo doesn't sign on), but not while
  * a transaction of it is being tracked (the form is locked then; "New swap" ends the tracking, and the reset follows),
  * nor while Journear's window is open for it (`inFlight`: an approve or a send whose result the page still needs).
  */

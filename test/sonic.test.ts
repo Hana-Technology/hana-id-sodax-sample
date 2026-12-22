@@ -26,12 +26,10 @@ import {
   type SwapArgs,
   type SwapWallets,
 } from '../src/sodax/swap';
-import { approvalText } from '../src/swap/approval';
-import { handOffLine } from '../src/swap/HandOff';
+import { handOffProblem } from '../src/swap/HandOff';
 import type { Tracking } from '../src/swap/tracker';
 import { GAS_RESERVE, hanaPricing } from '../src/swap/limits';
 import { tokenById, tokensOn } from '../src/tokens';
-import { demoAllows, sendStepLine } from '../src/hana/mainnetDemo';
 
 vi.stubGlobal(
   'fetch',
@@ -166,9 +164,6 @@ describe('the approval before a swap from Sonic', () => {
     const r = await sendApproval(approval, wallet);
     expect(wallet.sent).toEqual([RESET_USDT, APPROVE_USDT]);
     expect(r).toMatchObject({ ok: true, resetHash: expect.any(String) });
-    expect(approvalText(t('sonic:USDT'), 'swap', true)).toBe(
-      'An ERC-20 on Sonic needs an allowance for Sodax’s Intents contract on Sonic first: two more Journear approvals: first your old USDT allowance is set to 0, then the new one, then the swap.',
-    );
   });
 
   it('the reset: a reset that fails on chain stops there, and the approve is never sent', async () => {
@@ -187,11 +182,6 @@ describe('the approval before a swap from Sonic', () => {
     await expect(checkApproval(swapArgs('sonic:S', 'base:ETH', 10n ** 18n))).resolves.toEqual({ ok: true, needed: false });
     expect(sodax.swaps.isAllowanceValid).not.toHaveBeenCalled();
     expect(sodax.swaps.buildApproveTxs).not.toHaveBeenCalled();
-  });
-
-  it('words the approval by chain and flow', () => {
-    expect(approvalText(t('base:USDC'), 'swap', false)).toBe('An ERC-20 on Base needs an allowance for Sodax’s asset manager on Base first: one more Journear approval, then the swap.');
-    expect(approvalText(t('sonic:USDC'), 'bridge', false)).toBe('An ERC-20 on Sonic needs an allowance for your own Sodax router wallet on Sonic first: one more Journear approval, then the bridge.');
   });
 });
 
@@ -398,23 +388,6 @@ describe('the USDC bridge, both ways', () => {
     expect(accountUrl(built.bridge.dstChain, EVM)).toBe(`https://sonicscan.org/address/${EVM}`);
   });
 
-  it('before SDK 0.10.0 (no 146 in the demo) a bridge from Sonic says Journear will refuse; with it, it doesn’t', () => {
-    const demo = (evmChains: number[]) =>
-      ({ evmChains, stellarNetworkPassphrase: 'Public Global Stellar Network ; September 2015', txCapUsd: '9.99', prices: null }) as unknown as MainnetDemo;
-    const line = (chains: number[], token = t('sonic:USDC')) =>
-      sendStepLine({ built: true, approvalPending: false, signsHere: demoAllows({ demo: demo(chains), known: true }, token.chain), flow: 'bridge', token, capText: '$9.99' });
-    expect(line([8453])).toBe('Journear will refuse this before signing: its mainnet demo doesn’t sign on Sonic for this app.');
-    expect(line([8453, 146])).toBe('Journear values the transaction (at most $9.99) and shows it for approval; it then goes out on Sonic.');
-    expect(line([8453], t('base:USDC'))).toBe('Journear values the transaction (at most $9.99) and shows it for approval; it then goes out on Base.');
-    // The approval comes first, then the build.
-    expect(sendStepLine({ built: true, approvalPending: true, signsHere: true, flow: 'bridge', token: t('sonic:USDC'), capText: '$9.99' })).toBe('Approve USDC first (step 2).');
-    expect(sendStepLine({ built: false, approvalPending: false, signsHere: null, flow: 'bridge', token: t('sonic:USDC'), capText: '$9.99' })).toBe('Build the bridge first.');
-    // A Sonic ERC-20 on an SDK without 146: the refusal, not “Approve first”.
-    expect(sendStepLine({ built: true, approvalPending: true, signsHere: false, flow: 'bridge', token: t('sonic:USDT'), capText: '$9.99' })).toBe(
-      'Journear will refuse this before signing: its mainnet demo doesn’t sign on Sonic for this app.',
-    );
-  });
-
   it('bridges a symbol only into the same symbol: Sonic’s USDT to Base’s USDC is no bridge', async () => {
     await expect(buildBridge(bridgeArgs('sonic:USDT', 'base:USDC', 1_000_000n))).resolves.toMatchObject({ ok: false, code: 'NOT_BRIDGEABLE' });
   });
@@ -506,9 +479,9 @@ describe('a send from Sonic after Sodax’s backend doesn’t take it', () => {
     expect(h.relay).not.toHaveBeenCalled();
   });
 
-  it('says so in the hand-off step', () => {
+  it('says nothing about the hand-off: Sodax has it', () => {
     const t0 = (flow: 'swap' | 'bridge') => ({ flow, submit: { status: 'done', result: { ok: true, via: 'hub' } } }) as unknown as Tracking;
-    expect(handOffLine(t0('swap'), false).text).toBe('Sent on Sonic. Asked the solver to fill it.');
-    expect(handOffLine(t0('bridge'), true).text).toBe('Sent on Sonic. Nothing to relay.');
+    expect(handOffProblem(t0('swap'))).toBeNull();
+    expect(handOffProblem(t0('bridge'))).toBeNull();
   });
 });

@@ -2,15 +2,15 @@
 // tokens (sodax.config.getSupportedSwapTokensByChainId). Base and Stellar have USDC and EURC; Solana and Sui have USDC
 // only (Circle has no EURC there that Sodax lists, and Journear's mainnet demo lists none: MAINNET_DEMO). Every address,
 // issuer, mint and coin type was checked against Circle's published list, the issuer's stellar.toml, the chain itself,
-// @sodax/sdk 2.4.0's packaged config and Journear's MAINNET_DEMO (README "Tokens"), and `checkAgainstSodax` compares
+// @sodax/sdk 2.4.0's packaged config and Journear's MAINNET_DEMO (docs/swaps.md "Tokens"), and `checkAgainstSodax` compares
 // them with the config packaged in @sodax/sdk when the swap page loads.
 //
 // Arbitrum (42161) has ETH and Circle's USDC (no EURC: Circle has none there that Journear's demo lists), as Journear's
 // MAINNET_DEMO and its known-token list name them, and @sodax/sdk 2.4.0's packaged config lists them.
 //
 // USDT on Base and Arbitrum is bridge-only (`bridgeOnly`): Journear's demo moves it through Sodax's USDT vault and never
-// swaps it, so no swap row pays or receives it. Its addresses are the ones on Journear's token list (awaiting the Tech
-// Lead today) and in @sodax/sdk 2.4.0's packaged config.
+// swaps it, so no swap row pays or receives it. Its addresses are the ones on Journear's token list (SDK 0.10.0
+// and later) and in @sodax/sdk 2.4.0's packaged config.
 //
 // Sonic (146, Sodax's hub) lists S, wS, USDC, USDT and WETH (S6): addresses and decimals as @sodax/sdk 2.4.0's packaged
 // config and Journear's MAINNET_DEMO list them, read from the chain by the S6 plan (section 2.6). wS is priced as S and
@@ -79,8 +79,8 @@ const CIRCLE_USDC = 'https://developers.circle.com/stablecoins/usdc-contract-add
 const CIRCLE_EURC = 'https://developers.circle.com/stablecoins/eurc-contract-addresses';
 /** Sonic's wS, USDT and WETH: no issuer list like Circle's, so the source is Sodax's packaged config and the chain. */
 const SODAX_SONIC = '@sodax/sdk 2.4.0 Sonic swap tokens; name() and decimals() read on Sonic (S6 plan 2.6)';
-/** Base's and Arbitrum's USDT: Journear's token list (awaiting the Tech Lead) and @sodax/sdk 2.4.0's packaged config. */
-const SPOKE_USDT = 'Journear’s token list (KNOWN_TOKENS_AWAITING_TECH_LEAD) and @sodax/sdk 2.4.0’s packaged config';
+/** Base's and Arbitrum's USDT: Journear's token list (SDK 0.10.0 and later) and @sodax/sdk 2.4.0's packaged config. */
+const SPOKE_USDT = 'Journear’s token list (KNOWN_TOKENS) and @sodax/sdk 2.4.0’s packaged config';
 
 export const DEMO_TOKENS: readonly DemoToken[] = [
   {

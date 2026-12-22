@@ -11,7 +11,7 @@ import { useBalances } from '../balances/useBalances';
 import { useProgress } from '../progress';
 import { href } from '../route';
 import { CopyButton } from '../ui/CopyButton';
-import { ErrorNoticeView, Notice } from '../ui/Notice';
+import { ErrorNoticeView } from '../ui/Notice';
 import { describeError } from '../hana/errors';
 import { PageHead, Panel } from '../ui/Panel';
 import { SignInFirst } from '../ui/SignInFirst';
@@ -65,9 +65,7 @@ export function ExportPanelView({ start, error, supportId }: { start(chain: 'evm
   return (
     <Panel id="export" title="Export private key" code={EXPORT_CODE} codeTitle="Export a key">
       <p style={{ marginTop: 0 }}>
-        Take this wallet’s key elsewhere, for example if Journear’s key service ever can’t derive it. The key appears only
-        in Journear’s own window, after a fresh sign-in, and never reaches this page. Each key hides itself after 60 seconds.
-        Each wallet can export at most 3 times an hour.
+        Use this wallet in another app. Journear shows the key in its own window, after you sign in again.
       </p>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
         <button type="button" className="btn" onClick={() => start('evm')}>
@@ -111,7 +109,7 @@ function useTestnetBalances(evm: string | null, stellar: string | null, provider
 
 function BalanceText({ b }: { b: Balance }) {
   if (b.state === 'loading') return <span className="skeleton" style={{ width: 90, display: 'inline-block' }} aria-label="Loading balance" />;
-  if (b.state === 'error') return <span>Balance unavailable</span>;
+  if (b.state === 'error') return <span>unavailable</span>;
   return <span>{b.text}</span>;
 }
 
@@ -130,7 +128,7 @@ export function WalletPage() {
   if (status !== 'logged_in' || !addresses) {
     return (
       <>
-        <PageHead title="Your wallet">The addresses Journear Passport derives for the signed-in user, on every device they use.</PageHead>
+        <PageHead title="Your wallet">One sign-in, three wallets: EVM, Stellar and NEAR.</PageHead>
         <SignInFirst what="see your wallet" />
       </>
     );
@@ -139,8 +137,7 @@ export function WalletPage() {
   return (
     <>
       <PageHead title="Your wallet">
-        One sign-in, three wallets: EVM, Stellar and NEAR. The addresses are the same on every device for this user in
-        this app, and different in any other app.
+        One sign-in, three wallets: EVM, Stellar and NEAR.
       </PageHead>
 
       <Panel id="addresses" title="Addresses" code={ADDRESSES_CODE} codeTitle="Read the wallet">
@@ -192,20 +189,9 @@ export function WalletPage() {
             </div>
           </div>
         ) : null}
-        <Notice tone="info">
-          <p>
-            Balances above are on test networks. A test app’s keys come from the NEAR testnet MPC and may change before
-            Journear’s address freeze. The NEAR account (SDK 0.4.0) is an implicit account on NEAR testnet: it exists
-            on chain once something is sent to it (step 5 has Journear create it for free).
-          </p>
-        </Notice>
       </Panel>
 
       <Panel id="mainnet" title="The same wallets on mainnet">
-        <p>
-          The same addresses exist on Base, Arbitrum, Sonic and Stellar mainnet, where the Sodax demo swaps (step 7). Real funds on test
-          custody: keep less than $10 here. <a href={href('balances')}>More on the Balances step</a>.
-        </p>
         <BalancesPanel balances={mainnet} addresses={{ evm: addresses.evm, stellar: addresses.stellar }} mode="hana" />
       </Panel>
 
@@ -214,15 +200,13 @@ export function WalletPage() {
           <>
             <div className="big-id">{supportId}</div>
             <p style={{ margin: '8px 0 12px', color: 'var(--ink-soft)' }}>
-              Users read this out when they ask for help. It carries no address or email and can’t be used to act on the
-              wallet.
+              Give this to support when you ask for help.
             </p>
             <CopyButton value={supportId} label="Copy Support ID" />
           </>
         ) : (
           <p style={{ margin: 0, color: 'var(--ink-soft)' }}>
-            This session has no Support ID yet. It arrives with the next sign-in (sessions saved by an older Journear release
-            don’t carry one).
+            No Support ID yet. Sign in again to get one.
           </p>
         )}
       </Panel>

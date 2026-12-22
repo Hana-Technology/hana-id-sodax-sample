@@ -1,7 +1,8 @@
-// `npm start`: the backend (`npm run server`), then the page (`npm run dev`), in one terminal. One Ctrl-C stops both,
+// `npm start`: checks that both ports are free (ports.mjs), then runs the backend (`npm run server`), then the page (`npm run dev`), in one terminal. One Ctrl-C stops both,
 // and if one of them stops, so does the other. A second Ctrl-C stops at once. The page starts once the backend is up, so a backend that refuses to
 // start (for example HANA_APP_ID still app_replace_me) stops here with its one-line reason. No dependencies.
 import { spawn, spawnSync } from 'node:child_process';
+import { BACKEND_PORT, PAGE_PORT, portsInUse, portsInUseLine } from './ports.mjs';
 
 const READY = 'Sample backend on';
 const npmCli = process.env.npm_execpath;
@@ -53,6 +54,12 @@ function watch(child) {
   children.push(child);
   child.on('exit', (code, signal) => stopAll(code ?? (signal === 'SIGINT' || signal === 'SIGTERM' ? 0 : 1)));
   child.on('error', () => stopAll(1));
+}
+
+const busy = await portsInUse([PAGE_PORT, BACKEND_PORT]);
+if (busy.length) {
+  console.error(portsInUseLine(busy));
+  process.exit(1);
 }
 
 const server = run('server', ['inherit', 'pipe', 'inherit']);

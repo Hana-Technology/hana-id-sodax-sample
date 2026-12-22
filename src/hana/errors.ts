@@ -212,12 +212,12 @@ const HINTS: Record<string, string> = {
   coop_blocks_popup: 'The Journear window closed before it connected. Check the page’s Cross-Origin-Opener-Policy.',
   login_timeout: 'Sign-in took too long. Try again.',
   login_cancelled: 'Sign-in was cancelled. You can start again at any time.',
-  login_method_unavailable: 'This sign-in method is not turned on for this app yet. Try the other one.',
+  login_method_unavailable: 'This sign-in method is not turned on for this app yet.',
   code_invalid: 'That email code was not accepted. Request a new code and try again.',
   challenge_expired: 'The email code expired. Request a new one.',
   link_pending: 'This sign-in method is waiting to join an existing wallet. Use the wallet’s other method for now.',
   link_refused: 'These sign-in methods can’t be linked. The wallet’s own method still works.',
-  google_error: 'Google returned an error. Try again.',
+  google_error: 'The sign-in didn’t finish. Try again.',
   rate_limited: 'Too many requests in a short time. Wait a minute and try again.',
   api_unavailable: 'Journear’s service did not answer. Try again in a few minutes.',
   identity_unavailable: 'Journear could not issue an identity token right now. Try again shortly.',
@@ -288,18 +288,21 @@ export const MAINNET_REFUSAL_REASONS: ReadonlySet<string> = new Set([
   'mainnet_demo_unconfirmed',
 ]);
 
+const MAINNET_REFUSED = 'Journear refused this request. Nothing was signed.';
+
+/** Over Journear's limit per transaction (`mainnet_demo_over_cap`), with the limit when the error names it. */
+export const overCapText = (capUsd: string | null): string => `This is over the ${capUsd ? `${capUsd} ` : ''}limit per transaction.`;
+
 const REASON_HINTS: Record<string, string> = {
   '4900:signed_out': SIGNED_OUT_HINT,
-  mainnet_not_allowed:
-    'This is a test app (pk_test_ key): Journear signs for test networks only (and, under Journear’s mainnet demo, Base, Arbitrum, Sonic and Stellar) and refused before signing.',
-  mainnet_demo_over_cap: 'Over Journear’s mainnet demo limit per transaction (fee included). Nothing was signed: try a smaller amount.',
-  mainnet_demo_unknown_call: 'Journear’s mainnet demo can’t tell how much this request could move, so it refused before signing.',
-  mainnet_demo_wrong_destination: 'Journear’s mainnet demo refused before signing: this would send funds to a wallet that isn’t yours.',
-  mainnet_demo_unpriced: 'This moves an asset Journear’s mainnet demo has no price for (it prices ETH, XLM, USDC and EURC), so it refused before signing.',
-  mainnet_demo_prices_stale: 'Journear’s mainnet demo prices have expired, so it signs nothing until Journear reviews them. Tell Journear.',
-  mainnet_demo_unconfirmed: 'Journear couldn’t confirm that the mainnet demo is on for this app just now. Nothing was signed: try again in a few seconds.',
+  mainnet_not_allowed: 'This app signs on test networks only: ask Journear to turn on mainnet signing.',
+  mainnet_demo_unknown_call: MAINNET_REFUSED,
+  mainnet_demo_wrong_destination: MAINNET_REFUSED,
+  mainnet_demo_unpriced: MAINNET_REFUSED,
+  mainnet_demo_prices_stale: MAINNET_REFUSED,
+  mainnet_demo_unconfirmed: 'Journear couldn’t check this just now. Nothing was signed. Try again in a few seconds.',
   'email_sharing_unavailable:off':
-    'Email sharing is off for this app. Turn it on in Journear’s partner portal, on the app’s Login & sessions page (“When the app asks”).',
+    'Email sharing is off for this app. Ask Journear to turn it on.',
   'email_sharing_unavailable:no_address': 'Journear has no email address for this session. Sign in again, then try once more.',
   'email_sharing_unavailable:unavailable': 'Journear’s email sharing isn’t available right now. Try again in a moment.',
   ...NEAR_REASON_HINTS,
@@ -372,10 +375,7 @@ export function describeError(e: unknown, action?: LimitedAction): ErrorInfo {
   const message = str(err.message) ?? String(e);
   const usd = usdText(data.usd);
   const capUsd = usdText(data.capUsd);
-  const overCap =
-    reason === 'mainnet_demo_over_cap' && usd && capUsd
-      ? `Journear values this request at ${usd}, over its mainnet demo limit of ${capUsd} per transaction (fee included). Nothing was signed: try a smaller amount.`
-      : null;
+  const overCap = reason === 'mainnet_demo_over_cap' ? overCapText(capUsd) : null;
   const limit = limitText(e, action);
   const sentence = sdkSentence(e);
   const sampleReason = reason ? (REASON_HINTS[`${code}:${reason}`] ?? REASON_HINTS[reason]) : undefined;
@@ -397,6 +397,38 @@ export const isMainnetRefusal = (error: unknown): boolean => {
   const reason = describeError(error).reason;
   return reason !== null && MAINNET_REFUSAL_REASONS.has(reason);
 };
+
+/** Numeric codes that always come before anything is sent: declined, refused, unsupported, disconnected, bad arguments. */
+const NOT_SENT_CODES: ReadonlySet<number> = new Set([4001, 4100, 4200, 4900, 4902, -32602]);
+
+/** True when Journear, or the user in its window, said no (4001 or 4100). */
+export const isRefusal = (e: unknown): boolean => {
+  const code = (e as { code?: unknown } | null)?.code;
+  return code === 4001 || code === 4100;
+};
+
+/** The network's own refusals of a transaction: it would fail, or the wallet can't pay for it. Nothing went out. */
+const NODE_REFUSED = /insufficient funds|execution reverted|gas required exceeds/i;
+
+const messageOf = (e: unknown): string => str((e as { message?: unknown } | null)?.message) ?? '';
+
+/** True when the wallet has too little of the network's own coin to pay the fee. */
+export const cantPayFee = (e: unknown): boolean => /insufficient funds|gas required exceeds/i.test(messageOf(e)) && !/execution reverted/i.test(messageOf(e));
+
+/**
+ * Whether a failed send may still have gone out: signed, then the network's answer was lost or was an error. False for
+ * everything that comes before the broadcast: Journear's own codes, the adapter's check of its RPC, and a transaction the
+ * network refused (code 3, or its words for it).
+ */
+export function maybeSent(e: unknown): boolean {
+  const code = (e as { code?: unknown } | null)?.code;
+  if (typeof code === 'string' || (typeof code === 'number' && NOT_SENT_CODES.has(code))) return false;
+  if (code === 3 || NODE_REFUSED.test(messageOf(e))) return false;
+  const info = describeError(e);
+  if (info.reason === 'receipt_rpc_unreachable' || info.reason === 'receipt_rpc_wrong_chain') return false;
+  // A provider error with Journear's code in `data.code`.
+  return !JOURNEAR_CODE.test(info.code) || info.code === 'unknown';
+}
 
 /** One line for a support ticket: what Hana asks for in docs/integration.md "Getting help". */
 export function supportLine(info: ErrorInfo, supportId: string | null, at: Date = new Date()): string {

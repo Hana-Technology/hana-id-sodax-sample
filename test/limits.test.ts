@@ -4,18 +4,15 @@ import {
   amountAfterRefusal,
   amountForUsd,
   amountUnderCap,
-  checkCap,
-  checkHanaCap,
-  DEFAULT_TX_CAP_USD,
   GAS_RESERVE,
   hanaFeeMicros,
   hanaMaxAmount,
   hanaPricing,
-  hanaValueMicros,
   maxAmount,
   minOutput,
   PRICE_MARGIN_BPS,
   usdValue,
+  type HanaPricing,
 } from '../src/swap/limits';
 import { tokenById } from '../src/tokens';
 
@@ -51,30 +48,8 @@ describe('maxAmount ("Max $9")', () => {
   it('keeps every max under the cap', () => {
     for (const price of [0.000001, 0.15, 1, 1.12, 2250, 95_000]) {
       const v = maxAmount({ spendable: 10n ** 30n, decimals: ETH, priceUsd: price });
-      expect(usdValue(v, ETH, price)!).toBeLessThan(DEFAULT_TX_CAP_USD);
+      expect(usdValue(v, ETH, price)!).toBeLessThan(9.99);
     }
-  });
-});
-
-describe('checkCap', () => {
-  it('lets amounts up to the cap through', () => {
-    expect(checkCap(9.5, 9.4)).toEqual({ ok: true });
-    expect(checkCap(9.99, 9.9)).toEqual({ ok: true }); // Journear's cap is "at most $9.99"
-  });
-  it('refuses above the cap on either side', () => {
-    expect(checkCap(10, 9.9)).toEqual({ ok: false, reason: 'over_cap', usd: 10 });
-    expect(checkCap(9.8, 10.2)).toEqual({ ok: false, reason: 'over_cap', usd: 10.2 });
-  });
-  it('uses the cap Journear states (hana.mainnetDemo.txCapUsd)', () => {
-    expect(checkCap(6, 5.9, 5)).toEqual({ ok: false, reason: 'over_cap', usd: 6 });
-    expect(checkCap(4, 3.9, 5)).toEqual({ ok: true });
-  });
-  it('can’t tell without a price', () => {
-    expect(checkCap(undefined)).toEqual({ ok: false, reason: 'no_price' });
-  });
-  it('flags inputs clearly below Sodax’s minimum', () => {
-    expect(checkCap(0.5)).toEqual({ ok: false, reason: 'below_min', usd: 0.5 });
-    expect(checkCap(1.01)).toEqual({ ok: true });
   });
 });
 
@@ -122,11 +97,17 @@ describe('hanaPricing', () => {
   });
   it('reads the token’s price and the chain’s native price for the fee', () => {
     const p = hanaPricing(DEMO, tokenById('stellar:USDC'))!;
-    expect(p).toMatchObject({ decimals: 7, priceMicros: 1_050_000n, source: 'live', maxFee: GAS_RESERVE.stellar, feeDecimals: 7, feePriceMicros: 315_000n, capMicros: 9_990_000n });
+    expect(p).toMatchObject({ decimals: 7, priceMicros: 1_050_000n, maxFee: GAS_RESERVE.stellar, feeDecimals: 7, feePriceMicros: 315_000n, capMicros: 9_990_000n });
   });
 });
 
-describe('hanaFeeMicros and hanaValueMicros', () => {
+/** What Journear counts for sending `amount`, in USD micros, rounded up: the amount plus the transaction's maximum fee. */
+const hanaValueMicros = (amount: bigint, p: HanaPricing): bigint => {
+  const unit = 10n ** BigInt(p.decimals);
+  return (amount * p.priceMicros + unit - 1n) / unit + hanaFeeMicros(p);
+};
+
+describe('hanaFeeMicros and Journear’s value of an amount', () => {
   it('counts the amount plus the fee in the native asset, rounded up', () => {
     const p = hanaPricing(DEMO, tokenById('base:USDC'))!;
     // 0.00005 ETH at $2,251.7985 = $0.11258…, rounded up to the micro.
@@ -168,23 +149,6 @@ describe('hanaMaxAmount ("Max", from Journear’s prices)', () => {
     const p = hanaPricing({ ...DEMO, prices: { ...PRICES, assets: { ...PRICES.assets, ETH: { usd: '8000', usdMicros: '8000000000', source: 'fixed' } } } }, tokenById('base:ETH'))!;
     const hanaMax = hanaMaxAmount({ pricing: p, spendable: LOTS });
     expect(hanaMax).toBeLessThan(maxAmount({ spendable: LOTS, decimals: ETH, priceUsd: 2250 }));
-  });
-});
-
-describe('checkHanaCap', () => {
-  const p = hanaPricing(DEMO, tokenById('base:ETH'))!;
-  it('passes the Max and refuses more', () => {
-    const max = hanaMaxAmount({ pricing: p, spendable: LOTS });
-    expect(checkHanaCap(max, p, 5)).toEqual({ ok: true });
-    const r = checkHanaCap(max * 2n, p, 5);
-    expect(r).toMatchObject({ ok: false, reason: 'over_cap' });
-    if (r.ok === false && r.reason === 'over_cap') expect(r.usd).toBeGreaterThan(9.99);
-  });
-  it('still flags inputs clearly below Sodax’s minimum', () => {
-    expect(checkHanaCap(1_000n, p, 0.5)).toEqual({ ok: false, reason: 'below_min', usd: 0.5 });
-  });
-  it('needs no Sodax price', () => {
-    expect(checkHanaCap(1_000_000_000_000_000n, p, undefined)).toEqual({ ok: true });
   });
 });
 

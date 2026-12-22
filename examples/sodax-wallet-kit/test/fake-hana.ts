@@ -18,7 +18,7 @@
 //   malformed params are -32602 and sign nothing out; a second call while one runs joins it. `eth_accounts` and
 //   `eth_requestAccounts` asked while a sign-out runs wait for it (at most 5 s);
 // - a sign-in (`hana.login()`, and so `eth_requestAccounts` or the Stellar module's `getAddress()` while signed out) is
-//   the sign-in window, where Google's account chooser lets the user pick an account: `chooser.pick` says which,
+//   the sign-in window, where the user signs in with one account or another: `chooser.pick` says which,
 //   `signIns` counts them. After waiting for a sign-out, the browser no longer lets the window open from the click, so
 //   the sign-in goes through Journear Passport's in-page "Sign in with Journear Passport" button instead (`signIns.via`
 //   says which); `wallet_requestPermissions` is 4200, as in the real SDK, so wagmi goes on to `eth_requestAccounts`;
@@ -73,7 +73,7 @@ const VAULT_ORIGIN = 'https://vault.fake.invalid';
 /** How long account requests wait for a sign-out in flight, at most (the SDK's SIGN_OUT_WAIT_MS). */
 const SIGN_OUT_WAIT_MS = 5_000;
 
-// Two Google accounts, each with its own wallets. The sign-in window shows Google's account chooser; the user picks one.
+// Two accounts, each with its own wallets. The user signs in with one of them in the sign-in window.
 type Account = { evm: string; stellar: string };
 export const ACCOUNT_A: Account = { evm: ADDRESS, stellar: STELLAR_ADDRESS };
 export const ACCOUNT_B: Account = {
@@ -81,7 +81,7 @@ export const ACCOUNT_B: Account = {
   stellar: 'GARCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCFRVX',
 };
 const ACCOUNTS: Record<'a' | 'b', Account> = { a: ACCOUNT_A, b: ACCOUNT_B };
-/** Which account the user picks in Google's account chooser at the next sign-in window. */
+/** Which account the user signs in with at the next sign-in window. */
 export const chooser: { pick: 'a' | 'b' } = { pick: 'a' };
 /** How many sign-ins there were (in this page load), and how each began: the window, or the in-page button. */
 export const signIns = { count: 0, via: [] as ('window' | 'button')[] };

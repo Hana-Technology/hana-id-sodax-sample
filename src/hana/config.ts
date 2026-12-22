@@ -12,7 +12,7 @@ export const BASE_SEPOLIA = {
 
 // Base mainnet is here for the Sodax steps: Sodax runs on mainnet, and Hana's Sodax adapter must be bound to a chain
 // listed in `evm.chains`. A test key (pk_test_…) doesn't sign on it (4100 'mainnet_not_allowed') unless Hana turns on
-// its sandbox "mainnet demo" for the app: `hana.mainnetDemo.evmChains` then lists 8453 (README "The mainnet demo").
+// its sandbox "mainnet demo" for the app: `hana.mainnetDemo.evmChains` then lists 8453 (docs/swaps.md "The mainnet demo").
 export const BASE_MAINNET = {
   id: 8453,
   name: 'Base',
@@ -21,8 +21,8 @@ export const BASE_MAINNET = {
 } as const;
 
 // Arbitrum One (42161), for the Sodax steps as Base: Journear's demo signs on it as on Base, and only when
-// `hana.mainnetDemo.evmChains` lists 42161, which Journear tells SDK 0.9.0 and later only (this page is on 0.8.0, so
-// until the SDK moves, the page says Journear will refuse before the click). Offchain Labs' public RPC: the one Sodax's
+// `hana.mainnetDemo.evmChains` lists 42161, which Journear tells SDK 0.9.0 and later only (this page is on 0.10.0); if it
+// doesn't, Arbitrum can't be picked on the swap page. Offchain Labs' public RPC: the one Sodax's
 // own config uses, and the one Journear's approval window reads Arbitrum balances from.
 export const ARBITRUM_MAINNET = {
   id: 42161,

@@ -1,5 +1,5 @@
-// What Sodax's wallet kit would ship as `@sodax/wallet-sdk-react/journear`: Journear Passport (sign-in with Google or
-// email) as one more wallet, switched on per partner. Shaped like the kit's optional Privy add-on
+// What Sodax's wallet kit would ship as `@sodax/wallet-sdk-react/journear`: Journear Passport (sign-in with an
+// email address) as one more wallet, switched on per partner. Shaped like the kit's optional Privy add-on
 // (`@sodax/wallet-sdk-react/privy`): a subpath of its own, the only entry that loads Journear Passport's SDK, which is
 // an optional peer dependency (`@hana-id/web`). A partner that never turns it on downloads none of it.
 //

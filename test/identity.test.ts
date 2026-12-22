@@ -54,7 +54,6 @@ describe('the "Verify it on your backend" step', () => {
   it('with a backend: offers "Send to backend"', () => {
     const html = render(true);
     expect(html).toContain('Send to backend');
-    expect(html).toContain('npm run server');
     expect(html).not.toContain('no backend');
   });
 

@@ -159,7 +159,7 @@ export function CodePanel() {
               </li>
             </ul>
             <h4>What their users see</h4>
-            <p>One more wallet in the list. They sign in with Google or email: no extension, no recovery phrase.</p>
+            <p>One more wallet in the list. They sign in with their email: no extension, no recovery phrase.</p>
           </div>
         ) : null}
         {tab === 'stellar' ? (

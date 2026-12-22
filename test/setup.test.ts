@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   SetupError,
   engineMinimum,
+  envFileProblems,
   fillEnv,
   isAppId,
   loadKeyCheck,
@@ -157,6 +158,83 @@ describe('setup: the whole run', () => {
     expect(installs).toBe(0);
     await run(['--key', KEY, '--app', APP, '--force']);
     expect(readFileSync(join(dir, '.env.local'), 'utf8')).toContain(KEY);
+  });
+
+  describe('with a filled-in .env.local', () => {
+    const file = () => join(dir, '.env.local');
+    const FILLED = `VITE_HANA_PUBLISHABLE_KEY=${KEY}\nVITE_HANA_ENVIRONMENT=sandbox-dev\nHANA_APP_ID=${APP}\nHANA_IDENTITY_PINS=abc,def\n`;
+
+    it('checks it, installs and says what is next, leaving the file as it is and printing no value', async () => {
+      writeFileSync(file(), FILLED);
+      const before = statSync(file()).mtimeMs;
+      await run([]);
+      expect(installs).toBe(1);
+      expect(readFileSync(file(), 'utf8')).toBe(FILLED);
+      expect(statSync(file()).mtimeMs).toBe(before);
+      expect(lines).toEqual(['Your .env.local looks right. Installing packages (npm install)…', 'Done. Next: npm start   then open http://localhost:5173']);
+    });
+
+    it('names each wrong setting without its value, and installs nothing', async () => {
+      const wrong = 'VITE_HANA_PUBLISHABLE_KEY=pk_oops_1\nVITE_HANA_ENVIRONMENT=elsewhere\nHANA_APP_ID=pk_oops_2\n';
+      writeFileSync(file(), wrong);
+      const err = (await run([]).catch((e: unknown) => e)) as Error;
+      expect(err).toBeInstanceOf(SetupError);
+      expect(err.message.split('\n')).toEqual([
+        "VITE_HANA_PUBLISHABLE_KEY in .env.local isn't a publishable key (pk_test_…). Copy it again from Journear's email.",
+        "HANA_APP_ID in .env.local isn't an app ID (app_…). Copy it again from Journear's email.",
+        'VITE_HANA_ENVIRONMENT in .env.local must be sandbox-dev.',
+      ]);
+      expect(err.message + lines.join()).not.toMatch(/oops|elsewhere/);
+      expect(installs).toBe(0);
+      expect(readFileSync(file(), 'utf8')).toBe(wrong);
+    });
+
+    it('refuses .env.example copied as it is, and an empty file', async () => {
+      copyFileSync(join(root, '.env.example'), file());
+      await expect(run([])).rejects.toThrow(/isn't a publishable key[^]*isn't an app ID/);
+      writeFileSync(file(), '');
+      await expect(run([])).rejects.toThrow(/isn't a publishable key/);
+      expect(installs).toBe(0);
+    });
+
+    it('reads quotes, spaces, comments and Windows line ends as the app does; the environment may be left out', () => {
+      const example = readFileSync(join(root, '.env.example'), 'utf8');
+      expect(envFileProblems(`# mine\r\nVITE_HANA_PUBLISHABLE_KEY="${KEY}"\r\nHANA_APP_ID = ${APP} # the app\r\n`, example)).toEqual([]);
+    });
+
+    it("has the installed SDK's check as the final word, and stops when npm install fails", async () => {
+      writeFileSync(file(), FILLED);
+      await expect(run([], { keyCheck: async () => () => false })).rejects.toThrow(/isn't a publishable key/);
+      await expect(run([], { install: () => false })).rejects.toThrow(/npm install failed/);
+      expect(lines.some((l) => l.startsWith('Done'))).toBe(false);
+      expect(readFileSync(file(), 'utf8')).toBe(FILLED);
+    });
+
+    it('refuses a link or a folder', async () => {
+      writeFileSync(join(dir, 'elsewhere'), FILLED);
+      symlinkSync(join(dir, 'elsewhere'), file());
+      await expect(run([])).rejects.toThrow(/\.env\.local is a link/);
+      unlinkSync(file());
+      mkdirSync(file());
+      await expect(run([])).rejects.toThrow(/\.env\.local isn't a file/);
+      expect(installs).toBe(0);
+    });
+
+    it('still asks for the key with --force alone or --app alone, and keeps the file', async () => {
+      writeFileSync(file(), FILLED);
+      for (const argv of [['--force'], ['--app', APP]]) await expect(run(argv)).rejects.toThrow(/Add your publishable key/);
+      expect(readFileSync(file(), 'utf8')).toBe(FILLED);
+    });
+
+    it('works in the wallet-kit example too', async () => {
+      copyFileSync(join(root, 'examples/sodax-wallet-kit/.env.example'), join(dir, '.env.example'));
+      writeFileSync(join(dir, 'package.json'), readFileSync(join(root, 'examples/sodax-wallet-kit/package.json')));
+      writeFileSync(file(), `PARTNER_PUBLISHABLE_KEY=${KEY}\nVITE_HANA_ENV=elsewhere\n`);
+      await expect(run([])).rejects.toThrow(/^VITE_HANA_ENV in \.env\.local must be sandbox-dev\.$/);
+      writeFileSync(file(), `PARTNER_PUBLISHABLE_KEY=${KEY}\nVITE_HANA_ENV=sandbox-dev\n`);
+      await run([]);
+      expect(lines.at(-1)).toBe('Done. Next: npm run dev   then open http://localhost:5173');
+    });
   });
 
   it('rejects a bad key before installing, even on a fresh clone, with the rule in the message', async () => {

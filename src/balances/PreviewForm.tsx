@@ -1,6 +1,6 @@
 import { Eye, X } from '@phosphor-icons/react';
 import { useState } from 'react';
-import { href } from '../route';
+import { Fold } from '../ui/Fold';
 import { isEvmAddress, isStellarAccount, usePreview } from './addresses';
 
 /**
@@ -16,67 +16,64 @@ export function PreviewForm() {
   const ready = isEvmAddress(evm) && isStellarAccount(stellar);
 
   return (
-    <form
-      className="preview-form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (ready) setPreview({ evm: evm.trim(), stellar: stellar.trim() });
-      }}
-    >
-      <p>
-        <strong>Signed out.</strong> <a href={href('connect')}>Sign in</a> to see your own Journear wallets, or look at any
-        public address (read-only: nothing can be signed).
-      </p>
-      <div className="preview-fields">
-        <div className="field">
-          <label htmlFor="preview-evm">Base address</label>
-          <input
-            id="preview-evm"
-            className="input mono"
-            placeholder="0x…"
-            spellCheck={false}
-            autoComplete="off"
-            value={evm}
-            aria-invalid={evmBad}
-            onChange={(e) => setEvm(e.target.value)}
-          />
-          {evmBad ? <span className="help">An EVM address is 0x and 40 hex characters.</span> : null}
+    <Fold summary="Look at any public address" className="fold-section" open={preview !== null}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (ready) setPreview({ evm: evm.trim(), stellar: stellar.trim() });
+        }}
+      >
+        <div className="preview-fields">
+          <div className="field">
+            <label htmlFor="preview-evm">Base address</label>
+            <input
+              id="preview-evm"
+              className="input mono"
+              placeholder="0x…"
+              spellCheck={false}
+              autoComplete="off"
+              value={evm}
+              aria-invalid={evmBad}
+              onChange={(e) => setEvm(e.target.value)}
+            />
+            {evmBad ? <span className="help">An EVM address is 0x and 40 hex characters.</span> : null}
+          </div>
+          <div className="field">
+            <label htmlFor="preview-stellar">Stellar account</label>
+            <input
+              id="preview-stellar"
+              className="input mono"
+              placeholder="G…"
+              spellCheck={false}
+              autoComplete="off"
+              value={stellar}
+              aria-invalid={stellarBad}
+              onChange={(e) => setStellar(e.target.value)}
+            />
+            {stellarBad ? <span className="help">A Stellar account is G and 55 more characters.</span> : null}
+          </div>
         </div>
-        <div className="field">
-          <label htmlFor="preview-stellar">Stellar account</label>
-          <input
-            id="preview-stellar"
-            className="input mono"
-            placeholder="G…"
-            spellCheck={false}
-            autoComplete="off"
-            value={stellar}
-            aria-invalid={stellarBad}
-            onChange={(e) => setStellar(e.target.value)}
-          />
-          {stellarBad ? <span className="help">A Stellar account is G and 55 more characters.</span> : null}
-        </div>
-      </div>
-      <div className="actions">
-        <button type="submit" className="btn btn-secondary" disabled={!ready}>
-          <Eye size={18} aria-hidden />
-          Preview these addresses
-        </button>
-        {preview ? (
-          <button
-            type="button"
-            className="btn btn-quiet"
-            onClick={() => {
-              setPreview(null);
-              setEvm('');
-              setStellar('');
-            }}
-          >
-            <X size={16} aria-hidden />
-            Clear
+        <div className="actions">
+          <button type="submit" className="btn btn-secondary" disabled={!ready}>
+            <Eye size={18} aria-hidden />
+            Preview these addresses
           </button>
-        ) : null}
-      </div>
-    </form>
+          {preview ? (
+            <button
+              type="button"
+              className="btn btn-quiet"
+              onClick={() => {
+                setPreview(null);
+                setEvm('');
+                setStellar('');
+              }}
+            >
+              <X size={16} aria-hidden />
+              Clear
+            </button>
+          ) : null}
+        </div>
+      </form>
+    </Fold>
   );
 }

@@ -9,6 +9,7 @@ import {
   isMainnetRefusal,
   limitText,
   MAINNET_REFUSAL_REASONS,
+  maybeSent,
   retryAfterMs,
   sdkSentence,
   supportLine,
@@ -17,7 +18,7 @@ import {
   waitText,
 } from '../src/hana/errors';
 import { SODAX_UNAVAILABLE_CODE } from '../src/sodax/cooldown';
-import { BusyNotice, ErrorNoticeView } from '../src/ui/Notice';
+import { BusyNotice, ErrorNoticeView, withoutLead } from '../src/ui/Notice';
 
 describe('describeError', () => {
   it('reads a HanaError with its API request ID (D405)', () => {
@@ -33,11 +34,11 @@ describe('describeError', () => {
     expect(info.hint).toMatch(/test networks only/);
   });
 
-  it('explains a cap refusal with Journear’s value and the cap', () => {
+  it('says a cap refusal in one sentence, and keeps Journear’s value for support', () => {
     const info = describeError(new ProviderRpcError(4100, 'over', { code: 4100, reason: 'mainnet_demo_over_cap', usd: '$12.40', capUsd: '$9.99' }));
     expect(info).toMatchObject({ code: '4100', reason: 'mainnet_demo_over_cap', usd: '$12.40', capUsd: '$9.99' });
     expect(info.hint).toBe(
-      'Journear values this request at $12.40, over its mainnet demo limit of $9.99 per transaction (fee included). Nothing was signed: try a smaller amount.',
+      'This is over the $9.99 limit per transaction.',
     );
     expect(supportLine(info, null, new Date('2026-11-06T00:00:00Z'))).toBe(
       'code=4100 reason=mainnet_demo_over_cap usd=$12.40 capUsd=$9.99 at=2026-11-06T00:00:00.000Z origin=n/a',
@@ -72,7 +73,7 @@ describe('describeError', () => {
   it('reads mainnet_demo_unconfirmed, which comes as api_unavailable', () => {
     const info = describeError(new HanaError('api_unavailable', 'x', { reason: 'mainnet_demo_unconfirmed' }));
     expect(info.code).toBe('api_unavailable');
-    expect(info.hint).toMatch(/try again in a few seconds/);
+    expect(info.hint).toMatch(/Try again in a few seconds/);
   });
 
   it('keeps the numeric code when the provider maps a string code', () => {
@@ -185,12 +186,15 @@ describe('the "busy" state: limits, quotas and outages', () => {
 
   it('leaves every other error with the message it had', () => {
     const cases: [unknown, RegExp][] = [
-      [new HanaError('api_unavailable', 'x', { reason: 'mainnet_demo_unconfirmed' }), /try again in a few seconds/],
+      [new HanaError('api_unavailable', 'x', { reason: 'mainnet_demo_unconfirmed' }), /Try again in a few seconds/],
       [new HanaError('busy', 'x'), /finishing something else for this wallet/],
       [new HanaError('login_cancelled', 'x'), /The sign-in was cancelled/],
       [new HanaError('popup_blocked', 'x'), /Allow pop-ups/],
       [new HanaError('session_ended', 'x'), /Sign in again/],
-      [new ProviderRpcError(4001, 'closed', { code: 4001 }), /You rejected this in Journear Passport, or closed it/],
+      // SDK 0.10.0: a 4001 with no reason reads "Not signed. Try again."; one with a reason keeps the longer line.
+      [new ProviderRpcError(4001, 'closed', { code: 4001 }), /^Not signed\. Try again\.$/],
+      [new ProviderRpcError(4001, 'closed', { code: 4001, reason: 'rejected' }), /You rejected this in Journear Passport, or closed it/],
+      [new ProviderRpcError(4001, 'closed', { code: 4001, reason: 'window_closed' }), /You rejected this in Journear Passport, or closed it/],
       [new ProviderRpcError(4100, 'no', { code: 4100, reason: 'mainnet_not_allowed' }), /test networks only/],
       [new Error('boom'), /Something went wrong/],
     ];
@@ -285,6 +289,14 @@ describe('limits with a long wait: key export and identity tokens', () => {
     expect(other).toContain('data-tone="error"');
     expect(other).toContain('<strong>Not signed.</strong> Your browser blocked the Journear Passport window. Allow pop-ups for this site and try again.');
   });
+
+  it('says "Not signed" once for a 4001 with no reason (SDK 0.10.0)', () => {
+    const html = renderToStaticMarkup(createElement(ErrorNoticeView, { info: describeError(new ProviderRpcError(4001, 'closed', { code: 4001 })), title: 'Not signed.', supportId: null }));
+    expect(html).toContain('<strong>Not signed.</strong> Try again.');
+    expect(html).not.toContain('Not signed. Not signed.');
+    expect(withoutLead('Not signed.', 'Not signed.')).toBe('Not signed.');
+    expect(withoutLead('Something went wrong.', 'Not signed.')).toBe('Something went wrong.');
+  });
 });
 
 describe('what the user reads: the SDK’s userMessage (SDK 0.5.0)', () => {
@@ -316,7 +328,7 @@ describe('what the user reads: the SDK’s userMessage (SDK 0.5.0)', () => {
   it('keeps the sample’s mainnet demo lines (Journear-internal: the SDK doesn’t know the demo)', () => {
     const e = new ProviderRpcError(4100, 'no', { code: 4100, reason: 'mainnet_not_allowed' });
     expect(e.userMessage).toMatch(/test version/);
-    expect(describeError(e).hint).toMatch(/mainnet demo/);
+    expect(describeError(e).hint).toMatch(/test networks only/);
   });
 
   it('a reason the SDK has its own sentence for wins over the sample’s (signed_out)', () => {
@@ -341,5 +353,33 @@ describe('what the user reads: the SDK’s userMessage (SDK 0.5.0)', () => {
     expect(sdkSentence({ code: 429, message: 'Too many requests' })).toBeNull();
     expect(describeError(Object.assign(new Error('x'), { code: 'near_rpc_failed' })).hint).toMatch(/couldn’t read NEAR testnet/);
     expect(describeError(new Error('boom')).hint).toMatch(/send Journear the details below/);
+  });
+});
+
+describe('maybeSent: whether a failed send may still have gone out', () => {
+  it('no for everything before the broadcast: a refusal, Journear’s own codes, the check of the RPC', () => {
+    for (const e of [
+      new ProviderRpcError(4001, 'closed'),
+      new ProviderRpcError(4100, 'refused', { reason: 'mainnet_demo_over_cap' }),
+      new ProviderRpcError(4900, 'disconnected'),
+      new ProviderRpcError(-32603, 'busy', { code: 'api_unavailable' }),
+      new HanaError('popup_blocked', 'x'),
+      new HanaError(-32603, 'x', { reason: 'receipt_rpc_unreachable' }),
+      new ProviderRpcError(3, 'reverted'),
+      new ProviderRpcError(-32000, 'insufficient funds for gas * price + value'),
+      new ProviderRpcError(-32000, 'gas required exceeds allowance (0)'),
+      new ProviderRpcError(-32603, 'Execution reverted: TRANSFER_FAILED'),
+    ])
+      expect(maybeSent(e), String(e)).toBe(false);
+  });
+  it('yes when the network’s answer was lost or was an error, a limit included', () => {
+    for (const e of [
+      new ProviderRpcError(-32603, 'EVM RPC request failed: signal timed out'),
+      new ProviderRpcError(-32000, 'already known'),
+      new ProviderRpcError(-32603, 'EVM RPC returned HTTP 429 without JSON'),
+      new HanaError(-32603, 'Soroban RPC request failed: network error'),
+      new Error('boom'),
+    ])
+      expect(maybeSent(e), String(e)).toBe(true);
   });
 });

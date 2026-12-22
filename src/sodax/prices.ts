@@ -1,6 +1,6 @@
 // USD prices from Sodax's own oracle (`sodax.backendApi.getOracleCandles`): the close of the latest one-minute candle,
-// which Sodax caches for about 10 seconds. Good for showing approximate values and for the demo's $10 cap check;
-// the amount a swap actually returns is the solver's quote.
+// which Sodax caches for about 10 seconds. Good for showing approximate values, and for "Max" when Journear
+// sends no prices of its own; the amount a swap actually returns is the solver's quote.
 import './polyfills';
 import { noteSodaxAnswered, noteSodaxFailure, sodaxCooldownLeft, sodaxUnavailableMessage } from './cooldown';
 import { getSodax } from './sodax';

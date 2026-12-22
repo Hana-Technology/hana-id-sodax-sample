@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { amountOf, type Balances } from '../balances/useBalances';
 import type { DemoToken } from '../tokens';
-import { initialTracking, opsFor, runTracking, type StartArgs, type Tracking } from './tracker';
+import { initialTracking, opsFor, runTracking, submitOnce, type StartArgs, type Tracking } from './tracker';
 
 // After the source transaction is sent: the polling itself lives in tracker.ts; this hook holds its state for the page.
 
@@ -33,12 +33,10 @@ export function useSwapTracker(balances: Balances) {
       args.current = a;
       const startedAt = Date.now();
       setTracking(initialTracking(a, startedAt));
-      void opsFor(a)
-        .then((ops) => ops.submit())
-        .then(
-          (result) => id === run.current && setTracking((t) => (t ? { ...t, submit: { status: 'done', result } } : t)),
-          (e: unknown) => id === run.current && setTracking((t) => (t ? { ...t, submit: { status: 'error', message: e instanceof Error ? e.message : String(e) } } : t)),
-        );
+      submitOnce(a).then(
+        (result) => id === run.current && setTracking((t) => (t ? { ...t, submit: { status: 'done', result } } : t)),
+        (e: unknown) => id === run.current && setTracking((t) => (t ? { ...t, submit: { status: 'error', message: e instanceof Error ? e.message : String(e) } } : t)),
+      );
       void loop(a, startedAt, id);
     },
     [loop],
