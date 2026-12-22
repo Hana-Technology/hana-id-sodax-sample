@@ -9,6 +9,7 @@ import {
   isMainnetRefusal,
   limitText,
   MAINNET_REFUSAL_REASONS,
+  maybeSent,
   retryAfterMs,
   sdkSentence,
   supportLine,
@@ -352,5 +353,29 @@ describe('what the user reads: the SDK’s userMessage (SDK 0.5.0)', () => {
     expect(sdkSentence({ code: 429, message: 'Too many requests' })).toBeNull();
     expect(describeError(Object.assign(new Error('x'), { code: 'near_rpc_failed' })).hint).toMatch(/couldn’t read NEAR testnet/);
     expect(describeError(new Error('boom')).hint).toMatch(/send Journear the details below/);
+  });
+});
+
+describe('maybeSent: whether a failed send may still have gone out', () => {
+  it('no for everything before the broadcast: a refusal, Journear’s own codes, the check of the RPC', () => {
+    for (const e of [
+      new ProviderRpcError(4001, 'closed'),
+      new ProviderRpcError(4100, 'refused', { reason: 'mainnet_demo_over_cap' }),
+      new ProviderRpcError(4900, 'disconnected'),
+      new ProviderRpcError(-32603, 'busy', { code: 'api_unavailable' }),
+      new HanaError('popup_blocked', 'x'),
+      new HanaError(-32603, 'x', { reason: 'receipt_rpc_unreachable' }),
+    ])
+      expect(maybeSent(e), String(e)).toBe(false);
+  });
+  it('yes when the network’s answer was lost or was an error, a limit included', () => {
+    for (const e of [
+      new ProviderRpcError(-32603, 'EVM RPC request failed: signal timed out'),
+      new ProviderRpcError(-32000, 'already known'),
+      new ProviderRpcError(-32603, 'EVM RPC returned HTTP 429 without JSON'),
+      new HanaError(-32603, 'Soroban RPC request failed: network error'),
+      new Error('boom'),
+    ])
+      expect(maybeSent(e), String(e)).toBe(true);
   });
 });

@@ -20,10 +20,10 @@ const render = (t: Tracking) => renderToStaticMarkup(createElement(HandOffProble
 const folded = (text: string) => `<details class="fold"><summary>Details</summary><div class="details"><span>${text}</span></div></details>`;
 
 describe('handing it to Sodax after the send', () => {
-  it('Sodax unreachable: a plain line that the funds have left and the status keeps checking, Sodax’s words folded', () => {
+  it('Sodax unreachable: a plain line that it is already sent and the status keeps checking, Sodax’s words folded', () => {
     const t = tracking({ status: 'error', message: 'Failed to fetch' });
     expect(handOffProblem(t)).toEqual({ text: `Couldn’t reach Sodax. ${HANDED_OFF_ANYWAY}`, detail: 'Details: Failed to fetch' });
-    expect(HANDED_OFF_ANYWAY).toBe('Your transaction is already sent, so the funds have left this wallet. The page keeps checking.');
+    expect(HANDED_OFF_ANYWAY).toBe('Your transaction is already sent. The page keeps checking.');
     const html = render(t);
     expect(html).toBe(`Couldn’t reach Sodax. ${HANDED_OFF_ANYWAY}${folded('Details: Failed to fetch')}`);
   });

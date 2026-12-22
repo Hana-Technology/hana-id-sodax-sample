@@ -63,7 +63,7 @@ the page offers the amount scaled by Journear's value (`amountUnderCap`).
 
 ### Demo script
 
-1. Sign in on Connect (step 1). Open Balances (step 6): both wallets show zero, and Stellar says "Not on Stellar mainnet yet".
+1. Sign in on Connect (step 1). Open Balances (step 6): both wallets show zero, and Stellar says "Not on Stellar yet."
 2. Fund the wallet, **less than $10 in total**:
    - about $5 of **ETH on Base** to the EVM address (copy it from the Base card), from any wallet or exchange that
      withdraws to Base;
@@ -109,8 +109,15 @@ Afterwards, move what's left to a wallet you control: these keys are test custod
   the fee can cost (0.00005 ETH or 0.5 XLM, `GAS_RESERVE`), within what the wallet can spend after gas. Without prices, it
   is the least of about $9 worth (Sodax's oracle) and what the wallet can spend.
 - **When it builds** (`src/pages/SodaxPage.tsx`): in the background, as soon as there is a quote (for a bridge, once the
-  typing pauses) and nothing is missing, and again every 90 seconds while the page waits, so the click only signs. A
-  failed build shows "Try again" and isn't repeated by itself.
+  typing pauses) and nothing is missing, and again every 90 seconds while the page waits, so the click only signs. It
+  doesn't build again in a hidden tab, or when Journear doesn't sign there. A failed build shows "Try again" and isn't
+  repeated by itself.
+- **After the click** (`src/swap/sent.ts`): the form is locked while Journear's window is open. The transaction's hash is
+  kept outside the page and handed to Sodax at once, so it isn't lost when the user opens another page or changes account;
+  the page shows it again for the wallet that sent it. It is kept in memory: after a reload, the explorer has it.
+- **When the network's answer is lost** (`maybeSent` in `src/hana/errors.ts`): the transaction may have gone out, so the
+  page says to check the explorer first and takes Swap away until "New swap" is pressed. After an approval, "Check again"
+  reads the allowance. "Not signed." and "Not approved." are only for a refusal (`4001` or `4100`).
 - **Approval** (`checkApproval`): USDC and EURC on Base need an ERC-20 allowance for Sodax's asset manager:
   `sodax.swaps.isAllowanceValid` and, when it's short, the unsigned `sodax.swaps.approve({ raw: true })`, sent with
   Journear's provider in its own click. ETH and Stellar inputs need none.
@@ -120,7 +127,7 @@ Afterwards, move what's left to a wallet you control: these keys are test custod
 - **Whose swap** (`checkBuiltFor`, `src/swap/owner.ts`): a built swap belongs to the wallets it was built for. Signing
   in or out, switching account or leaving the preview throws it away, and right before the signature the click checks
   the transaction's sender and the intent's encoded source and destination (`encodeAddress`) against the signed-in
-  Journear addresses; on any mismatch it signs nothing and asks to build again.
+  Journear addresses; on any mismatch it signs nothing, says so ("Try again.") and builds again.
 - **Sign** (`sendSwap`): in the click, `createSodaxEvmProvider(client, { chainId: 8453 }).sendTransaction(tx)` or
   `createSodaxStellarProvider(client, { networkPassphrase: pubnet, … }).signAndSendTransaction(tx)`. The Stellar
   provider passes the pubnet passphrase on each signature, so `createHana`'s own `stellar` network stays the testnet for
@@ -328,5 +335,5 @@ the balance reader matches the issuer exactly.
 
 USD values come from **Sodax's own price oracle** (`sodax.backendApi.getOracleCandles`, the latest one-minute close,
 cached by Sodax for about 10 seconds and by the page for 30). They are labelled approximate everywhere: they drive the
-display, the swap page's USD estimates and, when the vault sends no prices, its cap check and "Max $9" (Journear values each request
-with its own prices, which the demo status shows with their source); what a swap returns is the solver's quote.
+display, the swap page's USD estimates and, when the vault sends no prices, "Max" (about $9 worth). Journear values each
+request with its own prices; what a swap returns is the solver's quote.

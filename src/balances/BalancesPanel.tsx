@@ -252,7 +252,7 @@ export function TrustlineAction({ token, stellar, address, mode, onChanged }: { 
       ) : null}
       {send.state.status === 'error' ? (
         <span className="trust-error">
-          <SigningError error={send.state.error} chain="stellar" title="Trustline not added." />
+          <SigningError error={send.state.error} chain="stellar" account={address} title="Trustline not added." />
         </span>
       ) : null}
     </span>

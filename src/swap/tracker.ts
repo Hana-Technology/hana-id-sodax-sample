@@ -44,8 +44,19 @@ export interface TrackOps {
   delivery?(fillTxHash: string): Promise<string | null>;
 }
 
+const loaded = new WeakMap<StartArgs, Promise<TrackOps>>();
+
 /** Sodax's submit and status calls for this flow, loaded on first use so pages without a swap stay light. */
-export async function opsFor(a: StartArgs): Promise<TrackOps> {
+export function opsFor(a: StartArgs): Promise<TrackOps> {
+  const known = loaded.get(a);
+  if (known) return known;
+  const p = loadOps(a);
+  loaded.set(a, p);
+  p.catch(() => loaded.delete(a));
+  return p;
+}
+
+async function loadOps(a: StartArgs): Promise<TrackOps> {
   if (a.flow === 'bridge') {
     const m = await import('../sodax/bridge');
     return { submit: () => m.submitBridge(a.built, a.srcTxHash, a.srcAddress), status: () => m.bridgeStatus(a.built.chain, a.srcTxHash) };
@@ -56,6 +67,21 @@ export async function opsFor(a: StartArgs): Promise<TrackOps> {
     status: () => m.swapStatus(a.built.chain, a.srcTxHash),
     delivery: (h) => m.deliveryTx(a.output.chain, h),
   };
+}
+
+const submits = new WeakMap<StartArgs, Promise<SubmitResult>>();
+
+/** Hands a sent transaction to Sodax once, whoever asks; one that failed is handed over again when asked again. */
+export function submitOnce(a: StartArgs): Promise<SubmitResult> {
+  const known = submits.get(a);
+  if (known) return known;
+  const p = opsFor(a).then((ops) => ops.submit());
+  submits.set(a, p);
+  p.then(
+    (r) => r.ok || submits.delete(a),
+    () => submits.delete(a),
+  );
+  return p;
 }
 
 export function initialTracking(a: StartArgs, startedAt: number): Tracking {

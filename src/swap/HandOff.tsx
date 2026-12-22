@@ -6,7 +6,7 @@ import type { Tracking } from './tracker';
 // tracker.ts polls whatever submit answered) and keeps Sodax's own words folded under it.
 
 /** What the step says once the submit failed. */
-export const HANDED_OFF_ANYWAY = 'Your transaction is already sent, so the funds have left this wallet. The page keeps checking.';
+export const HANDED_OFF_ANYWAY = 'Your transaction is already sent. The page keeps checking.';
 
 export interface HandOffLine {
   text: string;

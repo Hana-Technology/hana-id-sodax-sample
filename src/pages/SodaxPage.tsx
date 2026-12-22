@@ -10,7 +10,7 @@ import { EXPLORER_NAMES, txUrl } from '../balances/links';
 import { PreviewForm } from '../balances/PreviewForm';
 import { addressOn, amountOf, snapshotOf, useBalances, valueOf, type Balances, type WalletAddresses } from '../balances/useBalances';
 import { BASE_SEPOLIA } from '../hana/config';
-import { describeError, isBusy, usdNumber } from '../hana/errors';
+import { describeError, isBusy, maybeSent, usdNumber } from '../hana/errors';
 import { closedChains, demoAllows, demoRefusalLine, usdtBridgeOpen } from '../hana/mainnetDemo';
 import { useProgress } from '../progress';
 import { bridgeLimit, buildBridge, checkBridgeApproval, checkBridgeBuiltFor, type BridgeBuildResult, type BridgeLimitResult, isBridgeStale } from '../sodax/bridge';
@@ -49,6 +49,7 @@ import {
   withinBridgeLimit,
 } from '../swap/limits';
 import { HandOffProblem } from '../swap/HandOff';
+import { follow, forget, isFollowed, useSent } from '../swap/sent';
 import { bridgeStage } from '../swap/tracker';
 import { useSwapTracker, type Tracking } from '../swap/useSwapTracker';
 import { isOffered, payTokens, receiveTokensFor, USDT_GATE } from '../swap/routes';
@@ -176,7 +177,7 @@ function spendableOf(b: Balances, t: DemoToken): bigint | undefined {
   return amountOf(snapshotOf(b), t.id);
 }
 
-type QuoteState = { key: string; status: 'loading' } | { key: string; status: 'done'; result: QuoteResult; at: Date } | { key: string; status: 'error'; error: unknown };
+type QuoteState = { key: string; status: 'loading' } | { key: string; status: 'done'; result: QuoteResult } | { key: string; status: 'error'; error: unknown };
 type LimitState = { key: string; status: 'loading' } | { key: string; status: 'done'; result: BridgeLimitResult } | { key: string; status: 'error' };
 
 type Prepared = { flow: 'swap'; approval: ApprovalResult; build: BuildResult } | { flow: 'bridge'; approval: ApprovalResult; build: BridgeBuildResult };
@@ -246,7 +247,7 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
     const t = setTimeout(() => {
       setQ({ key: quoteKey, status: 'loading' });
       quote(pair, validAmount).then(
-        (result) => live && setQ({ key: quoteKey, status: 'done', result, at: new Date() }),
+        (result) => live && setQ({ key: quoteKey, status: 'done', result }),
         (error: unknown) => live && setQ({ key: quoteKey, status: 'error', error }),
       );
     }, 600);
@@ -304,10 +305,18 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
   const prepare = useAction<Prepared>();
   const approve = useAction<{ hash: string; ok: boolean; resetHash?: string }>();
   const send = useAction<string>();
+  // What this wallet last sent, kept outside the page (src/swap/sent.ts): the page may close, or the account change, while
+  // Journear's window is open.
+  const walletKey = `${mode}|${addresses?.evm ?? ''}|${addresses?.stellar ?? ''}`;
+  const job = useSent(walletKey);
+  const signing = send.running || job?.status === 'signing';
+  const sent = tracker.tracking !== null;
+  // The form stays as it was from the click that opens Journear's window until the user starts a new one.
+  const locked = sent || approve.running || signing || job !== null;
   // A pair the page no longer offers (the USDT bridge closed again, a network not available) goes back to the start, during render so it never
   // shows; one being tracked, or with Journear's window open (approve or send), stays (Send off) until it is done.
   const offered = isOffered(from, to, chains, open);
-  if (resetsPair(offered, tracker.tracking, send.running || approve.running)) {
+  if (resetsPair(offered, tracker.tracking, locked)) {
     // Null when the demo names no two networks with a route: the pair then stays, and the page says it isn't available.
     const back = startPair({ from: tokenById(START.from), to: tokenById(START.to) }, chains, open);
     if (back) {
@@ -342,7 +351,6 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
 
   const [expired, setExpired] = useState(false);
   const [ownerProblem, setOwnerProblem] = useState<string | null>(null);
-  const sent = tracker.tracking !== null;
 
   const resetFlow = useCallback(() => {
     prepare.reset();
@@ -353,16 +361,22 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
 
   // Any change to what is being swapped, or to whose wallets it is for (sign-in, sign-out, another account, leaving
   // the preview), throws away what was built for it.
-  const walletKey = `${mode}|${addresses?.evm ?? ''}|${addresses?.stellar ?? ''}`;
   useEffect(() => {
-    if (!sent) resetFlow();
+    if (!locked) resetFlow();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only on input changes
   }, [quoteKey]);
   useEffect(() => {
-    // A swap already sent belongs to the previous wallet: stop tracking it here.
+    // A swap already sent belongs to the previous wallet: stop tracking it here, and show this wallet's own, if any.
     tracker.reset();
     resetFlow();
     setOwnerProblem(null);
+    if (job) {
+      const { form } = job;
+      setFromId(form.fromId);
+      setToId(form.toId);
+      setAmountText(form.amountText);
+      setChoice({ pair: pairKey(tokenById(form.fromId), tokenById(form.toId)), mode: form.flow });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the wallet changes
   }, [walletKey]);
 
@@ -414,25 +428,48 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
       setQuoteNonce((n) => n + 1);
     }
     prepare.reset();
-  }, [isBridge, prepare.reset]);
+    approve.reset();
+  }, [isBridge, prepare.reset, approve.reset]);
   // Kept fresh while the page sits open, so a click later doesn't meet an old one.
-  const waiting = built !== null && mode === 'hana' && !sent && !send.running && !approve.running;
+  const waiting = built !== null && mode === 'hana' && !locked && signsHere !== false;
   useEffect(() => {
     if (!waiting) return;
-    const t = setTimeout(rebuild, REBUILD_MS);
-    return () => clearTimeout(t);
+    // In a hidden tab it waits until the tab shows again.
+    const whenShown = () => {
+      if (!document.hidden) rebuild();
+    };
+    const t = setTimeout(() => {
+      if (document.hidden) document.addEventListener('visibilitychange', whenShown);
+      else rebuild();
+    }, REBUILD_MS);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener('visibilitychange', whenShown);
+    };
   }, [waiting, built, rebuild]);
 
-  // Start tracking when the source transaction is sent.
+  // Follow the transaction once it is sent, or when the page opens again on one.
   useEffect(() => {
-    if (send.state.status !== 'done' || !built || !swapArgs) return;
-    const common = { srcTxHash: send.state.value, srcAddress: swapArgs.srcAddress, output: to, baseline: tracker.baselineOf(to) };
-    if (builtBridge) tracker.start({ flow: 'bridge', built: builtBridge, ...common });
-    else if (builtSwap) tracker.start({ flow: 'swap', built: builtSwap, ...common });
+    if (job?.status === 'sent') tracker.start(job.args);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per sent swap
-  }, [send.state]);
+  }, [job]);
+  const arrived = tracker.tracking?.phase === 'delivered';
+  useEffect(() => {
+    if (arrived) forget(walletKey);
+  }, [arrived, walletKey]);
+
+  // The wallet may have been funded, or used elsewhere, while the tab was in the background.
+  const { refresh } = balances;
+  useEffect(() => {
+    const onVisible = () => {
+      if (!document.hidden) void refresh();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [refresh]);
 
   const startNew = () => {
+    forget(walletKey);
     setAmountText('');
     tracker.reset();
     resetFlow();
@@ -448,13 +485,15 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
 
   // Build in the background as soon as it can be built, so the click only has to sign. A bridge has no quote to wait
   // for, so it waits for the typing to pause. A failed build stays failed until "Try again" or another amount.
-  const idle = prepare.state.status === 'idle' && !sent && !send.running && !approve.running;
+  const idle = prepare.state.status === 'idle' && !locked;
   useEffect(() => {
     if (!ready || !idle || !swapArgs) return;
     const t = setTimeout(() => void runPrepare(swapArgs, flow).catch(() => {}), isBridge ? 600 : 0);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- quoteKey and quoted cover the pair, the amount and the quote
   }, [ready, idle, quoteKey, quoted, walletKey]);
+  // The approval may have gone through all the same: check the allowance before asking for it again.
+  const approveUnsure = approve.state.status === 'error' && maybeSent(approve.state.error);
   const prepareFailed = prepare.state.status === 'error' || (prepared !== null && (!prepared.approval.ok || !prepared.build.ok));
 
   // Hana refused the amount as over its cap: offer Hana's own max, or the amount scaled by Hana's value of it.
@@ -467,9 +506,9 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
     const next = truncate(amountAfterRefusal({ amount: validAmount, hanaUsd: refusedUsd, capUsd: refusedCap, hanaMax }), from);
     if (next <= 0n) return null;
     return (
-      <button type="button" className="btn btn-secondary btn-small" onClick={() => setAmountText(toInputText(next, from.decimals))}>
+      <SmallButton onClick={() => setAmountText(toInputText(next, from.decimals))}>
         Use {formatAmount(next, from.decimals, INPUT_DECIMALS[from.symbol] ?? 4)} {from.symbol} instead
-      </button>
+      </SmallButton>
     );
   };
 
@@ -484,7 +523,7 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
           pair={pair}
           open={open}
           closed={closed}
-          disabled={sent}
+          disabled={locked}
           onPick={(p) => {
             setFromId(p.from.id);
             setToId(p.to.id);
@@ -500,7 +539,7 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
               tokens={payTokens(from.chain, to.chain, PAGE_CHAINS, open)}
               value={fromId}
               problems={problems}
-              disabled={sent}
+              disabled={locked}
               onChange={(id) => {
                 const p = pickPay(pair, tokenById(id), PAGE_CHAINS, open);
                 setFromId(p.from.id);
@@ -514,14 +553,14 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
           </span>
           <div className="field">
             <label htmlFor="to-token">You receive, on {CHAIN_NAMES[to.chain]}</label>
-            <TokenSelect id="to-token" tokens={receiveTokensFor(from, to.chain, PAGE_CHAINS, open)} value={toId} problems={problems} disabled={sent} onChange={setToId} />
+            <TokenSelect id="to-token" tokens={receiveTokensFor(from, to.chain, PAGE_CHAINS, open)} value={toId} problems={problems} disabled={locked} onChange={setToId} />
           </div>
         </div>
 
         {hasFlowChoice(from, to) ? (
           <div className="seg flow-switch" role="group" aria-label="Bridge or swap">
             {(['bridge', 'swap'] as const).map((m) => (
-              <button key={m} type="button" aria-pressed={flow === m} disabled={sent} onClick={() => setChoice({ pair: pairId, mode: m })}>
+              <button key={m} type="button" aria-pressed={flow === m} disabled={locked} onClick={() => setChoice({ pair: pairId, mode: m })}>
                 {m === 'bridge' ? 'Bridge' : 'Swap'}
               </button>
             ))}
@@ -537,7 +576,7 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
               inputMode="decimal"
               autoComplete="off"
               value={amountText}
-              disabled={sent}
+              disabled={locked}
               aria-invalid={amountProblem !== null}
               aria-describedby="amount-help"
               onChange={(e) => setAmountText(e.target.value)}
@@ -546,7 +585,7 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
           </div>
           <div id="amount-help" className="amount-tools">
             {addresses ? (
-              <button type="button" className="linkish" disabled={sent || max === null || max === 0n} onClick={() => max !== null && setAmountText(toInputText(max, from.decimals))}>
+              <button type="button" className="linkish" disabled={locked || max === null || max === 0n} onClick={() => max !== null && setAmountText(toInputText(max, from.decimals))}>
                 Max
               </button>
             ) : null}
@@ -564,7 +603,7 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
             ) : null}
             {inputUsd !== undefined ? <span>≈ {formatUsd(inputUsd)}</span> : null}
           </div>
-          {amountProblem && !sent ? (
+          {amountProblem && !locked ? (
             <span className="field-error" role="alert">
               {amountProblem}
             </span>
@@ -593,7 +632,7 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
             ) : null}
             {signsHere === false && demoView.demo ? <p>{demoRefusalLine(from.chain)}</p> : null}
             <div className="actions">
-              {approval?.ok && approval.needed && mode === 'hana' && signsHere !== false ? (
+              {approval?.ok && approval.needed && mode === 'hana' && signsHere !== false && !approveUnsure ? (
                 <button
                   type="button"
                   className="btn btn-primary"
@@ -608,13 +647,13 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
                   {approve.running ? 'Waiting for Journear' : `Approve ${from.symbol}`}
                 </button>
               ) : null}
-              {mode === 'hana' ? (
+              {job?.status === 'unsure' ? null : mode === 'hana' ? (
                 <button
                   type="button"
                   className={`btn ${approvalPending ? 'btn-secondary' : 'btn-primary'}`}
-                  disabled={!built || !wallets || !ready || approvalPending || send.running || !offered || signsHere === false}
+                  disabled={!built || !wallets || !ready || approvalPending || locked || !offered || signsHere === false}
                 onClick={() => {
-                  if (!built || !wallets) return;
+                  if (!built || !wallets || !swapArgs || isFollowed(walletKey)) return;
                   // Only ever send what was built for the signed-in user's own two wallets.
                   const owner = hanaAddresses && {
                     srcAddress: addressOn(built.chain, hanaAddresses),
@@ -639,11 +678,19 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
                     return;
                   }
                   // In the click, before any await: Hana's approval window opens now.
-                  send.run(sendSwap(built, wallets));
+                  const sending = send.run(sendSwap(built, wallets));
+                  // The destination balance before the swap, read afresh: what arrives is counted from it.
+                  let before = tracker.baselineOf(to);
+                  void balances.refresh().then((s) => (before = amountOf(s, to.id) ?? before));
+                  const { srcAddress } = swapArgs;
+                  follow(walletKey, { fromId, toId, amountText, flow }, sending, (srcTxHash) => {
+                    const common = { srcTxHash, srcAddress, output: to, baseline: before };
+                    return builtBridge ? { flow: 'bridge', built: builtBridge, ...common } : { flow: 'swap', built: builtSwap!, ...common };
+                  });
                 }}
                 >
                   <PaperPlaneTilt size={18} aria-hidden />
-                  {send.running ? 'Waiting for Journear' : ready && prepare.running ? 'Getting ready' : isBridge ? 'Bridge' : 'Swap'}
+                  {signing ? 'Waiting for Journear' : ready && prepare.running ? 'Getting ready' : isBridge ? 'Bridge' : 'Swap'}
                 </button>
               ) : (
                 <a className="btn btn-primary" href={href('connect')}>
@@ -653,7 +700,7 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
             </div>
             {approval?.ok && approval.needed && approval.resetTx && mode === 'hana' ? <p className="muted small">Journear asks you twice for this one.</p> : null}
             {approve.state.status === 'error' ? (
-              <SigningError error={approve.state.error} chain={from.chain} title="Not approved." action={smallerAmount(approve.state.error)} />
+              <SigningError error={approve.state.error} chain={from.chain} title="Not approved." account={addresses?.evm} action={approveUnsure ? <SmallButton onClick={rebuild}>Check again</SmallButton> : smallerAmount(approve.state.error)} />
             ) : null}
             {approve.state.status === 'done' && !approve.state.value.ok ? (
               <Notice tone="error">
@@ -662,7 +709,7 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
                 </p>
               </Notice>
             ) : null}
-            {prepareFailed ? <PrepareProblem noun={noun} prepared={prepared} onRetry={prepare.reset} /> : null}
+            {prepareFailed ? <PrepareProblem noun={noun} prepared={prepared} onRetry={rebuild} /> : null}
             {expired ? (
               <Notice tone="info">
                 <p>That took too long, so nothing was signed. Press {isBridge ? 'Bridge' : 'Swap'} again.</p>
@@ -673,7 +720,9 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
                 <p>{ownerProblem}</p>
               </Notice>
             ) : null}
-            {send.state.status === 'error' ? <SigningError error={send.state.error} chain={from.chain} flow={flow} symbol={from.symbol} action={smallerAmount(send.state.error)} /> : null}
+            {job?.status === 'unsure' ? (
+              <SigningError error={job.error} chain={from.chain} account={addresses ? addressOn(from.chain, addresses) : undefined} action={<SmallButton onClick={startNew}>New {noun}</SmallButton>} />
+            ) : send.state.status === 'error' ? <SigningError error={send.state.error} chain={from.chain} flow={flow} symbol={from.symbol} action={smallerAmount(send.state.error)} /> : null}
           </>
         )}
       </Panel>
@@ -786,6 +835,12 @@ function TokenSelect(props: { id: string; tokens: DemoToken[]; value: string; pr
     </select>
   );
 }
+
+const SmallButton = ({ onClick, children }: { onClick(): void; children: ReactNode }) => (
+  <button type="button" className="btn btn-secondary btn-small" onClick={onClick}>
+    {children}
+  </button>
+);
 
 const TryAgain = ({ onClick }: { onClick(): void }) => (
   <button type="button" className="linkish" onClick={onClick}>
@@ -929,6 +984,8 @@ function TrackingSteps({ tracking: t, from, to, onKeepWatching }: { tracking: Tr
           <strong>
             +{formatAmount(t.received ?? 0n, to.decimals, 6)} {to.symbol}
           </strong>
+        ) : t.baseline === undefined && !failed && (through || t.phase !== 'watching') ? (
+          `Check your ${to.symbol} balance on ${CHAIN_NAMES[to.chain]}: this page couldn’t read it.`
         ) : t.phase === 'timed_out' ? (
           <>
             It hasn’t arrived yet.{isBridge ? ' If it doesn’t, contact Journear support with your Support ID and the transaction link.' : ''}

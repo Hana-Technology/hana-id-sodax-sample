@@ -8,11 +8,11 @@ import {
   hanaFeeMicros,
   hanaMaxAmount,
   hanaPricing,
-  hanaValueMicros,
   maxAmount,
   minOutput,
   PRICE_MARGIN_BPS,
   usdValue,
+  type HanaPricing,
 } from '../src/swap/limits';
 import { tokenById } from '../src/tokens';
 
@@ -97,11 +97,17 @@ describe('hanaPricing', () => {
   });
   it('reads the token’s price and the chain’s native price for the fee', () => {
     const p = hanaPricing(DEMO, tokenById('stellar:USDC'))!;
-    expect(p).toMatchObject({ decimals: 7, priceMicros: 1_050_000n, source: 'live', maxFee: GAS_RESERVE.stellar, feeDecimals: 7, feePriceMicros: 315_000n, capMicros: 9_990_000n });
+    expect(p).toMatchObject({ decimals: 7, priceMicros: 1_050_000n, maxFee: GAS_RESERVE.stellar, feeDecimals: 7, feePriceMicros: 315_000n, capMicros: 9_990_000n });
   });
 });
 
-describe('hanaFeeMicros and hanaValueMicros', () => {
+/** What Journear counts for sending `amount`, in USD micros, rounded up: the amount plus the transaction's maximum fee. */
+const hanaValueMicros = (amount: bigint, p: HanaPricing): bigint => {
+  const unit = 10n ** BigInt(p.decimals);
+  return (amount * p.priceMicros + unit - 1n) / unit + hanaFeeMicros(p);
+};
+
+describe('hanaFeeMicros and Journear’s value of an amount', () => {
   it('counts the amount plus the fee in the native asset, rounded up', () => {
     const p = hanaPricing(DEMO, tokenById('base:USDC'))!;
     // 0.00005 ETH at $2,251.7985 = $0.11258…, rounded up to the micro.

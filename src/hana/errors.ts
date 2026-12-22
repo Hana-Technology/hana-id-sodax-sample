@@ -398,6 +398,28 @@ export const isMainnetRefusal = (error: unknown): boolean => {
   return reason !== null && MAINNET_REFUSAL_REASONS.has(reason);
 };
 
+/** Numeric codes that always come before anything is sent: declined, refused, unsupported, disconnected, bad arguments. */
+const NOT_SENT_CODES: ReadonlySet<number> = new Set([4001, 4100, 4200, 4900, 4902, -32602]);
+
+/** True when Journear, or the user in its window, said no (4001 or 4100). */
+export const isRefusal = (e: unknown): boolean => {
+  const code = (e as { code?: unknown } | null)?.code;
+  return code === 4001 || code === 4100;
+};
+
+/**
+ * Whether a failed send may still have gone out: signed, then the network's answer was lost or was an error. False for
+ * everything that comes before the broadcast: Journear's own codes, and the adapter's check of its RPC.
+ */
+export function maybeSent(e: unknown): boolean {
+  const code = (e as { code?: unknown } | null)?.code;
+  if (typeof code === 'string' || (typeof code === 'number' && NOT_SENT_CODES.has(code))) return false;
+  const info = describeError(e);
+  if (info.reason === 'receipt_rpc_unreachable' || info.reason === 'receipt_rpc_wrong_chain') return false;
+  // A provider error with Journear's code in `data.code`.
+  return !JOURNEAR_CODE.test(info.code) || info.code === 'unknown';
+}
+
 /** One line for a support ticket: what Hana asks for in docs/integration.md "Getting help". */
 export function supportLine(info: ErrorInfo, supportId: string | null, at: Date = new Date()): string {
   return [

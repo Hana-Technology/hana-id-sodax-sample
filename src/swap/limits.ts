@@ -14,7 +14,7 @@ import type { BridgeLimit } from '@sodax/sdk';
 import { toNumber } from '../balances/format';
 import { gasToken, type DemoChain, type DemoToken } from '../tokens';
 
-export const MAX_HELPER_USD = 9;
+const MAX_HELPER_USD = 9;
 export const SODAX_MIN_USD_HINT = 1.05;
 /** Sodax's solver error code for an input below its minimum. */
 export const SODAX_TOO_LOW_CODE = '-23';
@@ -80,8 +80,6 @@ export const PRICE_MARGIN_BPS = 200n;
 export interface HanaPricing {
   decimals: number;
   priceMicros: bigint;
-  /** "live" or "fixed", for this asset. */
-  source: 'live' | 'fixed';
   /** The most the fee can be, in the chain's native asset (GAS_RESERVE). */
   maxFee: bigint;
   feeDecimals: number;
@@ -92,7 +90,7 @@ export interface HanaPricing {
 /** Hana's numbers for sending `token` (`hana.mainnetDemo.prices`), or null when Hana doesn't give them. */
 export function hanaPricing(demo: MainnetDemo, token: DemoToken): HanaPricing | null {
   if (!demo.prices) return null;
-  const assets = demo.prices.assets as Record<string, { usdMicros: string; source: 'live' | 'fixed' } | undefined>;
+  const assets = demo.prices.assets as Record<string, { usdMicros: string } | undefined>;
   const native = gasToken(token.chain);
   // By price symbol: wS is valued at S, WETH on Sonic at ETH (Journear's demo has no price of their own).
   const own = assets[token.priceSymbol];
@@ -101,7 +99,6 @@ export function hanaPricing(demo: MainnetDemo, token: DemoToken): HanaPricing | 
   return {
     decimals: token.decimals,
     priceMicros: BigInt(own.usdMicros),
-    source: own.source,
     maxFee: GAS_RESERVE[token.chain],
     feeDecimals: native.decimals,
     feePriceMicros: BigInt(fee.usdMicros),
@@ -114,11 +111,6 @@ const ceilDiv = (a: bigint, b: bigint): bigint => (a + b - 1n) / b;
 /** The most the fee can cost at Hana's price, in USD micros, rounded up. */
 export function hanaFeeMicros(p: HanaPricing): bigint {
   return ceilDiv(p.maxFee * p.feePriceMicros, 10n ** BigInt(p.feeDecimals));
-}
-
-/** What Hana counts for sending `amount`, in USD micros, rounded up: the amount plus the transaction's maximum fee. */
-export function hanaValueMicros(amount: bigint, p: HanaPricing): bigint {
-  return ceilDiv(amount * p.priceMicros, 10n ** BigInt(p.decimals)) + hanaFeeMicros(p);
 }
 
 /**

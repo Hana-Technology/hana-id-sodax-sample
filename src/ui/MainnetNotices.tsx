@@ -1,6 +1,8 @@
 import { useHana, useMainnetDemo } from '@hana-id/react';
 import type { HanaError } from '@hana-id/web';
 import type { ReactNode } from 'react';
+import { accountUrl, EXPLORER_NAMES } from '../balances/links';
+import { describeError, isRefusal, maybeSent } from '../hana/errors';
 import { isDemoOff, refusalText, type DemoView } from '../hana/mainnetDemo';
 import type { FlowMode } from '../swap/flow';
 import type { DemoChain } from '../tokens';
@@ -26,7 +28,8 @@ export function MainnetDemoStatus({ view }: { view: DemoView }) {
 /**
  * A failed signature: Hana's mainnet refusals in plain words, any other error as everywhere else. `action` goes under
  * the explanation (the swap page's "use a smaller amount"); `flow` says whether a swap or a bridge was refused, and
- * `symbol` which token was sent.
+ * `symbol` which token was sent. `title` is used only when it was refused; when it may have gone out all the same, it
+ * says to check first, with a link to `account`.
  */
 export function SigningError({
   error,
@@ -35,6 +38,7 @@ export function SigningError({
   action,
   flow,
   symbol,
+  account,
 }: {
   error: unknown;
   chain: DemoChain;
@@ -42,10 +46,29 @@ export function SigningError({
   action?: ReactNode;
   flow?: FlowMode;
   symbol?: string;
+  account?: string;
 }) {
   const view = useMainnetDemo();
   const text = refusalText(error, view, chain, flow, symbol);
-  if (!text) return <ErrorNotice error={error} title={title} />;
+  if (!text && maybeSent(error))
+    return (
+      <Notice tone="error">
+        <p>
+          <strong>That didn’t work.</strong> It may still have gone through: check{' '}
+          {account ? (
+            <a href={accountUrl(chain, account)} target="_blank" rel="noreferrer">
+              {EXPLORER_NAMES[chain]}
+            </a>
+          ) : (
+            EXPLORER_NAMES[chain]
+          )}{' '}
+          first.
+        </p>
+        {action ? <div className="actions">{action}</div> : null}
+        <ErrorDetails info={describeError(error)} />
+      </Notice>
+    );
+  if (!text) return <ErrorNotice error={error} title={isRefusal(error) ? title : undefined} />;
   return (
     <Notice tone={text.tone}>
       <p>
