@@ -17,6 +17,7 @@ const PLACEHOLDER_APP = 'app_replace_me';
 // The key goes into whichever of these the folder's .env.example has: the main sample's, then the wallet-kit example's.
 const KEY_VARS = ['VITE_HANA_PUBLISHABLE_KEY', 'PARTNER_PUBLISHABLE_KEY'];
 const APP_VAR = 'HANA_APP_ID';
+const PINS_VAR = 'HANA_IDENTITY_PINS';
 // The Journear environment, by the name each folder uses; .env.example holds the only right value.
 const ENVIRONMENT_VARS = ['VITE_HANA_ENVIRONMENT', 'VITE_HANA_ENV'];
 
@@ -127,6 +128,15 @@ export function looksLikePublishableKey(key) {
 }
 
 /**
+ * Whether the backend starts with these pins (server/verify.ts has the same rule; a test keeps the two in step).
+ * @param {string} pins
+ */
+export function looksLikePins(pins) {
+  const list = pins.split(',').map((s) => s.trim()).filter(Boolean);
+  return pins.trim() === 'jwks-only' || (list.length > 0 && list.every((p) => /^[A-Za-z0-9_-]{43}$/u.test(p)));
+}
+
+/**
  * What is wrong with a filled-in .env.local, one line each; empty when fine. Names the settings, never their values.
  * An environment left out is fine: both apps then use the one in .env.example.
  * @param {string} text .env.local
@@ -141,6 +151,7 @@ export function envFileProblems(text, example, isKey = looksLikePublishableKey) 
   const problems = [];
   if (!isKey(values[keyVar] ?? '')) problems.push(`${keyVar} in .env.local isn't a publishable key (pk_test_…). Copy it again from Journear's email.`);
   if (usesApp && !isAppId(values[APP_VAR] ?? '')) problems.push(`${APP_VAR} in .env.local isn't an app ID (app_…). Copy it again from Journear's email.`);
+  if (expected[PINS_VAR] && !looksLikePins(values[PINS_VAR] ?? '')) problems.push(`${PINS_VAR} in .env.local is missing or wrong. Copy that line from .env.example.`);
   for (const name of ENVIRONMENT_VARS) {
     if (expected[name] && values[name] && values[name] !== expected[name]) problems.push(`${name} in .env.local must be ${expected[name]}.`);
   }

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BridgeProgress, BuiltBridge } from '../src/sodax/bridge';
 import type { BuiltSwap, SwapProgress } from '../src/sodax/swap';
 import { applyProgress, bridgeStage, initialTracking, opsFor, POLL_MS, runTracking, TIMEOUT_MS, type StartArgs, type TrackOps, type Tracking } from '../src/swap/tracker';
-import { tokenById } from '../src/tokens';
+import { tokenById } from '../src/sodax/tokens';
 
 const h = vi.hoisted(() => ({
   submitBridge: vi.fn(async () => ({ ok: true as const, via: 'backend' as const })),

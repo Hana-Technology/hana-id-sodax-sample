@@ -65,7 +65,7 @@ export interface ExpectedBridgeOwner {
   encodedDst: string;
 }
 
-/** Sonic's USDC and USDT, the tokens this page bridges to Sonic (src/tokens.ts `sonic:USDC`, `sonic:USDT`). */
+/** Sonic's USDC and USDT, the tokens this page bridges to Sonic (src/sodax/tokens.ts `sonic:USDC`, `sonic:USDT`). */
 export const SONIC_USDC = '0x29219dd400f2Bf60E5a23d13Be72B486D4038894';
 export const SONIC_USDT = '0x6047828dc181963ba44974801FF68e538dA5eaF9';
 /** Sodax's wallet router on Sonic: a bridge from Sonic is a `route` call to it (@sodax/sdk 2.4.0 `walletRouter`). */

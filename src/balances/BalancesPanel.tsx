@@ -4,13 +4,13 @@ import { ArrowClockwise, ArrowSquareOut, CheckCircle, LinkSimple } from '@phosph
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BUSY_MESSAGE, isBusy } from '../hana/errors';
 import { stellarMainnetProvider } from '../sodax/providers';
-import { CHAIN_NAMES, tokensOn, type DemoChain, type DemoToken } from '../tokens';
+import { CHAIN_NAMES, tokensOn, type DemoChain, type DemoToken } from '../sodax/tokens';
 import { CopyButton } from '../ui/CopyButton';
 import { SigningError } from '../ui/MainnetNotices';
 import { BusyNotice, Notice } from '../ui/Notice';
 import { useAction } from '../ui/useAction';
 import type { AddressMode } from './addresses';
-import { formatAmount, formatUsd, shortAccount, shortHex, toNumber } from './format';
+import { formatAmount, formatUsd, shortAccount, shortHex, toNumber } from '../sodax/format';
 import { accountUrl, EXPLORER_NAMES, txUrl } from './links';
 import { BASE_RESERVE_STROOPS, type StellarAccount } from './stellar';
 import { amountOf, snapshotOf, valueOf, type Balances, type Load, type WalletAddresses } from './useBalances';

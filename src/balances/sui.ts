@@ -7,10 +7,10 @@
 // balance accumulator), which is what a wallet can spend.
 //
 // Sui specifics a partner has to show: an address needs no setup to receive a coin type (no trustline, no token
-// account), and every transaction pays its gas in SUI (GAS_RESERVE in src/swap/limits.ts keeps some back).
+// account), and every transaction pays its gas in SUI (GAS_RESERVE in src/sodax/limits.ts keeps some back).
 import { SUI_MAINNET } from '../hana/config';
-import { tokenById, tokensOn, type DemoToken } from '../tokens';
-import { parseIntegerAmount } from './format';
+import { tokenById, tokensOn, type DemoToken } from '../sodax/tokens';
+import { parseIntegerAmount } from '../sodax/format';
 import { postJson, type JsonPost } from './post';
 
 /** A Sui address: `0x` and 64 hex digits (the full form; wallets and Journear give it so). */

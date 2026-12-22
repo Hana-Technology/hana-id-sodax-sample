@@ -7,11 +7,12 @@
 // Never log the token itself (docs/integration.md section 15, rule 4).
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { supportIdFromSub } from '@hana-id/core/support-id';
-import { createHanaVerifier, HanaTokenError, type HanaVerifierConfig } from './verify.ts';
+import { configProblem, createHanaVerifier, HanaTokenError, isPinned, type HanaVerifierConfig } from './verify.ts';
 
 export function createApp(config: Partial<HanaVerifierConfig>) {
-  const ready = Boolean(config.issuer && config.appId);
-  const verifier = ready ? createHanaVerifier(config as HanaVerifierConfig) : null;
+  const problem = configProblem(config);
+  const verifier = problem ? null : createHanaVerifier(config as HanaVerifierConfig);
+  const pinned = !problem && isPinned(config as HanaVerifierConfig);
 
   return async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const send = (status: number, body: unknown) => {
@@ -21,15 +22,12 @@ export function createApp(config: Partial<HanaVerifierConfig>) {
     const url = new URL(req.url ?? '/', 'http://localhost');
 
     if (req.method === 'GET' && url.pathname === '/api/health') {
-      return send(200, { ok: true, issuer: config.issuer ?? null, appIdSet: Boolean(config.appId), pins: config.pins?.length ?? 0 });
+      return send(200, { ok: !problem, issuer: config.issuer ?? null, appIdSet: Boolean(config.appId), pinned });
     }
     if (url.pathname !== '/api/session') return send(404, { error: 'not_found' });
     if (req.method !== 'POST') return send(405, { error: 'method_not_allowed' });
     if (!verifier) {
-      return send(500, {
-        error: 'server_not_configured',
-        detail: 'Set HANA_APP_ID (and HANA_IDENTITY_ISSUER) in .env.local, then restart `npm run server`.',
-      });
+      return send(500, { error: 'server_not_configured', detail: problem });
     }
     const auth = req.headers.authorization ?? '';
     const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
@@ -47,7 +45,7 @@ export function createApp(config: Partial<HanaVerifierConfig>) {
           wallets: identity.wallets,
           loginMethods: identity.loginMethods,
           issuedAt: identity.issuedAt,
-          pinned: (config.pins?.length ?? 0) > 0,
+          pinned,
         },
       });
     } catch (e) {

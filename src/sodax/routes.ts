@@ -12,8 +12,9 @@
 // - a swap that pays or receives Base's or Arbitrum's USDT (bridge-only in Journear's demo: MAINNET_DEMO_SPOKE_USDT);
 // - for now, by the Tech Lead's scope for this page, Arbitrum ⇄ Solana or Sui (Journear signs Arbitrum → Solana or Sui
 //   payouts, but nothing new is added for Solana and Sui while they are paused).
-import { isBridgePair, PAGE_CHAINS, tokensOn, type DemoChain, type DemoToken } from '../tokens';
-import type { FlowMode } from './flow';
+import { isBridgePair, PAGE_CHAINS, tokensOn, type DemoChain, type DemoToken } from './tokens';
+
+export type FlowMode = 'swap' | 'bridge';
 
 export interface Route {
   from: DemoChain;
@@ -39,7 +40,7 @@ const USDC = ['USDC'] as const;
 export const USDT = ['USDT'] as const;
 /**
  * The gate the USDT bridge rows wait for: Journear lists USDT (all three tokens checked, its demo on Base, Arbitrum and
- * Sonic, and a USDT price), read at runtime from the SDK (src/hana/mainnetDemo.ts `usdtBridgeOpen`).
+ * Sonic, and a USDT price), read at runtime from the SDK (src/sodax/mainnetDemo.ts `usdtBridgeOpen`).
  */
 export const USDT_GATE = 'usdt-listing';
 
@@ -61,7 +62,7 @@ export const ROUTES: readonly Route[] = [
   // Sonic (S6), both ways with Base and Stellar: swaps of S, wS, USDC, USDT and WETH, and the USDC bridge. In hana-id's
   // merged code: the createIntent reader (B1) and payouts on Sonic (B2); the bridge to Sonic (D1) and from it (D3) are
   // in review. Journear signs on Sonic only when its demo names 146 (`hana.mainnetDemo.evmChains`, SDK 0.10.0 and
-  // later); until then its networks can't be picked (src/hana/mainnetDemo.ts closedChains).
+  // later); until then its networks can't be picked (src/sodax/mainnetDemo.ts closedChains).
   swap('base', 'sonic'),
   swap('sonic', 'base'),
   swap('stellar', 'sonic'),

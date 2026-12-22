@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isEvmChain, PAGE_TOKENS, type DemoChain } from '../tokens';
+import { isEvmChain, PAGE_TOKENS, type DemoChain } from '../sodax/tokens';
 import { readArbitrumBalances, readBaseBalances, readSonicBalances, type BaseBalances } from './base';
 import { readStellarAccount, type StellarAccount } from './stellar';
 

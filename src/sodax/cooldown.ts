@@ -7,7 +7,7 @@ const FIRST_MS = 30_000;
 const MAX_MS = 5 * 60_000;
 const AGAIN_MS = 2_000;
 
-export const SODAX_UNAVAILABLE_CODE = 'SODAX_UNAVAILABLE';
+export { SODAX_UNAVAILABLE_CODE } from '../hana/errors';
 
 let failures = 0;
 let until = 0;

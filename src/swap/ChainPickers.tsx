@@ -2,10 +2,10 @@
 // source has exactly one destination, as with Base and Stellar before Sonic, they show as the one two-way switch the page
 // has always had: "Base → Stellar" / "Stellar → Base". A network in `closed` stays in the list but can't be picked, and a
 // line under the pickers names it. Rendered in test/chain-pickers.test.ts.
-import { closedChainsLine } from '../hana/mainnetDemo';
-import { CHAIN_NAMES, PAGE_CHAINS, type DemoChain } from '../tokens';
+import { closedChainsLine } from '../sodax/mainnetDemo';
+import { CHAIN_NAMES, PAGE_CHAINS, type DemoChain } from '../sodax/tokens';
 import { pickDestination, pickSource, type PickedPair } from './flow';
-import { destinationChains, sourceChains } from './routes';
+import { destinationChains, sourceChains } from '../sodax/routes';
 
 /**
  * The group labels of the source and destination pickers, read by screen readers and shown before the buttons (styles.css), for when the
@@ -30,7 +30,7 @@ export function ChainPickers({
   chains?: readonly DemoChain[];
   /** The route gates open now (routes.ts USDT_GATE): a gated route's networks are listed only once it is open. */
   open?: readonly string[];
-  /** The networks shown but not available yet (src/hana/mainnetDemo.ts closedChains). */
+  /** The networks shown but not available yet (src/sodax/mainnetDemo.ts closedChains). */
   closed?: readonly DemoChain[];
 }) {
   // Every pick, and the pair it falls back to, stays among the networks that are open.

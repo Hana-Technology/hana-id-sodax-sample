@@ -146,6 +146,7 @@ describe('setup: the whole run', () => {
     const env = readFileSync(join(dir, '.env.local'), 'utf8');
     expect(env).toContain(`VITE_HANA_PUBLISHABLE_KEY=${KEY}`);
     expect(env).toContain(`HANA_APP_ID=${APP}`);
+    expect(env).toMatch(/^HANA_IDENTITY_PINS=[\w-]{43},[\w-]{43}$/m);
     expect(statSync(join(dir, '.env.local')).mode & 0o777).toBe(0o600);
     expect(installs).toBe(1);
     expect(lines.at(-1)).toBe('Done. Next: npm start   then open http://localhost:5173');
@@ -162,7 +163,7 @@ describe('setup: the whole run', () => {
 
   describe('with a filled-in .env.local', () => {
     const file = () => join(dir, '.env.local');
-    const FILLED = `VITE_HANA_PUBLISHABLE_KEY=${KEY}\nVITE_HANA_ENVIRONMENT=sandbox-dev\nHANA_APP_ID=${APP}\nHANA_IDENTITY_PINS=abc,def\n`;
+    const FILLED = `VITE_HANA_PUBLISHABLE_KEY=${KEY}\nVITE_HANA_ENVIRONMENT=sandbox-dev\nHANA_APP_ID=${APP}\nHANA_IDENTITY_PINS=${'a'.repeat(43)},${'b'.repeat(43)}\n`;
 
     it('checks it, installs and says what is next, leaving the file as it is and printing no value', async () => {
       writeFileSync(file(), FILLED);
@@ -182,6 +183,7 @@ describe('setup: the whole run', () => {
       expect(err.message.split('\n')).toEqual([
         "VITE_HANA_PUBLISHABLE_KEY in .env.local isn't a publishable key (pk_test_…). Copy it again from Journear's email.",
         "HANA_APP_ID in .env.local isn't an app ID (app_…). Copy it again from Journear's email.",
+        'HANA_IDENTITY_PINS in .env.local is missing or wrong. Copy that line from .env.example.',
         'VITE_HANA_ENVIRONMENT in .env.local must be sandbox-dev.',
       ]);
       expect(err.message + lines.join()).not.toMatch(/oops|elsewhere/);
@@ -199,7 +201,7 @@ describe('setup: the whole run', () => {
 
     it('reads quotes, spaces, comments and Windows line ends as the app does; the environment may be left out', () => {
       const example = readFileSync(join(root, '.env.example'), 'utf8');
-      expect(envFileProblems(`# mine\r\nVITE_HANA_PUBLISHABLE_KEY="${KEY}"\r\nHANA_APP_ID = ${APP} # the app\r\n`, example)).toEqual([]);
+      expect(envFileProblems(`# mine\r\nVITE_HANA_PUBLISHABLE_KEY="${KEY}"\r\nHANA_APP_ID = ${APP} # the app\r\nHANA_IDENTITY_PINS=jwks-only\r\n`, example)).toEqual([]);
     });
 
     it("has the installed SDK's check as the final word, and stops when npm install fails", async () => {

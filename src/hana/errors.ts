@@ -22,7 +22,9 @@
 // mainnet demo refusal (Journear-internal: the SDK has no sentence for it), and a reason the SDK words only by its code
 // while the sample has a closer line (some NEAR relayer reasons, email sharing's `off`, the vault's load reasons).
 import { type HanaDisconnect, userMessageFor } from '@hana-id/web';
-import { SODAX_UNAVAILABLE_CODE } from '../sodax/cooldown';
+
+/** The code of a Sodax failure while the page has paused its calls (src/sodax/cooldown.ts). Here, so this folder needs no other. */
+export const SODAX_UNAVAILABLE_CODE = 'SODAX_UNAVAILABLE';
 
 export interface ErrorInfo {
   /** The Hana code: the string code when there is one ('mainnet_not_allowed' style reasons are in `reason`). */

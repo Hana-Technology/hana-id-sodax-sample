@@ -5,7 +5,7 @@
 // the page says "still settling", and at TIMEOUT_MS it stops polling and offers to keep watching.
 import type { BridgeProgress, BuiltBridge } from '../sodax/bridge';
 import type { BuiltSwap, SubmitResult, SwapProgress } from '../sodax/swap';
-import type { DemoChain, DemoToken } from '../tokens';
+import type { DemoChain, DemoToken } from '../sodax/tokens';
 import type { FlowMode } from './flow';
 
 export const POLL_MS = 6_000;

@@ -11,8 +11,8 @@ import {
   ROUTES,
   sourceChains,
   USDT_GATE,
-} from '../src/swap/routes';
-import { DEMO_CHAINS, DEMO_TOKENS, isBridgePair, PAGE_CHAINS, tokenById, tokensOn, type DemoChain } from '../src/tokens';
+} from '../src/sodax/routes';
+import { DEMO_CHAINS, DEMO_TOKENS, isBridgePair, PAGE_CHAINS, tokenById, tokensOn, type DemoChain } from '../src/sodax/tokens';
 
 const t = tokenById;
 const key = (from: DemoChain, to: DemoChain, flow: string) => `${from}>${to}:${flow}`;

@@ -5,13 +5,13 @@ import { ArrowRight, ArrowSquareOut, ArrowsClockwise, CheckCircle, PaperPlaneTil
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useDemoAddresses, type AddressMode } from '../balances/addresses';
 import { TrustlineAction } from '../balances/BalancesPanel';
-import { formatAmount, formatUsd, parseAmount, shortHex, toInputText } from '../balances/format';
+import { formatAmount, formatUsd, parseAmount, shortHex, toInputText } from '../sodax/format';
 import { EXPLORER_NAMES, txUrl } from '../balances/links';
 import { PreviewForm } from '../balances/PreviewForm';
 import { addressOn, amountOf, snapshotOf, useBalances, valueOf, type Balances, type WalletAddresses } from '../balances/useBalances';
 import { BASE_SEPOLIA } from '../hana/config';
 import { describeError, isBusy, maybeSent, usdNumber } from '../hana/errors';
-import { closedChains, demoAllows, demoRefusalLine, usdtBridgeOpen } from '../hana/mainnetDemo';
+import { closedChains, demoAllows, demoRefusalLine, usdtBridgeOpen } from '../sodax/mainnetDemo';
 import { useProgress } from '../progress';
 import { bridgeLimit, buildBridge, checkBridgeApproval, checkBridgeBuiltFor, type BridgeBuildResult, type BridgeLimitResult, isBridgeStale } from '../sodax/bridge';
 import { SODAX_UNAVAILABLE_CODE, sodaxCooldownLeft } from '../sodax/cooldown';
@@ -48,13 +48,13 @@ import {
   SODAX_TOO_LOW_CODE,
   usdValue,
   withinBridgeLimit,
-} from '../swap/limits';
+} from '../sodax/limits';
 import { HandOffProblem } from '../swap/HandOff';
 import { currentJob, follow, forget, handOver, useSent } from '../swap/sent';
 import { bridgeStage } from '../swap/tracker';
 import { useSwapTracker, type Tracking } from '../swap/useSwapTracker';
-import { isOffered, payTokens, receiveTokensFor, USDT_GATE } from '../swap/routes';
-import { CHAIN_NAMES, isGasToken, PAGE_CHAINS, tokenById, type DemoChain, type DemoToken } from '../tokens';
+import { isOffered, payTokens, receiveTokensFor, USDT_GATE } from '../sodax/routes';
+import { CHAIN_NAMES, isGasToken, PAGE_CHAINS, tokenById, type DemoChain, type DemoToken } from '../sodax/tokens';
 import { Code } from '../ui/Code';
 import { Fold } from '../ui/Fold';
 import { MainnetDemoStatus, SigningError, UnknownNotice } from '../ui/MainnetNotices';
@@ -64,6 +64,7 @@ import { useAction } from '../ui/useAction';
 import { href } from '../route';
 
 const QUOTE_CODE = `
+import './polyfills'; // before @sodax/sdk, which needs Buffer
 import { Sodax, ChainKeys } from '@sodax/sdk';
 
 const sodax = new Sodax();
@@ -1041,7 +1042,13 @@ function TestnetPanel({ wallets, addresses }: { wallets: { sepolia: ReturnType<t
   const testnet = useAction<{ hash: string; status?: string }>();
   return (
     <Panel id="testnet" title="The same provider, on testnet" code={TESTNET_CODE} codeTitle="Journear: the provider on Base Sepolia">
-      <p>Sends 0 ETH to yourself on {BASE_SEPOLIA.name}. It needs a little Base Sepolia ETH for gas.</p>
+      <p>
+        Sends 0 ETH to yourself on {BASE_SEPOLIA.name}. For the network fee, get free{' '}
+        <a href={BASE_SEPOLIA.faucet} target="_blank" rel="noreferrer">
+          test ETH
+        </a>{' '}
+        first.
+      </p>
       {!addresses ? (
         <p style={{ margin: 0, color: 'var(--muted)' }}>Sign in first.</p>
       ) : (

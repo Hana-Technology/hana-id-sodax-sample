@@ -3,9 +3,9 @@ import type { HanaError } from '@hana-id/web';
 import type { ReactNode } from 'react';
 import { accountUrl, EXPLORER_NAMES } from '../balances/links';
 import { cantPayFee, describeError, isRefusal, maybeSent } from '../hana/errors';
-import { isDemoOff, refusalText, type DemoView } from '../hana/mainnetDemo';
+import { isDemoOff, refusalText, type DemoView } from '../sodax/mainnetDemo';
 import type { FlowMode } from '../swap/flow';
-import { CHAIN_NAMES, gasToken, type DemoChain } from '../tokens';
+import { CHAIN_NAMES, gasToken, type DemoChain } from '../sodax/tokens';
 import { ErrorDetails, ErrorNotice, Notice } from './Notice';
 
 /**

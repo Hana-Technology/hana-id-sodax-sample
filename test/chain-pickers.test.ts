@@ -3,8 +3,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { ChainPickers, PICKER_LABELS } from '../src/swap/ChainPickers';
 import type { PickedPair } from '../src/swap/flow';
-import { USDT_GATE } from '../src/swap/routes';
-import { DEMO_CHAINS, tokenById, type DemoChain } from '../src/tokens';
+import { USDT_GATE } from '../src/sodax/routes';
+import { DEMO_CHAINS, tokenById, type DemoChain } from '../src/sodax/tokens';
 
 const baseToStellar: PickedPair = { from: tokenById('base:ETH'), to: tokenById('stellar:USDC') };
 

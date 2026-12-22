@@ -27,9 +27,9 @@ import {
   type RelayExtraData,
   type StellarRawTransaction,
 } from '@sodax/sdk';
-import { checkAgainstSodax, DEMO_TOKENS, isEvmChain, type DemoChain, type DemoToken } from '../tokens';
-import { minOutput } from '../swap/limits';
-import { approvalMismatch, ownerMismatch } from '../swap/owner';
+import { checkAgainstSodax, DEMO_TOKENS, isEvmChain, type DemoChain, type DemoToken } from './tokens';
+import { minOutput } from './limits';
+import { approvalMismatch, ownerMismatch } from './owner';
 import { getSodax } from './sodax';
 import { askTwice, isSodaxTransportFailure, noteSodaxAnswered, noteSodaxFailure, SODAX_API, SODAX_UNAVAILABLE_CODE, sodaxCooldownLeft, sodaxUnavailableMessage } from './cooldown';
 

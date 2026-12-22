@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { noteSodaxFailure, resetSodaxCooldown, sodaxCooldownLeft } from '../src/sodax/cooldown';
 import { getUsdPrices } from '../src/sodax/prices';
 import { quote } from '../src/sodax/swap';
-import { tokenById } from '../src/tokens';
+import { tokenById } from '../src/sodax/tokens';
 
 const h = vi.hoisted(() => ({ getQuote: vi.fn(), getOracleCandles: vi.fn() }));
 vi.mock('../src/sodax/sodax', () => ({ getSodax: async () => ({ swaps: { getQuote: h.getQuote }, backendApi: { getOracleCandles: h.getOracleCandles } }) }));

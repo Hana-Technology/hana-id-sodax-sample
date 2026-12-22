@@ -5,8 +5,8 @@ import { ChainKeys, encodeAddress, Sodax, SodaTokens, type EvmRawTransaction, ty
 import { decodeAbiParameters, decodeFunctionData, encodeAbiParameters, encodeFunctionData, parseAbi, parseAbiParameters, type Hex } from 'viem';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { checkBridgeBuiltFor, type BuiltBridge } from '../src/sodax/bridge';
-import { HUB_ASSET_MANAGER, SODA_USDC_VAULT, SONIC_USDC, SONIC_WALLET_ROUTER, sonicRouteMismatch, USDC_HUB, usdcBridgeTemplate } from '../src/swap/owner';
-import { tokenById } from '../src/tokens';
+import { HUB_ASSET_MANAGER, SODA_USDC_VAULT, SONIC_USDC, SONIC_WALLET_ROUTER, sonicRouteMismatch, USDC_HUB, usdcBridgeTemplate } from '../src/sodax/owner';
+import { tokenById } from '../src/sodax/tokens';
 
 vi.stubGlobal(
   'fetch',

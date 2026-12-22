@@ -36,8 +36,8 @@ const { payload } = await jwtVerify(token, hanaKeys, {
   requiredClaims: ['sub', 'sid', 'iat', 'exp', 'wallets'],
   clockTolerance: 30,
 });
-// hanaKeys: Journear's JWKS ({iss}/jwks.json), and for anything
-// of value only the key thumbprints you pinned.
+// hanaKeys: Journear's JWKS ({iss}/jwks.json), and of those
+// only the keys you pinned (HANA_IDENTITY_PINS).
 
 payload.sub;      // your user id: key accounts on this
 payload.wallets;  // [{ chain, address }], each proven`;

@@ -33,7 +33,8 @@ On test networks, free:
 
 1. **Connect**: press **Sign in**, then type your email address and the 6-digit code.
 2. **Wallet**: your addresses and your Support ID.
-3. **Sign**: sign a message in Journear's window.
+3. **Sign**: sign a message in Journear's window. To broadcast the test transaction too, get free
+   [test ETH](https://docs.base.org/base-chain/tools/network-faucets) first.
 4. **Identity token**: check on a server who signed in ([how](docs/setup.md#install-and-run), `server/`).
 5. **NEAR**: write in the guestbook. You need no NEAR.
 
@@ -50,14 +51,16 @@ With real money, once Journear has turned its mainnet demo on for your app:
 
 ## Build your own app from it
 
-Every page has the code that runs it (on Balances and Sodax swap, under **For developers**), and the folders are made to be copied:
+Every page has the code that runs it (on Balances and Sodax swap, under **For developers**), and these folders are made to be copied:
 
-| Folder | What |
+| Copy | What |
 |---|---|
 | `src/hana/` | Journear Passport: sign-in, signing, errors, NEAR |
-| `src/sodax/` | Sodax: quotes, swaps, bridges |
-| `src/balances/` | Balances and prices |
-| `src/identity/`, `server/` | The identity token, and the server code that checks it |
+| `src/sodax/` and `src/hana/` | Sodax: quotes, swaps, bridges |
+| `src/identity/` | The page's part of the identity token |
+| `server/` | The server code that checks it |
+
+They need only the npm packages they import. Load `src/sodax/polyfills.ts` before `@sodax/sdk`.
 
 `npm run typecheck`, `npm test` and `npm run build` check your changes.
 

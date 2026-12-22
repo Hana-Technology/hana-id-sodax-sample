@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatAmount, formatUsd, parseAmount, parseIntegerAmount, parseStellarAmount, shortAccount, shortHex, toInputText } from '../src/balances/format';
+import { formatAmount, formatUsd, parseAmount, parseIntegerAmount, parseStellarAmount, shortAccount, shortHex, toInputText } from '../src/sodax/format';
 
 describe('formatAmount', () => {
   it('rounds down to the requested digits and cuts trailing zeros', () => {

@@ -12,8 +12,8 @@ import {
   type BuiltBridge,
 } from '../src/sodax/bridge';
 import { noteSodaxFailure, resetSodaxCooldown, sodaxCooldownLeft } from '../src/sodax/cooldown';
-import { bridgeOutput, limitInToken, withinBridgeLimit } from '../src/swap/limits';
-import { tokenById } from '../src/tokens';
+import { bridgeOutput, limitInToken, withinBridgeLimit } from '../src/sodax/limits';
+import { tokenById } from '../src/sodax/tokens';
 
 // No Sodax API or RPC is touched here: anything that tried would hit this.
 const blocked = vi.fn(() => {

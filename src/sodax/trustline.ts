@@ -3,7 +3,7 @@
 // it (`requestTrustline({ raw: true })`, no limit, so "unlimited"); Hana's Stellar provider signs and sends it.
 import './polyfills';
 import { ChainKeys, type StellarRawTransaction } from '@sodax/sdk';
-import type { DemoToken } from '../tokens';
+import type { DemoToken } from './tokens';
 import { getSodax } from './sodax';
 
 /**

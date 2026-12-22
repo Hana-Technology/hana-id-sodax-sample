@@ -8,12 +8,12 @@ import { fixedMainnetDemoPrices, mainnetDemoPricesForSdk, mainnetDemoState } fro
 import type { MainnetDemo } from '@hana-id/web';
 import { decodeAbiParameters, decodeFunctionData, parseAbi, parseAbiParameters, type Hex } from 'viem';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { BRIDGE_USDT, demoAllows, sdkListsUsdt, usdtBridgeOpen, type DemoView } from '../src/hana/mainnetDemo';
+import { BRIDGE_USDT, demoAllows, sdkListsUsdt, usdtBridgeOpen, type DemoView } from '../src/sodax/mainnetDemo';
 import { checkBridgeBuiltFor, type BuiltBridge } from '../src/sodax/bridge';
 import { flowMode, hasFlowChoice, pickPay, pickSource } from '../src/swap/flow';
-import { bridgeTemplate, SODA_USDC_VAULT, SODA_USDT_VAULT, SONIC_USDT, USDC_HUB, USDT_HUB } from '../src/swap/owner';
-import { isOffered, payTokens, USDT_GATE } from '../src/swap/routes';
-import { PAGE_CHAINS, tokenById } from '../src/tokens';
+import { bridgeTemplate, SODA_USDC_VAULT, SODA_USDT_VAULT, SONIC_USDT, USDC_HUB, USDT_HUB } from '../src/sodax/owner';
+import { isOffered, payTokens, USDT_GATE } from '../src/sodax/routes';
+import { PAGE_CHAINS, tokenById } from '../src/sodax/tokens';
 
 vi.stubGlobal(
   'fetch',

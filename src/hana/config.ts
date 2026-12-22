@@ -8,6 +8,8 @@ export const BASE_SEPOLIA = {
   name: 'Base Sepolia',
   rpcUrl: import.meta.env.VITE_BASE_SEPOLIA_RPC || 'https://sepolia.base.org',
   explorer: 'https://sepolia.basescan.org',
+  /** Free test ETH. */
+  faucet: 'https://docs.base.org/base-chain/tools/network-faucets',
 } as const;
 
 // Base mainnet is here for the Sodax steps: Sodax runs on mainnet, and Hana's Sodax adapter must be bound to a chain

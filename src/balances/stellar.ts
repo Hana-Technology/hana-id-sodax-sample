@@ -7,8 +7,8 @@
 //   another 0.5 XLM of reserve.
 // - Only an asset with the right issuer counts: anyone can issue an asset called "USDC".
 import { STELLAR_PUBNET } from '../hana/config';
-import { tokensOn, type DemoToken } from '../tokens';
-import { parseStellarAmount } from './format';
+import { tokensOn, type DemoToken } from '../sodax/tokens';
+import { parseStellarAmount } from '../sodax/format';
 
 /** The base reserve in stroops (0.5 XLM). Validators can vote to change it; it has been 0.5 XLM since protocol 12. */
 export const BASE_RESERVE_STROOPS = 5_000_000n;

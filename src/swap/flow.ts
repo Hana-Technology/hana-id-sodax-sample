@@ -3,10 +3,10 @@
 // bridge where one end is Base's or Arbitrum's (bridge-only) USDT; every other pair is a swap. The user's choice lasts as long as
 // the pair does: changing the token or the networks forgets it. The source and destination pickers keep the tokens'
 // symbols where they can. Pure, so it is unit-tested.
-import { gasToken, PAGE_CHAINS, type DemoChain, type DemoToken } from '../tokens';
-import { canBridge, destinationChains, findRoute, isOffered, offeredRoutes, payTokens, receiveTokensFor } from './routes';
+import { gasToken, PAGE_CHAINS, type DemoChain, type DemoToken } from '../sodax/tokens';
+import { canBridge, destinationChains, findRoute, isOffered, offeredRoutes, payTokens, receiveTokensFor, type FlowMode } from '../sodax/routes';
 
-export type FlowMode = 'swap' | 'bridge';
+export type { FlowMode };
 
 /** What the user picked on the Bridge/Swap switch, and for which pair. */
 export interface FlowChoice {

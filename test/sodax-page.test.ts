@@ -5,7 +5,7 @@ import type { MainnetDemo } from '@hana-id/web';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DemoView } from '../src/hana/mainnetDemo';
+import type { DemoView } from '../src/sodax/mainnetDemo';
 import type { Tracking } from '../src/swap/tracker';
 
 const state = vi.hoisted(() => ({
@@ -30,8 +30,8 @@ vi.mock('@hana-id/react', async (importOriginal) => ({
   useMainnetDemo: () => state.view,
 }));
 
-vi.mock('../src/hana/mainnetDemo', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/hana/mainnetDemo')>()),
+vi.mock('../src/sodax/mainnetDemo', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/sodax/mainnetDemo')>()),
   usdtBridgeOpen: () => state.gateOpen,
 }));
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { flowMode, keepChoice, pairKey, pickDestination, pickSource, resetsPair, type FlowChoice } from '../src/swap/flow';
-import { DEMO_CHAINS, tokenById } from '../src/tokens';
+import { DEMO_CHAINS, tokenById } from '../src/sodax/tokens';
 
 const baseUsdc = tokenById('base:USDC');
 const stellarUsdc = tokenById('stellar:USDC');

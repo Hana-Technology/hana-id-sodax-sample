@@ -27,7 +27,7 @@ The short way is in the [README](../README.md). This page has the rest: how to g
    users who signed in there.
 
 Journear's partner guide is `docs/integration.md`: section 5 covers web addresses, and section 15 the identity token's
-issuer and key thumbprints (pin them for anything of value).
+issuer and key thumbprints.
 
 The page only works on an allowed origin. On any other origin Journear's vault stays silent, and after about 3 seconds
 the Connect page shows `vault_unavailable` with reason `no_answer` (its `data.origin` names the page's origin).
@@ -101,7 +101,7 @@ npm run build                   # production build into dist/
 | `VITE_HAS_BACKEND` | page | Optional: `true` or `false`, whether the backend (`npm run server`) answers at `/api`. Default: on under `npm run dev`, off in a production build (below) |
 | `HANA_APP_ID` | server | Your `app_…` id. It is the token's `aud`, not the publishable key |
 | `HANA_IDENTITY_ISSUER` | server | `https://hana-id-api-sandbox-dev.tingtc.workers.dev/v1/identity` on sandbox-dev |
-| `HANA_IDENTITY_PINS` | server | Optional, comma-separated key thumbprints |
+| `HANA_IDENTITY_PINS` | server | Required: the only signing keys the backend accepts. Keep the line from `.env.example`. When Journear changes its keys, take the new ones from the guide's section 15. `jwks-only` switches this check off: not for anything of value |
 
 The public mainnet endpoints are rate-limited and fine for a demo. For anything busier, use your own RPC provider: the
 `VITE_…_RPC` variables above. The balances, Sodax's transaction building (`new Sodax({ chains: … })`) and Journear's Sodax
@@ -113,7 +113,8 @@ providers all read the same nodes.
 token page (step 4) replaces "Send to backend" with a note: "This hosted demo has no backend, so there is nothing here
 to send the token to. The README shows how to verify it on a server…". Getting and decoding the token, email sharing
 and the server code beside the step stay. To verify a token on a server, run the sample locally (`npm run dev` and
-`npm run server`), or lift `server/verify.ts` into your own backend (`docs/integration.md` section 15).
+`npm run server`), or lift `server/verify.ts` into your own backend (`docs/integration.md` section 15). It refuses to start without
+your app ID, the issuer and the pins.
 
 `VITE_HAS_BACKEND` overrides the default either way (`src/identity/backend.ts` `hasBackend`): build with
 `VITE_HAS_BACKEND=true` if your host does route `/api` to the backend (or to try the build with `npm run preview`, which

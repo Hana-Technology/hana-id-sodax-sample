@@ -28,8 +28,8 @@ import {
 } from '../src/sodax/swap';
 import { handOffProblem } from '../src/swap/HandOff';
 import type { Tracking } from '../src/swap/tracker';
-import { GAS_RESERVE, hanaPricing } from '../src/swap/limits';
-import { tokenById, tokensOn } from '../src/tokens';
+import { GAS_RESERVE, hanaPricing } from '../src/sodax/limits';
+import { tokenById, tokensOn } from '../src/sodax/tokens';
 
 vi.stubGlobal(
   'fetch',

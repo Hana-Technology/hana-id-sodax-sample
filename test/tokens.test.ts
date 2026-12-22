@@ -1,6 +1,6 @@
 import { ChainKeys, Sodax } from '@sodax/sdk';
 import { describe, expect, it } from 'vitest';
-import { checkAgainstSodax, DEMO_CHAINS, DEMO_TOKENS, gasToken, isBridgePair, isGasToken, PAGE_CHAINS, PAGE_TOKENS, tokenById, tokensOn, type DemoChain } from '../src/tokens';
+import { checkAgainstSodax, DEMO_CHAINS, DEMO_TOKENS, gasToken, isBridgePair, isGasToken, PAGE_CHAINS, PAGE_TOKENS, tokenById, tokensOn, type DemoChain } from '../src/sodax/tokens';
 
 describe('DEMO_TOKENS', () => {
   it('has the gas token, USDC and EURC on each chain (and Base’s bridge-only USDT)', () => {

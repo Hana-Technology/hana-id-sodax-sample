@@ -11,8 +11,8 @@
 //   minimum, so the page lets the quote decide and then names about $1.05 worth.
 import type { MainnetDemo } from '@hana-id/web';
 import type { BridgeLimit } from '@sodax/sdk';
-import { toNumber } from '../balances/format';
-import { gasToken, type DemoChain, type DemoToken } from '../tokens';
+import { toNumber } from './format';
+import { gasToken, type DemoChain, type DemoToken } from './tokens';
 
 const MAX_HELPER_USD = 9;
 export const SODAX_MIN_USD_HINT = 1.05;

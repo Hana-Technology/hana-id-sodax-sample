@@ -54,7 +54,7 @@ export interface DemoToken {
   contract?: `0x${string}`;
   /**
    * Moved only by Sodax's bridge in Journear's demo, never swapped: Base's and Arbitrum's USDT (Journear's
-   * MAINNET_DEMO_SPOKE_USDT). No swap row pays or receives it (src/swap/routes.ts).
+   * MAINNET_DEMO_SPOKE_USDT). No swap row pays or receives it (src/sodax/routes.ts).
    */
   bridgeOnly?: true;
   /** Stellar classic asset: code and issuer (a USDC balance needs a trustline to this issuer). */
@@ -341,15 +341,15 @@ export const gasToken = (chain: DemoChain): DemoToken => tokensOn(chain).find(is
  * the sodaUSDT vault (Base's, Arbitrum's and Sonic's USDT; D1214). EURC has a separate vault per chain, and the gas
  * tokens have no counterpart in this demo's list, so those pairs are swap-only.
  *
- * Which bridges the page offers is the route table's (src/swap/routes.ts): the USDT rows only once Journear lists USDT
- * (src/hana/mainnetDemo.ts `usdtBridgeOpen`).
+ * Which bridges the page offers is the route table's (src/sodax/routes.ts): the USDT rows only once Journear lists USDT
+ * (src/sodax/mainnetDemo.ts `usdtBridgeOpen`).
  */
 export const BRIDGE_SYMBOLS: readonly string[] = ['USDC', 'USDT'];
 
 /**
  * Whether Sodax's stablecoin bridge can carry this pair: one of BRIDGE_SYMBOLS on one chain to the same symbol on
  * another. Pure, so the page can decide before loading anything. Whether the demo offers the bridge for the two chains
- * is the route table's (src/swap/routes.ts `canBridge`).
+ * is the route table's (src/sodax/routes.ts `canBridge`).
  */
 export function isBridgePair(from: DemoToken, to: DemoToken): boolean {
   return BRIDGE_SYMBOLS.includes(from.symbol) && from.symbol === to.symbol && from.chain !== to.chain;

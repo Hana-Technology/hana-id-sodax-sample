@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { amountOf, type Balances } from '../balances/useBalances';
-import type { DemoToken } from '../tokens';
+import type { DemoToken } from '../sodax/tokens';
 import { initialTracking, opsFor, runTracking, submitOnce, type StartArgs, type Tracking } from './tracker';
 
 // After the source transaction is sent: the polling itself lives in tracker.ts; this hook holds its state for the page.

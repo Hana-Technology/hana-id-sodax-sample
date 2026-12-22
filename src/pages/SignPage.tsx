@@ -139,7 +139,13 @@ export function SignPage() {
       </Panel>
 
       <Panel id="evm-tx" title="Sign a transaction on Base Sepolia" code={TX_CODE} codeTitle="eth_signTransaction">
-        <p>A transfer of 0 ETH to your own address.</p>
+        <p>
+          A transfer of 0 ETH to your own address. Signing is free; to broadcast it, get free{' '}
+          <a href={BASE_SEPOLIA.faucet} target="_blank" rel="noreferrer">
+            test ETH
+          </a>{' '}
+          first.
+        </p>
         {prepared ? (
           <dl className="kv" style={{ marginBottom: 16 }}>
             <dt>Network</dt>
@@ -205,7 +211,7 @@ export function SignPage() {
                 {sent.running ? 'Broadcasting' : 'Broadcast it'}
               </button>
               <span style={{ fontSize: 13.5, color: 'var(--muted)' }}>
-                <a href="https://docs.base.org/base-chain/tools/network-faucets" target="_blank" rel="noreferrer">
+                <a href={BASE_SEPOLIA.faucet} target="_blank" rel="noreferrer">
                   Get Base Sepolia ETH for gas
                 </a>
               </span>

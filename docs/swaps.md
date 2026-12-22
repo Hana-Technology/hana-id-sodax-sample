@@ -24,12 +24,12 @@ only when it is off, because nothing can be signed then: "Mainnet signing is off
 The limit is not announced: going over it is an error after the click (below).
 
 **Networks that aren't available yet.** With the demo on, the swap page's "From" and "To" pickers show a network the demo
-doesn't name (`closedChains` in `src/hana/mainnetDemo.ts`), but it can't be picked, and a line says so: "Sonic isn't
+doesn't name (`closedChains` in `src/sodax/mainnetDemo.ts`), but it can't be picked, and a line says so: "Sonic isn't
 available yet." There is no list to update: once Journear switches the network on for your app, it can be picked. While
 the demo is off or not known yet, every network can be picked, to look at quotes and the built transaction.
 
 **Refusals** come before any window, with nothing signed, and each has its own message
-(`src/hana/mainnetDemo.ts` `refusalText`, shown by `SigningError` in `src/ui/MainnetNotices.tsx`):
+(`src/sodax/mainnetDemo.ts` `refusalText`, shown by `SigningError` in `src/ui/MainnetNotices.tsx`):
 
 | `data.reason` (code `4100` unless noted) | Meaning | What the page says |
 |---|---|---|
@@ -43,7 +43,7 @@ the demo is off or not known yet, every network can be picked, to look at quotes
 values a swap the way Journear does (the amount at `prices.assets[sym].usdMicros`, plus the most the fee can cost in the
 native asset) against `txCapUsdMicros`. It is the most that fits, fee included, with a 2%
 margin for prices moving between the read and the click, and never more than the wallet can spend after gas
-(`src/swap/limits.ts` `hanaMaxAmount`). If the
+(`src/sodax/limits.ts` `hanaMaxAmount`). If the
 vault sends no prices (`prices === null`, an older vault), "Max" is about $9 worth by Sodax's oracle, and after a refusal
 the page offers the amount scaled by Journear's value (`amountUnderCap`).
 
@@ -59,7 +59,7 @@ the page offers the amount scaled by Journear's value (`amountUnderCap`).
 | Sign and send the swap, either direction, then Sodax's status and the balance watch | | yes |
 | Bridge limit, allowance check, building the bridge (`createBridgeIntent({ raw: true })`) | yes (Stellar: the account must hold the input) | |
 | Sign and send a bridge | | yes |
-| Journear's Sodax provider on Base Sepolia (0 ETH self-transfer) | yes (needs Base Sepolia ETH) | |
+| Journear's Sodax provider on Base Sepolia (0 ETH self-transfer) | yes (needs free [test ETH](https://docs.base.org/base-chain/tools/network-faucets)) | |
 
 ### Demo script
 
@@ -104,7 +104,7 @@ Afterwards, move what's left to a wallet you control: these keys are test custod
   prices. Below about $1 of input Sodax's solver answers `-23` "Input amount too low"; Sodax publishes no minimum, so
   the page lets the quote decide and then says "Sodax's minimum is about $1" at the amount. It shows without enough
   balance too. A failed quote is [asked again](pages.md#when-a-service-is-busy).
-- **The cap** (`src/swap/limits.ts`): Journear values every request and refuses one over its cap before any window
+- **The cap** (`src/sodax/limits.ts`): Journear values every request and refuses one over its cap before any window
   (`mainnet_demo_over_cap`); the page then offers Journear's own max (or, without prices, the amount scaled by Journear's
   value). "Max" (`hanaMaxAmount`) is the most the cap lets through at Journear's prices with a 2% margin, counting the most
   the fee can cost (0.00005 ETH or 0.5 XLM, `GAS_RESERVE`), within what the wallet can spend after gas. Without prices, it
@@ -135,7 +135,7 @@ Afterwards, move what's left to a wallet you control: these keys are test custod
 - **Build** (`buildSwap`): `sodax.swaps.createIntent({ raw: true })` with the user's Journear address on the source chain as
   the payer and their other Journear address as the receiver. On Base it is a call to Sodax's asset manager; on Stellar a
   simulated, assembled Soroban transaction (which needs the account to hold the input, and pins its sequence number).
-- **Whose swap** (`checkBuiltFor`, `src/swap/owner.ts`): a built swap belongs to the wallets it was built for. Signing
+- **Whose swap** (`checkBuiltFor`, `src/sodax/owner.ts`): a built swap belongs to the wallets it was built for. Signing
   in or out, switching account or leaving the preview throws it away, and right before the signature the click checks
   the transaction's sender and the intent's encoded source and destination (`encodeAddress`) against the signed-in
   Journear addresses; on any mismatch it signs nothing, says so ("Try again.") and builds again.
@@ -157,13 +157,13 @@ check and simulation before it signs, so Journear's window would open outside th
 Sodax's bridge carries USDC between Base, Arbitrum, Stellar and Sonic through a shared vault on its hub: 1:1 after the
 decimals change, no solver, no slippage, no deadline and no $1 minimum. USDC qualifies among this sample's tokens, and
 USDT between Base, Arbitrum and Sonic once Journear lists it ([below](#the-usdt-bridge)): EURC has a separate vault per
-chain, so EURC pairs are swap-only (`src/tokens.ts` `isBridgePair`, with `sodax.bridge.isBridgeable` deciding).
+chain, so EURC pairs are swap-only (`src/sodax/tokens.ts` `isBridgePair`, with `sodax.bridge.isBridgeable` deciding).
 
 - **Mode** (`src/swap/flow.ts`): a Bridge/Swap switch appears only for USDC ⇄ USDC, on Bridge by default. The user's choice
   lasts as long as the pair; another token or the opposite direction goes back to the default, and every other pair is
   forced to Swap, but a USDT bridge, which has no swap (`hasFlowChoice`). The mode is part of the key that throws away a
   built transaction.
-- **Amount and limit** (`src/swap/limits.ts`): `bridgeOutput` is the 1:1 result (7 → 6 decimals rounds down). `bridgeLimit`
+- **Amount and limit** (`src/sodax/limits.ts`): `bridgeOutput` is the 1:1 result (7 → 6 decimals rounds down). `bridgeLimit`
   (`src/sodax/bridge.ts`) reads `sodax.bridge.getBridgeableAmount`, once per pair and again when building, and
   `withinBridgeLimit` compares in the limit's own `decimals`. No limit read, no build.
 - **Approval** (`checkBridgeApproval`): USDC on Base or Arbitrum gets the same ERC-20 approval flow as swaps, to Sodax's
@@ -171,7 +171,7 @@ chain, so EURC pairs are swap-only (`src/tokens.ts` `isBridgePair`, with `sodax.
   the approval, then the build; see Sonic below). A Stellar source needs none, and `sodax.bridge.approve` is never called for one: it would build a
   trustline. Bridging to Stellar keeps the swap's trustline blocker.
 - **Build** (`buildBridge`): `sodax.bridge.createBridgeIntent({ raw: true })`, before the click.
-- **Whose bridge** (`checkBridgeBuiltFor`, `src/swap/owner.ts`): there is no intent, so the click checks `tx.from`, decodes
+- **Whose bridge** (`checkBridgeBuiltFor`, `src/sodax/owner.ts`): there is no intent, so the click checks `tx.from`, decodes
   the recipient from the last hub call in `relayData.payload`, and checks the signed transaction carries that payload.
 - **Sign** (`sendSwap`): the same providers as a swap, in the click. `sodax.bridge.bridge()` would await first and open
   Journear's window outside the click.
@@ -210,7 +210,7 @@ and Stellar, and the USDC bridge both ways. Sonic ⇄ Solana and Sonic ⇄ Sui a
   delivery (`deliveryTx`): there is no packet to wait for.
 - **Bridge** (`src/sodax/bridge.ts`), USDC both ways, not yet confirmed live:
   - *To Sonic*: today's deposit from Base or Stellar. The hub's last call is a plain `transfer(to, amount)` on Sonic's
-    USDC, and the click checks `to` is the user's EVM address (`src/swap/owner.ts` `bridgeRecipient`).
+    USDC, and the click checks `to` is the user's EVM address (`src/sodax/owner.ts` `bridgeRecipient`).
   - *From Sonic*: two Sonic transactions. First `approve` of the user's own router wallet (`sodax.bridge.isAllowanceValid`,
     then `bridge.buildApproveTxs`). Then the router's `route` (`sodax.bridge.createBridgeIntent`), which the click
     decodes: sent to Sodax's router with no S, first call `transferFrom(user, router wallet, amount)` on the USDC, then
@@ -268,10 +268,10 @@ added for Solana and Sui while they are paused).
 
 USDT moves through Sodax's USDT vault between Base, Arbitrum and Sonic, every way round, one move per request.
 Base's and Arbitrum's USDT are bridge-only in Journear's demo: no swap pays or receives them (`bridgeOnly` in
-`src/tokens.ts`), so a USDT ⇄ USDT pair is always a bridge with no Bridge/Swap switch. Sonic's USDT still swaps.
+`src/sodax/tokens.ts`), so a USDT ⇄ USDT pair is always a bridge with no Bridge/Swap switch. Sonic's USDT still swaps.
 
-**How it turns on, by itself.** The six USDT rows in `src/swap/routes.ts` wait for one gate, `USDT_GATE`. The page opens
-it only when `usdtBridgeOpen` (`src/hana/mainnetDemo.ts`) reads all of these from the SDK at runtime:
+**How it turns on, by itself.** The six USDT rows in `src/sodax/routes.ts` wait for one gate, `USDT_GATE`. The page opens
+it only when `usdtBridgeOpen` (`src/sodax/mainnetDemo.ts`) reads all of these from the SDK at runtime:
 
 1. **Journear lists all three USDT tokens**: Sonic's, Base's and Arbitrum's are on the SDK's token list (`knownToken`
    from `@hana-id/core`), as they are from SDK 0.10.0 on.
@@ -316,7 +316,7 @@ A real partner does the same thing with a **live key** and none of the demo's li
 Each chain's gas token plus Circle's USDC and EURC (no EURC on Arbitrum; on Sonic, wS, USDT and WETH too; and USDT on Base
 and Arbitrum, for the USDT bridge only): Sodax lists them all as swap tokens
 (`sodax.config.getSupportedSwapTokensByChainId`), and quotes route for every pair under $10. Sodax lists more (weETH,
-cbBTC, SODA, bnUSD, …); this sample keeps to the most familiar ones. `src/tokens.ts` holds them, and the swap page
+cbBTC, SODA, bnUSD, …); this sample keeps to the most familiar ones. `src/sodax/tokens.ts` holds them, and the swap page
 compares them with the config packaged in `@sodax/sdk` (`checkAgainstSodax`) and disables any token that disagrees.
 
 | Token | Chain | Address / issuer | Verified against |

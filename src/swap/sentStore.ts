@@ -4,8 +4,8 @@
 //
 // What is read back is not trusted: an entry that is broken, or older than SENT_KEPT_MS, is ignored.
 import type { Intent } from '@sodax/sdk';
-import { parseAmount } from '../balances/format';
-import { isEvmChain, PAGE_TOKENS, type DemoChain } from '../tokens';
+import { parseAmount } from '../sodax/format';
+import { isEvmChain, PAGE_TOKENS, type DemoChain } from '../sodax/tokens';
 import { flowMode, pairKey, type FlowMode } from './flow';
 import type { SentJob } from './sent';
 import type { StartArgs } from './tracker';

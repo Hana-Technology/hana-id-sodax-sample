@@ -4,7 +4,7 @@ import { accountUrl, EXPLORER_NAMES, txUrl } from '../src/balances/links';
 import type { JsonPost } from '../src/balances/post';
 import { isSuiAddress, readSuiBalances, SUI_BALANCES_QUERY } from '../src/balances/sui';
 import { SUI_MAINNET } from '../src/hana/config';
-import { tokenById } from '../src/tokens';
+import { tokenById } from '../src/sodax/tokens';
 
 // Answers recorded from Mysten's Sui mainnet GraphQL service (read-only; test/fixtures/sui-graphql.json says when).
 interface Recorded {

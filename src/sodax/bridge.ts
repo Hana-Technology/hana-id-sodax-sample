@@ -1,6 +1,6 @@
 // Sodax's stablecoin bridge between Base, Arbitrum, Stellar and Sonic: USDC on one chain for USDC on the other, 1:1,
 // through a shared vault on Sodax's hub (Sonic), and USDT between Base, Arbitrum and Sonic the same way through Sodax's
-// USDT vault (offered only once Journear lists USDT: src/swap/routes.ts USDT_GATE). A bridge to Sonic ends with a plain
+// USDT vault (offered only once Journear lists USDT: src/sodax/routes.ts USDT_GATE). A bridge to Sonic ends with a plain
 // transfer of the token on Sonic to the user's EVM address; a bridge from Sonic is two Sonic transactions: an approval of the user's own router wallet, then the router's
 // `route` call (S6 plan 3.9). There is no solver, no intent and no deadline. Every function here except the send (which
 // is `sendSwap`, shared with swaps) is a Sodax read or builds an unsigned transaction.
@@ -32,10 +32,10 @@ import {
   type StellarRawTransaction,
   type XToken,
 } from '@sodax/sdk';
-import { bridgeOutput, withinBridgeLimit } from '../swap/limits';
-import { bridgeOwnerMismatch } from '../swap/owner';
-import { isEvmChain, type DemoChain } from '../tokens';
-import { canBridge } from '../swap/routes';
+import { bridgeOutput, withinBridgeLimit } from './limits';
+import { bridgeOwnerMismatch } from './owner';
+import { isEvmChain, type DemoChain } from './tokens';
+import { canBridge } from './routes';
 import { askTwice, BRIDGE_LIMIT, isSodaxTransportFailure, noteSodaxAnswered, noteSodaxFailure, SODAX_UNAVAILABLE_CODE, sodaxCooldownLeft, sodaxUnavailableMessage } from './cooldown';
 import { getSodax } from './sodax';
 import { approvalFrom, assetManagerOf, chainKeyOf, checkedApproval, failed, isSourceChain, type ApprovalResult, type SodaxFailure, type SourceChain, type SubmitResult, type SwapPair } from './swap';

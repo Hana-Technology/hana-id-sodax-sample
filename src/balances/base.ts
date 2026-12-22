@@ -4,7 +4,7 @@
 import { createPublicClient, erc20Abi, http, type Address, type PublicClient } from 'viem';
 import { arbitrum, base, sonic } from 'viem/chains';
 import { ARBITRUM_MAINNET, BASE_MAINNET, SONIC_MAINNET } from '../hana/config';
-import { tokensOn, type DemoToken } from '../tokens';
+import { tokensOn, type DemoToken } from '../sodax/tokens';
 
 /** The EVM networks the page reads. */
 export type EvmBalanceChain = 'base' | 'arbitrum' | 'sonic';

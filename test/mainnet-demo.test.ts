@@ -1,6 +1,6 @@
 import { HanaError, ProviderRpcError, type MainnetDemo } from '@hana-id/web';
 import { describe, expect, it } from 'vitest';
-import { closedChains, closedChainsLine, demoAllows, demoNetworks, isDemoOff, refusalText, type DemoView } from '../src/hana/mainnetDemo';
+import { closedChains, closedChainsLine, demoAllows, demoNetworks, isDemoOff, refusalText, type DemoView } from '../src/sodax/mainnetDemo';
 
 const DEMO: MainnetDemo = {
   evmChains: [8453],

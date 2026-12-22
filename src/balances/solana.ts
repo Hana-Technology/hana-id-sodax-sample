@@ -10,13 +10,13 @@
 // - A wallet can't hold USDC until its token account exists. Opening it costs the payer about 0.002 SOL of rent; the
 //   first USDC sent to a new wallet pays that. "No token account" is not an error: the balance is 0.
 // - SOL can't be left between 0 and the rent-exempt minimum (SOLANA_RENT_EXEMPT_LAMPORTS), so a spend keeps that
-//   much back (GAS_RESERVE in src/swap/limits.ts).
+//   much back (GAS_RESERVE in src/sodax/limits.ts).
 import { ed25519 } from '@noble/curves/ed25519';
 import { sha256 } from '@noble/hashes/sha2';
 import { base58 } from '@scure/base';
 import { SOLANA_MAINNET } from '../hana/config';
-import { tokensOn, type DemoToken } from '../tokens';
-import { parseIntegerAmount } from './format';
+import { tokensOn, type DemoToken } from '../sodax/tokens';
+import { parseIntegerAmount } from '../sodax/format';
 import { postJson, type JsonPost } from './post';
 
 /** The classic Token program, which Circle's USDC mint belongs to. */

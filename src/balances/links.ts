@@ -1,5 +1,5 @@
 import { ARBITRUM_MAINNET, BASE_MAINNET, SOLANA_MAINNET, SONIC_MAINNET, STELLAR_PUBNET, SUI_MAINNET } from '../hana/config';
-import type { DemoChain } from '../tokens';
+import type { DemoChain } from '../sodax/tokens';
 
 /** Explorer links for mainnet: Basescan, Arbiscan, stellar.expert, Solscan, Suiscan, and SonicScan for Sonic (Sodax's hub). */
 export function txUrl(chain: DemoChain, hash: string): string {

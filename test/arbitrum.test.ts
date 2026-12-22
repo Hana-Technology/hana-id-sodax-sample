@@ -9,12 +9,12 @@ import { readEvmBalances, type EvmReader } from '../src/balances/base';
 import { totalUsd } from '../src/balances/BalancesPanel';
 import { addressOn, amountOf } from '../src/balances/useBalances';
 import { ARBITRUM_MAINNET, buildConfig } from '../src/hana/config';
-import { demoAllows, demoRefusalLine, demoNetworks } from '../src/hana/mainnetDemo';
+import { demoAllows, demoRefusalLine, demoNetworks } from '../src/sodax/mainnetDemo';
 import { buildBridge, bridgeParams, checkBridgeApproval, submitBridge, type BridgeArgs } from '../src/sodax/bridge';
 import { resetSodaxCooldown } from '../src/sodax/cooldown';
 import { buildSwap, checkApproval, checkBuiltFor, evmWallet, sendApproval, sendSwap, submitToSodax, swapParams, type SwapArgs, type SwapWallets } from '../src/sodax/swap';
-import { GAS_RESERVE, hanaPricing } from '../src/swap/limits';
-import { tokenById, tokensOn } from '../src/tokens';
+import { GAS_RESERVE, hanaPricing } from '../src/sodax/limits';
+import { tokenById, tokensOn } from '../src/sodax/tokens';
 
 vi.stubGlobal(
   'fetch',

@@ -13,8 +13,8 @@ import {
   PRICE_MARGIN_BPS,
   usdValue,
   type HanaPricing,
-} from '../src/swap/limits';
-import { tokenById } from '../src/tokens';
+} from '../src/sodax/limits';
+import { tokenById } from '../src/sodax/tokens';
 
 const ETH = 18;
 const XLM = 7;

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { encodeFunctionData, parseAbi, toHex, type Hex } from 'viem';
 import { checkBridgeBuiltFor, type BuiltBridge } from '../src/sodax/bridge';
 import { checkBuiltFor, type BuiltSwap } from '../src/sodax/swap';
-import { bridgeOwnerMismatch, bridgeRecipient, ownerMismatch } from '../src/swap/owner';
+import { bridgeOwnerMismatch, bridgeRecipient, ownerMismatch } from '../src/sodax/owner';
 
 // Public, well-known addresses: Sodax's asset manager on Base and Circle's USDC issuer on Stellar.
 const EVM = '0x348BE44F63A458be9C1b13D6fD8e99048F297Bc3';

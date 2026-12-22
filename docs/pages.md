@@ -245,20 +245,21 @@ export) and the 320×72 px pop-up button come from Journear's vault, not from th
 ```
 src/
   main.tsx              HanaProvider at the root
-  tokens.ts             the demo tokens (addresses, issuers, sources) and the check against Sodax's config
-  hana/                 config (key, environment, chains, mainnet endpoints, NEAR testnet), errors, the mainnet
-                        demo state, EVM, Stellar and NEAR helpers (near.ts: reads, the guestbook, the delegate
+  hana/                 config (key, environment, chains, mainnet endpoints, NEAR testnet), errors,
+                        EVM, Stellar and NEAR helpers (near.ts: reads, the guestbook, the delegate
                         action, the relayer retry, NEP-413 checking), login.ts (a stopped sign-in), sponsor.ts (the
                         gas-free check-in and its gate)
   identity/             token decoding for display, the call to the backend
-  balances/             Base (viem) and Stellar (Horizon) balance readers, formatting, the balances hook and panel,
+  balances/             Base (viem) and Stellar (Horizon) balance readers, the balances hook and panel,
                         the read-only preview addresses, explorer links; Solana (solana.ts, PublicNode) and Sui
                         (sui.ts, Mysten's GraphQL) readers with post.ts, not wired to the page yet
   sodax/                the Sodax instance, quote / approval / intent / send / status, the bridge, trustlines,
-                        oracle prices, Journear's Sodax providers, the Buffer polyfill
-  swap/                 "Max" (Journear's prices), the minimum and bridge-limit helpers, swap-or-bridge and the
-                        network pickers, the route table (routes.ts: which routes Journear signs, and which the page
-                        offers), the owner check, the post-send tracker
+                        oracle prices, Journear's Sodax providers, the Buffer polyfill (load it before @sodax/sdk);
+                        tokens.ts: the demo tokens (addresses, issuers, sources) and the check against Sodax's config;
+                        limits.ts: "Max" (Journear's prices), the minimum and bridge-limit helpers; routes.ts: which
+                        routes Journear signs, and which the page offers; owner.ts: the owner check; mainnetDemo.ts:
+                        the mainnet demo state; format.ts: amounts. It needs only itself and hana/
+  swap/                 swap-or-bridge and the network pickers, the post-send tracker
   pages/                one file per step
   journear/             Journear Passport's own elements (session chip, alerts, icons) and their scoped styles, journear.css
   ui/                   presentational pieces (panels, code blocks, folds, notices, copy buttons, theme switch)

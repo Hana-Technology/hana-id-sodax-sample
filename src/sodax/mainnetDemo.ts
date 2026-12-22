@@ -3,10 +3,10 @@
 // then means "not known yet", and after it "off". These helpers are pure, so they are unit-tested.
 import { knownToken } from '@hana-id/core';
 import type { MainnetDemo } from '@hana-id/web';
-import { ARBITRUM_MAINNET, BASE_MAINNET, SONIC_MAINNET, STELLAR_PUBNET } from './config';
-import { describeError, isMainnetRefusal, overCapText, type ErrorInfo } from './errors';
-import type { FlowMode } from '../swap/flow';
-import { CHAIN_NAMES, type DemoChain } from '../tokens';
+import { ARBITRUM_MAINNET, BASE_MAINNET, SONIC_MAINNET, STELLAR_PUBNET } from '../hana/config';
+import { describeError, isMainnetRefusal, overCapText, type ErrorInfo } from '../hana/errors';
+import type { FlowMode } from './routes';
+import { CHAIN_NAMES, type DemoChain } from './tokens';
 
 /** What `useMainnetDemo()` returns from `@hana-id/react`. */
 export interface DemoView {
@@ -37,7 +37,7 @@ export const demoNetworks = (demo: MainnetDemo): DemoNetworks => ({
  * Whether Hana's demo signs on `chain` for this app: true or false, or null while it can't tell. Arbitrum is true only
  * when the demo names 42161, which Journear tells SDK 0.9.0 and later only; Sonic only when it names 146, which
  * Journear tells SDK 0.10.0 and later only. Solana and Sui are false: the SDK this page
- * is on (0.10.0) reports no Solana or Sui mainnet demo, and the page offers no route from them (src/swap/routes.ts); P6
+ * is on (0.10.0) reports no Solana or Sui mainnet demo, and the page offers no route from them (src/sodax/routes.ts); P6
  * and P7 of M7 read it from the preview SDK.
  */
 export function demoAllows(view: DemoView, chain: DemoChain): boolean | null {
@@ -66,7 +66,7 @@ export function closedChainsLine(closed: readonly DemoChain[]): string | null {
 }
 
 /**
- * The three USDT tokens of the USDT bridge, by chain id: Sonic's, Base's and Arbitrum's (src/tokens.ts; Journear's
+ * The three USDT tokens of the USDT bridge, by chain id: Sonic's, Base's and Arbitrum's (src/sodax/tokens.ts; Journear's
  * BRIDGE_USDT in core mainnet-demo.ts).
  */
 export const BRIDGE_USDT: readonly { chainId: number; address: string }[] = [
@@ -82,7 +82,7 @@ export const sdkListsUsdt = (chainId: number, address: string): boolean => {
 };
 
 /**
- * Whether Journear signs the USDT bridge for this app, so the page may offer it (src/swap/routes.ts USDT_GATE), read at
+ * Whether Journear signs the USDT bridge for this app, so the page may offer it (src/sodax/routes.ts USDT_GATE), read at
  * runtime from the SDK, as Journear's own rule (core mainnet-demo.ts `allUsdtCleared`, `checkBridgeToken`) has it:
  * - all three USDT tokens are on the SDK's token list (`listed`; Journear moves each row there from its list awaiting
  *   the Tech Lead once the issuer's page is checked, and lists USDT in its demo only when all three have moved);
