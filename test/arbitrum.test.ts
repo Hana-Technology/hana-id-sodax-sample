@@ -155,7 +155,7 @@ describe('the mainnet demo on Arbitrum', () => {
     expect(demoRules(demo([8453, 42161, 146]))).toMatchObject({ networks: ['Base (8453)', 'Arbitrum (42161)', 'Sonic (146)', 'Stellar (public network)'], base: true, arbitrum: true, sonic: true });
   });
 
-  it('on SDK 0.8.0 (no 42161 in the demo) says before the click that Journear will refuse; with it, it doesn’t', () => {
+  it('before SDK 0.9.0 (no 42161 in the demo) says before the click that Journear will refuse; with it, it doesn’t', () => {
     const line = (chains: number[], token = t('arbitrum:USDC'), flow: 'swap' | 'bridge' = 'bridge') =>
       sendStepLine({ built: true, approvalPending: false, signsHere: demoAllows({ demo: demo(chains), known: true }, token.chain), flow, token, capText: '$9.99' });
     expect(line([8453])).toBe('Journear will refuse this before signing: its mainnet demo doesn’t sign on Arbitrum for this app.');
@@ -165,7 +165,7 @@ describe('the mainnet demo on Arbitrum', () => {
     expect(line([8453], t('base:ETH'), 'swap')).toMatch(/goes out on Base/);
   });
 
-  it('says Journear will refuse ahead of “Approve first”: an approval on 0.8.0 would be refused too', () => {
+  it('says Journear will refuse ahead of “Approve first”: the approval would be refused too', () => {
     const step = (chains: number[]) =>
       sendStepLine({ built: true, approvalPending: true, signsHere: demoAllows({ demo: demo(chains), known: true }, 'arbitrum'), flow: 'bridge', token: t('arbitrum:USDC'), capText: '$9.99' });
     expect(step([8453])).toBe(demoRefusalLine('arbitrum'));

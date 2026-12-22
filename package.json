@@ -16,18 +16,16 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
-    "test": "vitest run",
-    "sdk:next": "npm install --no-save --no-audit --no-fund ./vendor/next/hana-id-core-next-1db85ace.tgz ./vendor/next/hana-id-web-next-1db85ace.tgz ./vendor/next/hana-id-react-next-1db85ace.tgz ./vendor/next/hana-id-sodax-next-1db85ace.tgz && rm -rf node_modules/.vite",
-    "sdk:release": "npm ci --no-audit --no-fund"
+    "test": "vitest run"
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "5.3.0",
     "@fontsource-variable/schibsted-grotesk": "5.3.0",
     "@fontsource/ibm-plex-sans": "5.3.0",
-    "@hana-id/core": "file:vendor/hana-id-core-0.8.0.tgz",
-    "@hana-id/react": "file:vendor/hana-id-react-0.8.0.tgz",
-    "@hana-id/sodax": "file:vendor/hana-id-sodax-0.8.0.tgz",
-    "@hana-id/web": "file:vendor/hana-id-web-0.8.0.tgz",
+    "@hana-id/core": "file:vendor/hana-id-core-0.10.0-dryrun.tgz",
+    "@hana-id/react": "file:vendor/hana-id-react-0.10.0-dryrun.tgz",
+    "@hana-id/sodax": "file:vendor/hana-id-sodax-0.10.0-dryrun.tgz",
+    "@hana-id/web": "file:vendor/hana-id-web-0.10.0-dryrun.tgz",
     "@noble/curves": "1.9.7",
     "@noble/hashes": "1.8.0",
     "@phosphor-icons/react": "2.1.10",

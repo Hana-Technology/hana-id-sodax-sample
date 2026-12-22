@@ -163,7 +163,7 @@ describe('the Sodax page on a chain Journear’s demo doesn’t sign on', () => 
   const ARB_USDC = { from: 'arbitrum:USDC', to: 'base:USDC' };
   const REFUSAL = 'Journear will refuse this before signing: its mainnet demo doesn’t sign on Arbitrum for this app.';
 
-  it('SDK 0.8.0 (no 42161): the approval step says Journear will refuse', () => {
+  it('a demo without 42161 (before SDK 0.9.0): the approval step says Journear will refuse', () => {
     state.view = { demo: demo([8453]), known: true };
     const html = render(ARB_USDC);
     expect(step(html, 'Allow Sodax to move your USDC')).toContain(REFUSAL);

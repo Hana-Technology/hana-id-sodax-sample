@@ -4,10 +4,11 @@
 // skipped). Built offline: fetch is blocked, so nothing reaches an RPC.
 import { ChainKeys, encodeAddress, Sodax, type EvmRawTransaction, type RelayExtraData } from '@sodax/sdk';
 import { knownToken } from '@hana-id/core';
+import { fixedMainnetDemoPrices, mainnetDemoPricesForSdk, mainnetDemoState } from '@hana-id/core/mainnet-demo';
 import type { MainnetDemo } from '@hana-id/web';
 import { decodeAbiParameters, decodeFunctionData, parseAbi, parseAbiParameters, type Hex } from 'viem';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { BRIDGE_USDT, sdkListsUsdt, usdtBridgeOpen, type DemoView } from '../src/hana/mainnetDemo';
+import { BRIDGE_USDT, demoAllows, sdkListsUsdt, usdtBridgeOpen, type DemoView } from '../src/hana/mainnetDemo';
 import { checkBridgeBuiltFor, type BuiltBridge } from '../src/sodax/bridge';
 import { flowMode, hasFlowChoice, pickPay, pickSource } from '../src/swap/flow';
 import { bridgeTemplate, SODA_USDC_VAULT, SODA_USDT_VAULT, SONIC_USDT, USDC_HUB, USDT_HUB } from '../src/swap/owner';
@@ -47,10 +48,11 @@ describe('the USDT bridge appears only when Journear’s listing has it', () => 
     ]);
   });
 
-  it('is shut on the vendored SDK today: its token list has none of the three USDT rows', () => {
-    for (const u of BRIDGE_USDT) expect(sdkListsUsdt(u.chainId, u.address)).toBe(false);
-    // Even with a demo that names every chain and prices USDT.
-    expect(usdtBridgeOpen(view(demo(ALL)))).toBe(false);
+  it('opens on the installed SDK (0.10.0): its token list has all three USDT rows', () => {
+    for (const u of BRIDGE_USDT) expect(sdkListsUsdt(u.chainId, u.address)).toBe(true);
+    expect(usdtBridgeOpen(view(demo(ALL)))).toBe(true);
+    // Before 0.10.0 no row was listed: shut even with a demo that names every chain and prices USDT.
+    expect(usdtBridgeOpen(view(demo(ALL)), () => false)).toBe(false);
     // The same list does have Arbitrum's USDC (a listed row reads), and it isn't USDT.
     expect(knownToken({ kind: 'evm', chainId: 42161 }, t('arbitrum:USDC').sodaxAddress)).toMatchObject({ symbol: 'USDC', decimals: 6 });
     expect(sdkListsUsdt(42161, t('arbitrum:USDC').sodaxAddress)).toBe(false);
@@ -67,6 +69,19 @@ describe('the USDT bridge appears only when Journear’s listing has it', () => 
     expect(usdtBridgeOpen(view({ ...demo(ALL), prices: null } as MainnetDemo), everyRow)).toBe(false);
     expect(usdtBridgeOpen(view(null), everyRow)).toBe(false);
     expect(usdtBridgeOpen(view(null, false), everyRow)).toBe(false);
+  });
+
+  it('with what Journear tells each SDK version (@hana-id/core): open on 0.10.0 with Sonic on, shut otherwise', () => {
+    const told = (sdk: string, sonic: boolean): DemoView => {
+      const state = mainnetDemoState(sdk, sonic);
+      const book = mainnetDemoPricesForSdk(fixedMainnetDemoPrices(), sdk);
+      return view({ ...state, prices: { source: 'fixed', atMs: null, assets: book.assets } } as unknown as MainnetDemo);
+    };
+    const signs = (v: DemoView) => (['base', 'arbitrum', 'sonic'] as const).map((c) => demoAllows(v, c));
+    expect([signs(told('0.10.0', true)), usdtBridgeOpen(told('0.10.0', true))]).toEqual([[true, true, true], true]);
+    // Sonic not switched on yet: Arbitrum signs, Sonic and the USDT bridge don't.
+    expect([signs(told('0.10.0', false)), usdtBridgeOpen(told('0.10.0', false))]).toEqual([[true, true, false], false]);
+    expect([signs(told('0.8.0', true)), usdtBridgeOpen(told('0.8.0', true))]).toEqual([[true, false, false], false]);
   });
 
   it('asks the listing for each token by its chain and address', () => {

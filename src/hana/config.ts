@@ -21,8 +21,8 @@ export const BASE_MAINNET = {
 } as const;
 
 // Arbitrum One (42161), for the Sodax steps as Base: Journear's demo signs on it as on Base, and only when
-// `hana.mainnetDemo.evmChains` lists 42161, which Journear tells SDK 0.9.0 and later only (this page is on 0.8.0, so
-// until the SDK moves, the page says Journear will refuse before the click). Offchain Labs' public RPC: the one Sodax's
+// `hana.mainnetDemo.evmChains` lists 42161, which Journear tells SDK 0.9.0 and later only (this page is on 0.10.0); if it
+// doesn't, the page says Journear will refuse before the click. Offchain Labs' public RPC: the one Sodax's
 // own config uses, and the one Journear's approval window reads Arbitrum balances from.
 export const ARBITRUM_MAINNET = {
   id: 42161,

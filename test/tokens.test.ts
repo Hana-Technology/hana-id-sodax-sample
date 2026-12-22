@@ -71,7 +71,7 @@ describe('DEMO_TOKENS', () => {
   });
 
   // Journear's MAINNET_DEMO (hana-id packages/core/src/mainnet-demo.ts at origin/next b9a503e81): the Solana and Sui
-  // listings by mint and coin type, with their decimals. Not in the vendored 0.8.0 SDK, so pinned here.
+  // listings by mint and coin type, with their decimals. Pinned here rather than read from the SDK.
   it('matches Journear’s MAINNET_DEMO for Solana and Sui', () => {
     const MAINNET_DEMO = {
       solana: { native: { symbol: 'SOL', decimals: 9 }, tokens: { EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: { symbol: 'USDC', decimals: 6 } } },
