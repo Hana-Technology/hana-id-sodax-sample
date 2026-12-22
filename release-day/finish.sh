@@ -1,12 +1,12 @@
 #!/bin/bash
-# Moves both apps to the Journear SDK 0.10.0 from npm, checks them, and commits. Run it once 0.10.0 is on npm:
+# Moves both apps to the Journear SDK 0.10.1 from npm, checks them, and commits. Run it once 0.10.1 is on npm:
 #   bash release-day/finish.sh
 # It never pushes. The commit also removes vendor/, the upgrade note and this folder.
 set -euo pipefail
 
 # Another registry is only for trying this script out.
 REGISTRY="${SDK_REGISTRY:-https://registry.npmjs.org}"
-VERSION=0.10.0
+VERSION=0.10.1
 EXAMPLE=examples/sodax-wallet-kit
 npm_() { npm "--@hana-id:registry=$REGISTRY" "$@"; }
 stop() { echo "Stopped: $*" >&2; exit 1; }
@@ -24,8 +24,8 @@ main() {
   git apply --index release-day/change.patch
   git rm -rq vendor release-day docs/sdk-0.10.0-upgrade.md
 
-  # The lockfiles name the vendor/ files, whose version is 0.10.0 too, so npm would keep them. Take those entries out
-  # first; npm install then writes the registry's, and the check below makes sure.
+  # The lockfiles name the vendor/ files (0.10.0). Take those entries out first, so npm can't keep any of them; npm
+  # install then writes the registry's, and the check below makes sure.
   node - package-lock.json "$EXAMPLE/package-lock.json" <<'JS'
 const fs = require('node:fs');
 for (const file of process.argv.slice(2)) {
@@ -57,7 +57,7 @@ JS
     PARTNER_PUBLISHABLE_KEY="${PARTNER_PUBLISHABLE_KEY:-pk_test_1111222233334444}" VITE_HANA_ENV=sandbox-dev npm run build)
 
   git add -A
-  git commit -qm "chore(sdk): the Journear SDK 0.10.0 from npm; vendor/ is gone"
+  git commit -qm "chore(sdk): the Journear SDK 0.10.1 from npm; vendor/ is gone"
   trap - ERR
   git --no-pager show --stat --format='%h %s' HEAD
   echo "Done. Next: git push origin HEAD"

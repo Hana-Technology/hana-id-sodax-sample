@@ -1,5 +1,5 @@
 diff --git a/docs/journear-sdk.md b/docs/journear-sdk.md
-index cf61e71..8baf507 100644
+index cf61e71..d5f630d 100644
 --- a/docs/journear-sdk.md
 +++ b/docs/journear-sdk.md
 @@ -1,53 +1,34 @@
@@ -10,7 +10,7 @@ index cf61e71..8baf507 100644
 +## The packages
  
 -## The Journear SDK in `vendor/`
-+The four `@hana-id/*` packages come from npm, at exactly **0.10.0**. `npm install` installs them.
++The four `@hana-id/*` packages come from npm, at exactly **0.10.1**. `npm install` installs them.
  
 -The `@hana-id/*` packages aren't on a registry yet, so Journear sends tarballs of one release and you commit them:
 +| Package | What it gives you |
@@ -70,7 +70,7 @@ index cf61e71..8baf507 100644
 +
 +## What changed in each version
 +
-+**0.10.0.** This sample went from 0.8.0 straight to 0.10.0. For its pages:
++**0.10.1.** This sample went from 0.8.0 straight to 0.10.1. For its pages:
 +
 +- A `4001` with no reason reads "Not signed. Try again."
 +- With Journear's mainnet demo on for your app, the SDK can be told about **Arbitrum** (from 0.9.0) and **Sonic** (from
@@ -162,7 +162,7 @@ index 512b978..43d47fc 100644
  npm run server                  # second terminal: the identity token backend on 127.0.0.1:8787
  ```
 diff --git a/examples/sodax-wallet-kit/README.md b/examples/sodax-wallet-kit/README.md
-index 8d0d255..71c47da 100644
+index 8d0d255..75012a8 100644
 --- a/examples/sodax-wallet-kit/README.md
 +++ b/examples/sodax-wallet-kit/README.md
 @@ -6,9 +6,9 @@ partner, the way the kit already offers Privy email login as an opt-in. It is wr
@@ -173,7 +173,7 @@ index 8d0d255..71c47da 100644
 -preview of the next release, with Journear Passport's Solana and Sui wallets for Sodax apps ("Solana devnet and Sui
 -testnet", below). The main sample stays on the 0.8.0 release in `../../vendor/`.
 +React 19, so this folder has its own `package.json`. It uses the same Journear SDK as the main
-+sample, 0.10.0 from npm. That includes Journear Passport's Solana and Sui wallets for Sodax apps ("Solana devnet and Sui
++sample, 0.10.1 from npm. That includes Journear Passport's Solana and Sui wallets for Sodax apps ("Solana devnet and Sui
 +testnet", below).
  
  ## What the page shows
@@ -183,7 +183,7 @@ index 8d0d255..71c47da 100644
  | Sodax's wallet kit `@sodax/wallet-sdk-react` 2.4.0 (with the proposed Stellar change applied, below): the provider, the wallet lists, the connect flow, signing | Sodax's portal: the real one is private. Here: two routes, answered by `server/stand-in.ts` (on the dev server, or the hosted copy's Worker). |
  | Sodax's public SDK `@sodax/sdk` 2.4.0 for the quote (`sodax.swaps.getQuote`) | Sodax's swap widget: the real one is private. Here: `src/widget/`, built on the real kit. |
 -| Journear Passport's SDK `@hana-id/web` (the preview in `vendor/next/`, which still says 0.8.0) against its hosted test environment (`sandbox-dev`); on Solana and Sui, its Sodax add-on `@hana-id/sodax` | Sodax's partner configuration service (`/swaps/widget/config/{appId}`): `server/stand-in.ts` answers for it. |
-+| Journear Passport's SDK `@hana-id/web` 0.10.0 against its hosted test environment (`sandbox-dev`); on Solana and Sui, its Sodax add-on `@hana-id/sodax` | Sodax's partner configuration service (`/swaps/widget/config/{appId}`): `server/stand-in.ts` answers for it. |
++| Journear Passport's SDK `@hana-id/web` 0.10.1 against its hosted test environment (`sandbox-dev`); on Solana and Sui, its Sodax add-on `@hana-id/sodax` | Sodax's partner configuration service (`/swaps/widget/config/{appId}`): `server/stand-in.ts` answers for it. |
  | The log's events: the browser's download records (Performance API), the page's elements, the kit's lists, the wallets' answers | The partner's site: a generic page with a made-up name. |
  
  No Sodax logo or brand asset is used; wallet names and icons are the ones the wallets give the kit.
@@ -212,7 +212,7 @@ index 8d0d255..71c47da 100644
  ## The EVM list while the switch is off
  
 -Journear Passport's SDK (0.5.2 on; 0.8.0 here, tag `sdk-v0.8.0`) keeps one EIP-6963 announcement per page,
-+Journear Passport's SDK (0.5.2 on; 0.10.0 here) keeps one EIP-6963 announcement per page,
++Journear Passport's SDK (0.5.2 on; 0.10.1 here) keeps one EIP-6963 announcement per page,
  `hana.eip6963`, whose provider follows the wallet however often it is turned off and on: wagmi lists it once, through
  one connector, and the add-on needs no access to wagmi at all. While the wallet is off, wagmi keeps that connector and
  connecting through it fails with "Journear Passport is turned off on this page.". A partner that has the switch off
@@ -221,7 +221,7 @@ index 8d0d255..71c47da 100644
  
  Journear Passport has one sign-in for all its chains, so signing out on one chain ends it on the others too. With
 -Journear Passport's SDK 0.8.0 (the one in `../../vendor/`; the sign-out came in 0.5.1) and Sodax's kit with the patches, **Disconnect signs the user
-+Journear Passport's SDK 0.10.0 (the sign-out came in 0.5.1) and Sodax's kit with the patches, **Disconnect signs the user
++Journear Passport's SDK 0.10.1 (the sign-out came in 0.5.1) and Sodax's kit with the patches, **Disconnect signs the user
  out, on EVM and on Stellar**:
  
  - **Disconnect on EVM signs the user out.** The kit asks the wallet to give up its access (through wagmi, as for any
@@ -273,7 +273,7 @@ index 8d0d255..71c47da 100644
  
  ## Inside an iframe (Sodax's widget on a partner's page)
 diff --git a/examples/sodax-wallet-kit/package.json b/examples/sodax-wallet-kit/package.json
-index 1e44be0..83c6b1f 100644
+index 1e44be0..ab71235 100644
 --- a/examples/sodax-wallet-kit/package.json
 +++ b/examples/sodax-wallet-kit/package.json
 @@ -19,9 +19,9 @@
@@ -283,19 +283,19 @@ index 1e44be0..83c6b1f 100644
 -    "@hana-id/core": "file:../../vendor/hana-id-core-0.10.0-dryrun.tgz",
 -    "@hana-id/sodax": "file:../../vendor/hana-id-sodax-0.10.0-dryrun.tgz",
 -    "@hana-id/web": "file:../../vendor/hana-id-web-0.10.0-dryrun.tgz",
-+    "@hana-id/core": "0.10.0",
-+    "@hana-id/sodax": "0.10.0",
-+    "@hana-id/web": "0.10.0",
++    "@hana-id/core": "0.10.1",
++    "@hana-id/sodax": "0.10.1",
++    "@hana-id/web": "0.10.1",
      "@mysten/dapp-kit-react": "2.1.15",
      "@mysten/sui": "2.23.2",
      "@sodax/sdk": "2.4.0",
 diff --git a/examples/sodax-wallet-kit/test/fake-hana.ts b/examples/sodax-wallet-kit/test/fake-hana.ts
-index f73e690..e9d0119 100644
+index f73e690..fcb5c70 100644
 --- a/examples/sodax-wallet-kit/test/fake-hana.ts
 +++ b/examples/sodax-wallet-kit/test/fake-hana.ts
 @@ -1,4 +1,4 @@
 -// A stand-in for Journear Passport's SDK (`@hana-id/web` 0.8.0, tag sdk-v0.8.0) in tests: no network, no real
-+// A stand-in for Journear Passport's SDK (`@hana-id/web` 0.10.0) in tests: no network, no real
++// A stand-in for Journear Passport's SDK (`@hana-id/web` 0.10.1) in tests: no network, no real
  // sign-in window. It keeps what the add-on and the kit rely on, as the real SDK does it (dist/lib/client/client.js,
  // ethereum.js, stellar-wallets-kit.js, sign-out-mark.js; the partner guide's "Turning the wallet off and on", "A repeat
  // login() joins", "Your own loading state" and the 0.5.1, 0.5.2 and 0.7.0 release notes):
@@ -362,7 +362,7 @@ index 8e7a0c5..3a5e5e1 100644
  // kit, a message signed through the kit, and gone from both lists once unlisted. And the widget's two plain sends
  // (src/widget/sends.ts): the Solana one is what Journear Passport's Solana wallet passes to the vault, a send to the
 diff --git a/package.json b/package.json
-index aae3be5..bf97774 100644
+index aae3be5..817666e 100644
 --- a/package.json
 +++ b/package.json
 @@ -22,10 +22,10 @@
@@ -373,10 +373,58 @@ index aae3be5..bf97774 100644
 -    "@hana-id/react": "file:vendor/hana-id-react-0.10.0-dryrun.tgz",
 -    "@hana-id/sodax": "file:vendor/hana-id-sodax-0.10.0-dryrun.tgz",
 -    "@hana-id/web": "file:vendor/hana-id-web-0.10.0-dryrun.tgz",
-+    "@hana-id/core": "0.10.0",
-+    "@hana-id/react": "0.10.0",
-+    "@hana-id/sodax": "0.10.0",
-+    "@hana-id/web": "0.10.0",
++    "@hana-id/core": "0.10.1",
++    "@hana-id/react": "0.10.1",
++    "@hana-id/sodax": "0.10.1",
++    "@hana-id/web": "0.10.1",
      "@noble/curves": "1.9.7",
      "@noble/hashes": "1.8.0",
      "@phosphor-icons/react": "2.1.10",
+diff --git a/src/hana/config.ts b/src/hana/config.ts
+index 51d00c8..224551f 100644
+--- a/src/hana/config.ts
++++ b/src/hana/config.ts
+@@ -21,7 +21,7 @@ export const BASE_MAINNET = {
+ } as const;
+ 
+ // Arbitrum One (42161), for the Sodax steps as Base: Journear's demo signs on it as on Base, and only when
+-// `hana.mainnetDemo.evmChains` lists 42161, which Journear tells SDK 0.9.0 and later only (this page is on 0.10.0); if it
++// `hana.mainnetDemo.evmChains` lists 42161, which Journear tells SDK 0.9.0 and later only (this page is on 0.10.1); if it
+ // doesn't, Arbitrum can't be picked on the swap page. Offchain Labs' public RPC: the one Sodax's
+ // own config uses, and the one Journear's approval window reads Arbitrum balances from.
+ export const ARBITRUM_MAINNET = {
+diff --git a/src/hana/mainnetDemo.ts b/src/hana/mainnetDemo.ts
+index e013c5a..cff053f 100644
+--- a/src/hana/mainnetDemo.ts
++++ b/src/hana/mainnetDemo.ts
+@@ -37,7 +37,7 @@ export const demoNetworks = (demo: MainnetDemo): DemoNetworks => ({
+  * Whether Hana's demo signs on `chain` for this app: true or false, or null while it can't tell. Arbitrum is true only
+  * when the demo names 42161, which Journear tells SDK 0.9.0 and later only; Sonic only when it names 146, which
+  * Journear tells SDK 0.10.0 and later only. Solana and Sui are false: the SDK this page
+- * is on (0.10.0) reports no Solana or Sui mainnet demo, and the page offers no route from them (src/swap/routes.ts); P6
++ * is on (0.10.1) reports no Solana or Sui mainnet demo, and the page offers no route from them (src/swap/routes.ts); P6
+  * and P7 of M7 read it from the preview SDK.
+  */
+ export function demoAllows(view: DemoView, chain: DemoChain): boolean | null {
+@@ -89,7 +89,7 @@ export const sdkListsUsdt = (chainId: number, address: string): boolean => {
+  * - the demo names Base, Arbitrum and Sonic (the USDT bridge is read only under Sonic's switch, SDK 0.10.0 and later);
+  * - the demo prices USDT (`hana.mainnetDemo.prices.assets.USDT`, SDK 0.10.0 and later, once Journear's side is current).
+  * Any one missing, or the demo off or not known yet: false, and the USDT bridge stays hidden. The SDK this page is on
+- * (0.10.0) lists all three, so what is left is Journear's side: the demo on for the app, with Sonic switched on.
++ * (0.10.1) lists all three, so what is left is Journear's side: the demo on for the app, with Sonic switched on.
+  */
+ export function usdtBridgeOpen(view: DemoView, listed: (chainId: number, address: string) => boolean = sdkListsUsdt): boolean {
+   const demo = view.demo;
+diff --git a/test/usdt-bridge.test.ts b/test/usdt-bridge.test.ts
+index 7b16751..f95c7fc 100644
+--- a/test/usdt-bridge.test.ts
++++ b/test/usdt-bridge.test.ts
+@@ -48,7 +48,7 @@ describe('the USDT bridge appears only when Journear’s listing has it', () =>
+     ]);
+   });
+ 
+-  it('opens on the installed SDK (0.10.0): its token list has all three USDT rows', () => {
++  it('opens on the installed SDK (0.10.1): its token list has all three USDT rows', () => {
+     for (const u of BRIDGE_USDT) expect(sdkListsUsdt(u.chainId, u.address)).toBe(true);
+     expect(usdtBridgeOpen(view(demo(ALL)))).toBe(true);
+     // Before 0.10.0 no row was listed: shut even with a demo that names every chain and prices USDT.
