@@ -1261,3 +1261,229 @@ describe('two tabs of one account', () => {
     use(other);
   });
 });
+
+describe('a press while the signed-in user’s wallet is still on its way', () => {
+  let windows: { closed: boolean }[];
+  const early = {
+    prepareApproval: () => {
+      const w = { closed: false };
+      windows.push(w);
+      return { cancel: () => void (w.closed = true) };
+    },
+  };
+  const hana = (s: object) => (h.hana = { client: early, status: 'logging_in', walletLoading: false, addresses: null, supportId: null, error: null, ...s });
+  const arrive = (a = A) => {
+    hana({ status: 'logged_in', addresses: a });
+    return render();
+  };
+  const ETH = 2_000_000_000_000_000n; // the 0.002 the page opens with
+  const open = () => windows.filter((w) => !w.closed).length;
+  /** Signed in, the wallet loading, the price there. */
+  async function signedIn(start?: { from: string; to: string }) {
+    hana({ walletLoading: true });
+    await render(start);
+    await pass(1000);
+  }
+
+  beforeEach(() => {
+    windows = [];
+  });
+
+  it('works at once, opens the window in the click and goes on by itself, once', async () => {
+    await signedIn();
+    expect(main()!.textContent).toBe('Swap');
+    expect(ready()).toBe(true);
+    await press(main());
+    await press(main());
+    expect(windows).toEqual([{ closed: false }]);
+    expect(main()!.textContent).toBe('Getting ready');
+    expect(ready()).toBe(false);
+    // Nothing is built, and nothing sent, before the real address is known.
+    expect(h.builds).toEqual([]);
+    await pass(10_000);
+    expect(h.sends).toEqual([]);
+    await arrive();
+    await pass(200);
+    expect(h.sends.map((s) => s.what.tx)).toEqual([{ from: A.evm, amount: ETH }]);
+    expect(open()).toBe(1);
+    await render();
+    await settle(() => h.sends[0]!.resolve(HASH));
+    await pass(8000);
+    expect(h.sends).toHaveLength(1);
+    expect(h.submits).toEqual([HASH]);
+  });
+
+  it('waits for a slow build, and gives up before the window can no longer be used', async () => {
+    for (const [ms, sent] of [[4000, 1], [7000, 0]] as const) {
+      Object.assign(h, { heldBuilds: [], sends: [] });
+      windows = [];
+      await signedIn();
+      await press(main());
+      await arrive();
+      await pass(ms);
+      await settle(() => h.heldBuilds![0]!.resolve(0));
+      expect(h.sends).toHaveLength(sent);
+      expect(open()).toBe(sent);
+      if (!sent) {
+        expect(text()).toContain('That took too long, so nothing was signed. Press Swap again.');
+        await press(main());
+        expect(h.sends).toHaveLength(1);
+      }
+      await leave();
+      localStorage.clear();
+      page = await openTab();
+      mount();
+    }
+  });
+
+  it('is dropped when the form is edited, also when it is edited back', async () => {
+    for (const when of ['before', 'after'] as const) {
+      Object.assign(h, { heldBuilds: [], sends: [] });
+      windows = [];
+      await signedIn();
+      await press(main());
+      if (when === 'after') await arrive();
+      await type('0.003');
+      expect(open()).toBe(0);
+      await type('0.002');
+      if (when === 'before') await arrive();
+      await pass(1000);
+      await settle(() => h.heldBuilds!.forEach((b) => b.resolve(0)));
+      await pass(200);
+      expect(h.sends).toEqual([]);
+      expect(ready()).toBe(true);
+      await leave();
+      page = await openTab();
+      mount();
+    }
+  });
+
+  it('is dropped when another token is picked', async () => {
+    await signedIn();
+    await press(main());
+    const to = el.querySelector<HTMLSelectElement>('#to-token')!;
+    await act(async () => {
+      to.value = 'stellar:XLM';
+      to.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(open()).toBe(0);
+    await arrive();
+    await pass(2000);
+    expect(h.sends).toEqual([]);
+  });
+
+  it('is dropped when the sign-in fails or the user logs out, and doesn’t come back with the next sign-in', async () => {
+    for (const late of [false, true]) {
+      h.heldBuilds = [];
+      windows = [];
+      await signedIn();
+      await press(main());
+      if (late) await arrive();
+      hana({ status: 'logged_out' });
+      await render();
+      expect(open()).toBe(0);
+      expect(text()).toContain('Sign in to swap');
+      h.heldBuilds = null;
+      await arrive(B);
+      await pass(2000);
+      expect(h.sends).toEqual([]);
+      expect(ready()).toBe(true);
+    }
+  });
+
+  it('is dropped when the wallet changes to another account’s', async () => {
+    h.heldBuilds = [];
+    await signedIn();
+    await press(main());
+    await arrive(A);
+    h.heldBuilds = null;
+    await arrive(B);
+    expect(open()).toBe(0);
+    await pass(2000);
+    expect(h.sends).toEqual([]);
+  });
+
+  it('is dropped when the user leaves the page', async () => {
+    await signedIn();
+    await press(main());
+    await act(async () => root.render(null));
+    expect(open()).toBe(0);
+    await arrive();
+    await pass(2000);
+    expect(h.sends).toEqual([]);
+  });
+
+  it('stops at what the user has to see first: too little money, or a build that failed', async () => {
+    h.chain['base:ETH'] = 1n;
+    await signedIn();
+    // The balance isn't known before the wallet is.
+    h.balances = { ...h.balances, base: { status: 'loading' }, stellar: { status: 'loading' } };
+    await render();
+    await press(main());
+    expect(open()).toBe(1);
+    showBalances();
+    await arrive();
+    expect(open()).toBe(0);
+    expect(text()).toContain('You only have');
+    await leave();
+    page = await openTab();
+    mount();
+    Object.assign(h, { buildFails: true, chain: { 'base:ETH': 10n ** 18n } });
+    showBalances();
+    await signedIn();
+    await press(main());
+    await arrive();
+    await pass(1000);
+    expect(open()).toBe(0);
+    expect(buttons(/^Try again$/)).toHaveLength(1);
+    expect(h.sends).toEqual([]);
+  });
+
+  it('opens no window for a token that needs an approval first, and shows that button', async () => {
+    h.needsApproval = true;
+    await signedIn(USDC_SWAP);
+    await type('2');
+    await pass(1000);
+    await press(main());
+    expect(windows).toEqual([]);
+    expect(main()!.textContent).toBe('Getting ready');
+    hana({ status: 'logged_in', addresses: A });
+    await render(USDC_SWAP);
+    await pass(1000);
+    expect(buttons(/^Approve USDC$/)[0]!.disabled).toBe(false);
+    expect(main()!.textContent).toBe('Swap');
+    h.needsApproval = false;
+    await press(buttons(/^Approve USDC$/)[0]);
+    await settle(() => h.approvals[0]!.resolve({ hash: HASH, ok: true }));
+    await pass(1000);
+    expect(h.sends).toEqual([]);
+    expect(ready()).toBe(true);
+  });
+
+  it('closes the window when the send fails before it was used', async () => {
+    await signedIn();
+    await press(main());
+    await arrive();
+    await pass(200);
+    expect(open()).toBe(1);
+    await settle(() => h.sends[0]!.reject(DECLINED));
+    expect(open()).toBe(0);
+    await pass(8000);
+    expect(h.sends).toHaveLength(1);
+  });
+
+  it('bridges the same way', async () => {
+    const start = { from: 'stellar:USDC', to: 'base:USDC' };
+    h.chain['stellar:USDC'] = 10n ** 9n;
+    showBalances();
+    await signedIn(start);
+    await type('2');
+    await pass(1000);
+    await press(main());
+    expect(windows).toHaveLength(1);
+    hana({ status: 'logged_in', addresses: A });
+    await render(start);
+    await pass(1000);
+    expect(h.sends.map((s) => s.what.tx.amount)).toEqual([20_000_000n]);
+  });
+});

@@ -50,6 +50,7 @@ import {
   withinBridgeLimit,
 } from '../sodax/limits';
 import { HandOffProblem } from '../swap/HandOff';
+import { useQueuedPress } from '../swap/queuedPress';
 import { currentJob, follow, forget, handOver, useSent } from '../swap/sent';
 import { bridgeStage } from '../swap/tracker';
 import { useSwapTracker, type Tracking } from '../swap/useSwapTracker';
@@ -521,6 +522,67 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
   const approveUnsure = approve.state.status === 'error' && maybeSent(approve.state.error);
   const prepareFailed = prepare.state.status === 'error' || (prepared !== null && (!prepared.approval.ok || !prepared.build.ok));
 
+  // Sends what was built. From a click, or from a press made while the wallet was still on its way.
+  const sendNow = (): Promise<string> | undefined => {
+    if (!built || !wallets || !swapArgs || currentJob(walletKey)) return;
+    // Only ever send what was built for the signed-in user's own two wallets.
+    const owner = hanaAddresses && {
+      srcAddress: addressOn(built.chain, hanaAddresses),
+      dstAddress: addressOn(built.dstChain, hanaAddresses),
+    };
+    const problem =
+      status === 'logged_in' && owner
+        ? builtBridge
+          ? checkBridgeBuiltFor(builtBridge, owner)
+          : builtSwap && checkBuiltFor(builtSwap, owner)
+        : `Sign in to send a ${noun}.`;
+    if (problem) {
+      setOwnerProblem(`${problem} Nothing was signed. Try again.`);
+      prepare.reset();
+      return;
+    }
+    setOwnerProblem(null);
+    setExpired(false);
+    if ((builtSwap && Number(builtSwap.deadline) * 1000 < Date.now() + 30_000) || (builtBridge && isBridgeStale(builtBridge))) {
+      setExpired(true);
+      rebuild();
+      return;
+    }
+    // In the click, before any await: Hana's approval window opens now.
+    const sending = send.run(sendSwap(built, wallets));
+    // The destination balance before the swap, read afresh: what arrives is counted from it.
+    let before = tracker.baselineOf(to);
+    void balances.refresh().then((s) => (before = amountOf(s, to.id) ?? before));
+    const { srcAddress } = swapArgs;
+    follow(walletKey, { fromId, toId, amountText, flow }, sending, (srcTxHash) => {
+      const common = { srcTxHash, srcAddress, output: to, baseline: before };
+      return builtBridge ? { flow: 'bridge', built: builtBridge, ...common } : { flow: 'swap', built: builtSwap!, ...common };
+    });
+    return sending;
+  };
+  const canSend = built !== null && wallets !== null && ready && !approvalPending && !locked && offered && signsHere !== false;
+  // Signed in, the wallet a few seconds behind: the button works all the same. The transaction needs the real address, so
+  // it is built once the wallet is there, and the press then goes on by itself (src/swap/queuedPress.ts).
+  const early = mode !== 'hana' && walletLoading;
+  const canQueue = client !== null && quoted !== null && (!isBridge || limit !== null) && blockers.length === 0 && amountProblem === null && !locked && signsHere !== false;
+  const { queued, queue } = useQueuedPress({
+    form: `${quoteKey}:${quoted ?? ''}:${amountText}`,
+    wallet: mode === 'hana' ? walletKey : null,
+    walletLoading,
+    blocked: blockers.length > 0 || amountProblem !== null || locked || signsHere === false || approvalPending || prepareFailed,
+    send: canSend ? sendNow : null,
+    onLate: () => setExpired(true),
+  });
+  const pressMain = () => {
+    if (!early) return void sendNow();
+    if (!client) return;
+    setOwnerProblem(null);
+    setExpired(false);
+    // In the click: Journear's window opens now and says "Almost ready…". Not for a token that asks for an approval
+    // first: the page shows that button next, and a window would open only to close again.
+    queue(() => (from.kind === 'erc20' ? { cancel: () => {} } : client.prepareApproval()));
+  };
+
   // Hana refused the amount as over its cap: offer Hana's own max, or the amount scaled by Hana's value of it.
   const smallerAmount = (error: unknown): ReactNode => {
     const info = describeError(error);
@@ -672,56 +734,15 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
                   {approve.running ? 'Waiting for Journear' : `Approve ${from.symbol}`}
                 </button>
               ) : null}
-              {job?.status === 'unsure' || job?.status === 'unknown' ? null : mode === 'hana' ? (
+              {job?.status === 'unsure' || job?.status === 'unknown' ? null : mode === 'hana' || walletLoading ? (
                 <button
                   type="button"
                   className={`btn ${approvalPending ? 'btn-secondary' : 'btn-primary'}`}
-                  disabled={!built || !wallets || !ready || approvalPending || locked || !offered || signsHere === false}
-                onClick={() => {
-                  if (!built || !wallets || !swapArgs || currentJob(walletKey)) return;
-                  // Only ever send what was built for the signed-in user's own two wallets.
-                  const owner = hanaAddresses && {
-                    srcAddress: addressOn(built.chain, hanaAddresses),
-                    dstAddress: addressOn(built.dstChain, hanaAddresses),
-                  };
-                  const problem =
-                    status === 'logged_in' && owner
-                      ? builtBridge
-                        ? checkBridgeBuiltFor(builtBridge, owner)
-                        : builtSwap && checkBuiltFor(builtSwap, owner)
-                      : `Sign in to send a ${noun}.`;
-                  if (problem) {
-                    setOwnerProblem(`${problem} Nothing was signed. Try again.`);
-                    prepare.reset();
-                    return;
-                  }
-                  setOwnerProblem(null);
-                  setExpired(false);
-                  if ((builtSwap && Number(builtSwap.deadline) * 1000 < Date.now() + 30_000) || (builtBridge && isBridgeStale(builtBridge))) {
-                    setExpired(true);
-                    rebuild();
-                    return;
-                  }
-                  // In the click, before any await: Hana's approval window opens now.
-                  const sending = send.run(sendSwap(built, wallets));
-                  // The destination balance before the swap, read afresh: what arrives is counted from it.
-                  let before = tracker.baselineOf(to);
-                  void balances.refresh().then((s) => (before = amountOf(s, to.id) ?? before));
-                  const { srcAddress } = swapArgs;
-                  follow(walletKey, { fromId, toId, amountText, flow }, sending, (srcTxHash) => {
-                    const common = { srcTxHash, srcAddress, output: to, baseline: before };
-                    return builtBridge ? { flow: 'bridge', built: builtBridge, ...common } : { flow: 'swap', built: builtSwap!, ...common };
-                  });
-                }}
+                  disabled={queued || !(early ? canQueue : canSend)}
+                  onClick={pressMain}
                 >
                   <PaperPlaneTilt size={18} aria-hidden />
-                  {signing ? 'Waiting for Journear' : ready && prepare.running ? 'Getting ready' : isBridge ? 'Bridge' : 'Swap'}
-                </button>
-              ) : walletLoading ? (
-                // Signed in, the wallet a few seconds behind: the button comes alive by itself.
-                <button type="button" className="btn btn-primary" disabled>
-                  <PaperPlaneTilt size={18} aria-hidden />
-                  {isBridge ? 'Bridge' : 'Swap'}
+                  {signing ? 'Waiting for Journear' : queued || (ready && prepare.running) ? 'Getting ready' : isBridge ? 'Bridge' : 'Swap'}
                 </button>
               ) : (
                 <a className="btn btn-primary" href={href('connect')}>

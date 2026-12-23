@@ -113,6 +113,12 @@ Afterwards, move what's left to a wallet you control: these keys are test custod
   typing pauses) and nothing is missing, and again every 90 seconds while the page waits, so the click only signs. It
   doesn't build again in a hidden tab, or when Journear doesn't sign there. A failed build shows "Try again" and isn't
   repeated by itself.
+- **A press before the wallet is there** (`src/swap/queuedPress.ts`): right after sign-in the button works at once. The
+  transaction can only be built for the real address, so the click opens Journear's window (`client.prepareApproval()`,
+  "Almost ready…"), the button says "Getting ready", and the page builds and goes on by itself once the wallet is there.
+  Journear's prepared window can be used for 8 seconds from then, so after 6 the page closes it and asks for another
+  press. It also drops the press when the form changes, the user logs out or leaves the page, the sign-in fails, or
+  something has to be done first. An ERC-20 opens no window at this press: it needs **Approve** first.
 - **After the click** (`src/swap/sent.ts`): the form is locked while Journear's window is open. The transaction's hash is
   kept outside the page and handed to Sodax at once, so it isn't lost when the user opens another page or changes account;
   the page shows it again for the wallet that sent it.
