@@ -420,6 +420,25 @@ export class FakeClient {
   get addresses(): Account | null {
     return this.#addresses === null ? null : { ...this.#addresses };
   }
+  /** As the real client's: a returning user's addresses while the wallet loads, not confirmed yet; else null. */
+  get unconfirmedAddresses() {
+    return this.#early;
+  }
+  #early: { evm: { display: string; readOnlyAddress: string }; stellar: { display: string; readOnlyAddress: string } } | null = null;
+  /** Journear Passport sends the early addresses of the account that is signing in (while its wallet loads). */
+  sendEarly() {
+    const { evm, stellar } = ACCOUNTS[chooser.pick];
+    this.#early = {
+      evm: { display: `${evm.slice(0, 6)}…${evm.slice(-4)}`, readOnlyAddress: evm },
+      stellar: { display: `${stellar.slice(0, 5)}…${stellar.slice(-4)}`, readOnlyAddress: stellar },
+    };
+    this.#events.say('unconfirmedAddresses', { attempt: '1', addresses: this.#early });
+  }
+  #endEarly(outcome: 'confirmed' | 'discard') {
+    if (!this.#early) return;
+    this.#early = null;
+    this.#events.say('unconfirmedAddressesEnd', { attempt: '1', outcome });
+  }
   /** As the real client's: true while a sign-in is loading the wallet (after its window has done its part). */
   get walletLoading() {
     return this.#walletLoading;
@@ -427,6 +446,7 @@ export class FakeClient {
   on(event: 'accountsChanged', f: (addresses: Account | null) => void): this;
   on(event: 'statusChanged', f: (status: Status) => void): this;
   on(event: 'walletLoadingChanged', f: (loading: boolean) => void): this;
+  on(event: 'unconfirmedAddresses' | 'unconfirmedAddressesEnd', f: () => void): this;
   on(event: string, f: (arg: never) => void): this {
     this.#events.on(event, f as Listener);
     return this;
@@ -488,6 +508,7 @@ export class FakeClient {
         if (this.#signIn === run) {
           run.over = true;
           this.#signIn = null;
+          this.#endEarly('discard');
           if (!this.destroyed) this.#setStatus(this.#addresses ? 'logged_in' : 'logged_out');
           this.#syncLoading();
         }
@@ -512,6 +533,7 @@ export class FakeClient {
     this.#clearMark(); // a sign-in the user just finished is newer than any sign-out mark
     this.#hideRestored = false;
     this.#take(signedIn);
+    this.#endEarly('confirmed'); // right after the addresses, as the real client
     if (this.ethereum.accounts.join() !== signedIn.evm) {
       this.ethereum.accounts = [signedIn.evm];
       this.ethereum.say('accountsChanged', [signedIn.evm]);
@@ -586,6 +608,8 @@ export class FakeClient {
     return run;
   }
   async #logout(mark: string | null) {
+    // A sign-out ends a sign-in that is still running, for every call that joined it (`data.reason: 'logout'`).
+    this.#signIn?.cancel(hanaError('login_cancelled', undefined, { reason: 'logout' }));
     if (this.destroyed || this.#linkLost) throw disconnected(); // as the real client: its request to the vault fails
     if (logoutDelay.ms > 0) await new Promise(r => setTimeout(r, logoutDelay.ms));
     if (this.destroyed) throw disconnected(); // the page went before the device was signed out: the mark stays

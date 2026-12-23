@@ -1,0 +1,133 @@
+// The widget's button and dialog around a sign-in with Journear Passport, in Sodax's real kit: connected as soon as
+// Journear Passport's window has closed, while the wallet (and the kit's own connection) is still on its way. The SDK
+// is test/fake-hana.ts, whose two sign-in steps are held here: the window, then the wallet.
+import '../src/polyfills.ts';
+import { ChainKeys } from '@sodax/types';
+import { SodaxWalletProvider, useXAccount, type SodaxWalletConfig } from '@sodax/wallet-sdk-react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { JournearPassport } from '../src/journear/index.tsx';
+import { setJournearShown } from '../src/widget/shown.ts';
+import { ConnectButton, WalletPicker } from '../src/widget/WalletPicker.tsx';
+import * as fake from './fake-hana.ts';
+
+const config: SodaxWalletConfig = { EVM: { chains: { [ChainKeys.BASE_MAINNET]: { rpcUrl: 'http://127.0.0.1:1' } } }, STELLAR: {} };
+let root: Root | undefined;
+let evm: string | undefined;
+let stellar: string | undefined;
+function Probe() {
+  evm = useXAccount({ xChainType: 'EVM' }).address;
+  stellar = useXAccount({ xChainType: 'STELLAR' }).address;
+  return null;
+}
+
+const text = () => document.body.textContent ?? '';
+const button = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.includes(label));
+const spinner = () => document.querySelector('[aria-label="Still loading"]');
+const dialog = () => document.querySelector('[role="dialog"]');
+const until = (what: string, f: () => unknown) => vi.waitFor(() => expect(f(), what).toBeTruthy(), { timeout: 10_000, interval: 10 });
+const press = async (label: string) => {
+  await until(`a button "${label}"`, () => button(label));
+  button(label)!.click();
+};
+/** Picks Journear Passport on a chain, and lets its window finish: the wallet is loading. */
+const signIn = async (network: string) => {
+  await press('Connect wallet');
+  await press(network);
+  await press(fake.NAME);
+  await until('signing in', () => fake.live()[0]?.status === 'logging_in');
+  await until('the dialog waits with the window', () => dialog()?.textContent?.includes('Continue in the window'));
+  expect(button('Connected')).toBeUndefined();
+  fake.signInStep();
+  await until('the wallet is loading', () => fake.live()[0]?.walletLoading);
+  await until('connected', () => button('Connected'));
+};
+
+beforeEach(() => {
+  localStorage.clear();
+  fake.signInPace.hold = true;
+  setJournearShown(true);
+  const el = document.body.appendChild(document.createElement('div'));
+  root = createRoot(el);
+  root.render(
+    <QueryClientProvider client={new QueryClient()}>
+      <SodaxWalletProvider config={config}>
+        <Probe />
+        <ConnectButton />
+        <WalletPicker />
+        <JournearPassport
+          setting={{ socialLogin: true, publishableKey: 'pk_test_fake' }}
+          environment="sandbox-dev"
+          evmChains={[{ id: 84532, rpcUrl: 'https://sepolia.base.org' }]}
+          stellarNetworkPassphrase="Test SDF Network ; September 2015"
+        />
+      </SodaxWalletProvider>
+    </QueryClientProvider>,
+  );
+});
+afterEach(async () => {
+  fake.signInPace.hold = false;
+  for (let i = 0; i < 4; i++) fake.signInStep();
+  root?.unmount();
+  await until('the wallet is gone', () => fake.live().length === 0);
+  document.body.innerHTML = '';
+});
+
+describe('signed in the moment Journear Passport’s window closes', () => {
+  it.each([['Base, Ethereum', () => evm, fake.ADDRESS], ['Stellar', () => stellar, fake.STELLAR_ADDRESS]] as const)(
+    '%s: connected with no dialog and no word about loading, and it stays so when the kit connects',
+    async (network, address, expected) => {
+      await signIn(network);
+      expect(address(), 'the kit itself is not connected yet').toBeUndefined();
+      expect(dialog()).toBeNull();
+      expect(spinner()).not.toBeNull();
+      expect(text()).not.toMatch(/loading|waiting|continue in/i);
+      // From here to the kit's own connection, never back to "Connect wallet" and never the dialog again.
+      const slips: string[] = [];
+      const watch = new MutationObserver(() => {
+        if (button('Connect wallet')) slips.push('Connect wallet');
+        if (dialog()) slips.push('dialog');
+      });
+      watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+      fake.signInStep();
+      await until('the kit is connected', () => address() === expected);
+      await until('no spinner', () => !spinner());
+      watch.disconnect();
+      expect(slips).toEqual([]);
+      expect(button('Connected')).toBeDefined();
+    },
+    30_000,
+  );
+
+  it('shows a returning user’s short addresses at once, never the full ones', async () => {
+    await signIn('Base, Ethereum');
+    fake.live()[0]!.sendEarly();
+    await press('Connected');
+    await until('the short address', () => text().includes('0x1111…1111'));
+    expect(document.body.innerHTML).not.toContain(fake.ADDRESS);
+    expect(document.body.innerHTML).not.toContain(fake.STELLAR_ADDRESS);
+    expect(document.querySelector('.w-menu-coming')).not.toBeNull();
+    expect(button('Connect another chain')).toBeUndefined();
+  }, 30_000);
+
+  it('Disconnect ends the sign-in while the wallet loads, with no error to read', async () => {
+    await signIn('Base, Ethereum');
+    await press('Connected');
+    await press('Disconnect');
+    await until('signed out', () => button('Connect wallet'));
+    await until('the SDK agrees', () => fake.live()[0]?.status === 'logged_out');
+    expect(dialog()).toBeNull();
+    expect(evm).toBeUndefined();
+    fake.signInStep();
+    await new Promise(r => setTimeout(r, 50));
+    expect(evm, 'the ended sign-in connects nothing').toBeUndefined();
+  }, 30_000);
+
+  it('a sign-in that fails after the window closed says so in the dialog', async () => {
+    await signIn('Base, Ethereum');
+    fake.live()[0]!.cancelLogin();
+    await until('the error', () => dialog()?.textContent?.includes('That didn’t work'));
+    expect(button('Connect wallet')).toBeDefined();
+  }, 30_000);
+});

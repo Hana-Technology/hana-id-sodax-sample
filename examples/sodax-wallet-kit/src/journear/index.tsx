@@ -9,7 +9,7 @@
 // turned off and on, so wagmi keeps one connector for it (see `isJournearPassportConnector`). Solana and Sui need
 // nothing new either: where they are on, Journear Passport's Sodax add-on puts the wallet in the kit's Solana and Sui
 // lists through the Wallet Standard (`chains.ts`).
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { useXConnection, useXConnectors } from '@sodax/wallet-sdk-react';
 import { addStellarWalletModules, removeStellarWalletModules } from '@sodax/wallet-sdk-react/xchains/stellar';
 import { type JournearChains, listOnSolanaAndSui } from './chains.ts';
@@ -68,6 +68,51 @@ let evmConnectorId: string | undefined;
  */
 export const isJournearPassportConnector = (connector: { id: string }): boolean => connector.id === evmConnectorId;
 
+/**
+ * Where the user's sign-in stands, for the kit's button and dialog. The user is signed in as soon as Journear
+ * Passport's window has closed; the wallet follows a few seconds later (`loading`), and only then does the kit's own
+ * connection exist. Show them as connected at once: no "waiting" dialog, no word about loading, a small spinner at most.
+ */
+export type JournearSignIn = {
+  signedIn: boolean;
+  loading: boolean;
+  /**
+   * A returning user's short addresses while the wallet loads, where Journear has switched that on for the app. Not
+   * confirmed yet: show them with the spinner, with nothing to copy or select.
+   */
+  early: { evm?: string; stellar?: string } | null;
+};
+const SIGNED_OUT: JournearSignIn = { signedIn: false, loading: false, early: null };
+let signIn = SIGNED_OUT;
+let signInClient: Wallet['client'] | undefined;
+const signInListeners = new Set<() => void>();
+
+function setSignIn(client: Wallet['client'] | undefined): void {
+  signInClient = client;
+  const early = client?.unconfirmedAddresses;
+  signIn = client
+    ? {
+        signedIn: client.walletLoading || client.status === 'logged_in',
+        loading: client.walletLoading,
+        early: early
+          ? { ...(early.evm ? { evm: early.evm.display } : {}), ...(early.stellar ? { stellar: early.stellar.display } : {}) }
+          : null,
+      }
+    : SIGNED_OUT;
+  for (const l of signInListeners) l();
+}
+
+export const useJournearSignIn = (): JournearSignIn =>
+  useSyncExternalStore(
+    l => (signInListeners.add(l), () => signInListeners.delete(l)),
+    () => signIn,
+  );
+
+/** Signs the user out while the wallet still loads: the kit has no connection to end yet. */
+export function signOutOfJournear(): void {
+  signInClient?.logout().catch(warn('Signing out'));
+}
+
 // The only place Journear Passport's SDK is imported: a dynamic import, so bundlers put it in its own chunk.
 const importSdk = () => Promise.all([import('@hana-id/web'), import('@hana-id/web/stellar-wallets-kit')]);
 type Sdk = Awaited<ReturnType<typeof importSdk>>;
@@ -82,6 +127,7 @@ function createWallet([{ createHana }, swk]: Sdk, props: JournearPassportProps, 
       ? { evm: { chains: props.evmChains.map(c => ({ id: c.id, rpcUrl: c.rpcUrl })), defaultChainId: firstChain.id } }
       : {}),
     stellar: { networkPassphrase: props.stellarNetworkPassphrase },
+    unconfirmedAddresses: 'read-only', // a returning user's short addresses at once (useJournearSignIn)
   });
   evmConnectorId = client.eip6963?.info.rdns;
   return {
@@ -176,6 +222,8 @@ function turnOff(wallet: Wallet | undefined): void {
   removeStellarWalletModules([JOURNEAR_PASSPORT_STELLAR_ID]).catch(warn('Removing Journear Passport from the Stellar list'));
   wallet.unlistChains();
   wallet.client.destroy();
+  // Not when a newer wallet has started meanwhile (the switch turned on again): the sign-in shown is that one's.
+  if (signInClient === wallet.client) setSignIn(undefined);
 }
 
 /**
@@ -218,7 +266,15 @@ export function JournearPassport(props: JournearPassportProps): null {
       .then(sdk => {
         if (stopped) return;
         const w = (wallet = createWallet(sdk, propsRef.current, key)); // EVM: it announces itself now.
+        const tellSignIn = () => {
+          if (!stopped) setSignIn(w.client);
+        };
+        tellSignIn();
+        w.client.on('walletLoadingChanged', tellSignIn);
+        w.client.on('unconfirmedAddresses', tellSignIn);
+        w.client.on('unconfirmedAddressesEnd', tellSignIn);
         w.client.on('statusChanged', status => {
+          tellSignIn();
           if (started && status === 'error') tellLost(w);
         });
         // The wallet's addresses changed (another address: another account signed in; null: signed out here, in

@@ -9,6 +9,7 @@
 // - The kit's lists and connections: `KitWatch`, a component inside the kit's provider.
 import { useWalletModal, useXAccount, useXConnection, useXConnectors } from '@sodax/wallet-sdk-react';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useJournearSignIn } from '../journear/index.tsx';
 import { shownWallets, useJournearShown } from '../widget/shown.ts';
 import { log, short } from './log.ts';
 
@@ -136,6 +137,10 @@ export function KitWatch() {
   useListChange(stellar, stellar, 'Stellar', 'a Stellar Wallets Kit module');
   useConnectionChange('EVM');
   useConnectionChange('STELLAR');
+  const { loading } = useJournearSignIn();
+  useEffect(() => {
+    if (loading) log('journear', 'Signed in', { detail: 'The kit’s connection follows by itself.', tone: 'good' });
+  }, [loading]);
   return null;
 }
 

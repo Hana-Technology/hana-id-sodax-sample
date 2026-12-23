@@ -13,6 +13,7 @@ import {
 } from '@sodax/wallet-sdk-react';
 import { useEffect, useRef, useState } from 'react';
 import { short } from '../demo/log.ts';
+import { signOutOfJournear, useJournearSignIn } from '../journear/index.tsx';
 import { shownWallets, useJournearShown } from './shown.ts';
 import { CHAIN_NAME } from './testnets.ts';
 
@@ -22,6 +23,18 @@ const CHAIN_NOTE: Record<string, string> = {
   SOLANA: 'Solana devnet (a test network)',
   SUI: 'Sui testnet (a test network)',
 };
+
+/**
+ * True while the user is signed in to Journear Passport and the kit's own connection is still on its way: its window
+ * has closed, and the wallet follows by itself. The widget shows them as connected meanwhile.
+ */
+export function useJournearComing(): boolean {
+  const { state } = useWalletModal();
+  const { chains } = useConnectedChains();
+  const { signedIn, loading } = useJournearSignIn();
+  const connecting = state.kind === 'connecting' && state.connector.name === 'Journear Passport';
+  return chains.length === 0 && signedIn && (loading || connecting);
+}
 
 function WalletIcon({ src }: { src: string | undefined }) {
   return src ? <img className="w-icon" src={src} alt="" width={28} height={28} /> : <span className="w-icon w-icon-empty" />;
@@ -33,6 +46,8 @@ export function ConnectButton() {
   const { chains, status } = useConnectedChains({ order: ['EVM', 'STELLAR'] });
   const groups = useChainGroups();
   const disconnect = useXDisconnect();
+  const coming = useJournearComing();
+  const { early } = useJournearSignIn();
   const [menu, setMenu] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   // Close on a click outside or Escape.
@@ -52,30 +67,39 @@ export function ConnectButton() {
     };
   }, [menu]);
   if (status === 'loading') return <button className="w-btn w-btn-ghost" disabled>…</button>;
-  if (chains.length === 0) {
+  if (chains.length === 0 && !coming) {
     return (
       <button type="button" className="w-btn w-btn-primary" onClick={modal.open}>
         Connect wallet
       </button>
     );
   }
-  const all = chains.length >= groups.length;
+  const all = coming || chains.length >= groups.length;
+  // Journear Passport's early addresses are already short, and not for copying yet.
+  const rows = coming
+    ? [
+        ...(early?.evm ? [{ chainType: 'EVM', address: early.evm }] : []),
+        ...(early?.stellar ? [{ chainType: 'STELLAR', address: early.stellar }] : []),
+      ]
+    : chains.map(c => ({ chainType: c.chainType as string, address: short(c.account.address ?? '', 6, 6) }));
   return (
     <div className="w-connected" ref={box}>
       <button type="button" className="w-chip" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(m => !m)}>
-        <WalletIcon src={chains[0]?.connectorIcon} />
+        {coming ? <span className="w-spin" role="img" aria-label="Still loading" /> : <WalletIcon src={chains[0]?.connectorIcon} />}
         <span>Connected</span>
       </button>
       {menu ? (
         <div className="w-menu" role="menu" aria-label="Your connected wallet">
-          <ul className="w-menu-list">
-            {chains.map(c => (
-              <li key={c.chainType}>
-                <span className="w-menu-chain">{`${CHAIN_NAME[c.chainType] ?? c.chainType} address`}</span>
-                <span className="w-menu-addr">{short(c.account.address ?? '', 6, 6)}</span>
-              </li>
-            ))}
-          </ul>
+          {rows.length > 0 ? (
+            <ul className={coming ? 'w-menu-list w-menu-coming' : 'w-menu-list'}>
+              {rows.map(r => (
+                <li key={r.chainType}>
+                  <span className="w-menu-chain">{`${CHAIN_NAME[r.chainType] ?? r.chainType} address`}</span>
+                  <span className="w-menu-addr">{r.address}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {all ? null : (
             <button
               type="button"
@@ -93,6 +117,11 @@ export function ConnectButton() {
             role="menuitem"
             onClick={() => {
               setMenu(false);
+              if (coming) {
+                // The kit has nothing to disconnect yet: end the sign-in, and the attempt the kit still waits for.
+                modal.close();
+                signOutOfJournear();
+              }
               for (const c of chains) void disconnect({ xChainType: c.chainType });
             }}
           >
@@ -112,6 +141,7 @@ export function WalletPicker() {
   const showJournear = useJournearShown();
   const dialog = useRef<HTMLDivElement>(null);
   const { state } = modal;
+  const { signedIn } = useJournearSignIn();
 
   useEffect(() => {
     if (state.kind === 'success') modal.close();
@@ -125,6 +155,9 @@ export function WalletPicker() {
   }, [state.kind, modal]);
 
   if (state.kind === 'closed' || state.kind === 'success') return null;
+  // Signed in: nothing left for the user to do, so nothing to wait at. The kit goes on connecting behind it, and an
+  // error still opens the dialog.
+  if (state.kind === 'connecting' && signedIn && state.connector.name === 'Journear Passport') return null;
 
   let title = 'Connect a wallet';
   let body: React.ReactNode;

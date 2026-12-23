@@ -26,7 +26,7 @@ import { PAIR, getQuote, quoteMessage, type Quote } from './quote.ts';
 import { setJournearShown } from './shown.ts';
 import { CHAIN_NAME, journearChains, testnetSlots } from './testnets.ts';
 import { TestSends } from './TestSends.tsx';
-import { ConnectButton, WalletPicker } from './WalletPicker.tsx';
+import { ConnectButton, useJournearComing, WalletPicker } from './WalletPicker.tsx';
 
 // Journear Passport's environment, and the EVM chain its wallet offers (Base Sepolia: a test app signs only for test
 // networks). Sodax's own wallet list is set up for Base mainnet, as the real widget is.
@@ -152,6 +152,7 @@ function QuoteAndSign({ partnerName, journearLost }: { partnerName: string; jour
   const { chains } = useConnectedChains({ order: ['EVM', 'STELLAR'] });
   const { mutateAsync: signMessage, isPending } = useXSignMessage();
   const signer = chains[0];
+  const coming = useJournearComing();
 
   useEffect(() => {
     let live = true;
@@ -228,6 +229,10 @@ function QuoteAndSign({ partnerName, journearLost }: { partnerName: string; jour
       {signer ? (
         <button type="button" className="w-btn w-btn-primary w-wide" disabled={!quote || isPending} onClick={() => void sign()}>
           {isPending ? 'Waiting for the signature…' : 'Sign to confirm'}
+        </button>
+      ) : coming ? (
+        <button type="button" className="w-btn w-btn-primary w-wide" disabled>
+          Sign to confirm
         </button>
       ) : (
         <p className="w-hint">Connect a wallet to sign this quote.</p>
