@@ -71,14 +71,14 @@ export const isJournearPassportConnector = (connector: { id: string }): boolean 
 /**
  * Where the user's sign-in stands, for the kit's button and dialog. The user is signed in as soon as Journear
  * Passport's window has closed; the wallet follows a few seconds later (`loading`), and only then does the kit's own
- * connection exist. Show them as connected at once: no "waiting" dialog, no word about loading, a small spinner at most.
+ * connection exist. Show them as connected at once: no "waiting" dialog, no word about loading, no spinner.
  */
 export type JournearSignIn = {
   signedIn: boolean;
   loading: boolean;
   /**
    * A returning user's short addresses while the wallet loads, where Journear has switched that on for the app. Not
-   * confirmed yet: show them with the spinner, with nothing to copy or select.
+   * confirmed yet: show them dimmed, with nothing to copy or select.
    */
   early: { evm?: string; stellar?: string } | null;
 };
@@ -113,6 +113,12 @@ export const useJournearSignIn = (): JournearSignIn =>
 export function signOutOfJournear(): void {
   signInClient?.logout().catch(warn('Signing out'));
 }
+
+/**
+ * For a signature asked for while the wallet still loads: call it in the click, before anything else. Journear
+ * Passport's window opens then and says "Almost ready…", and the next signature uses it. `cancel()` closes it unused.
+ */
+export const prepareJournearApproval = (): { cancel(): void } => signInClient?.prepareApproval() ?? { cancel: () => undefined };
 
 // The only place Journear Passport's SDK is imported: a dynamic import, so bundlers put it in its own chunk.
 const importSdk = () => Promise.all([import('@hana-id/web'), import('@hana-id/web/stellar-wallets-kit')]);

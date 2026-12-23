@@ -45,11 +45,10 @@ describe('the wallet on the Connect page', () => {
     expect(peekOf(null, {})).toBeNull();
   });
 
-  it('shows an early wallet by its short form only, says it is loading, and offers nothing to copy', async () => {
+  it('shows an early wallet by its short form only, dimmed with nothing that looks like loading, and offers nothing to copy', async () => {
     await show(peekOf(null, EARLY)!);
     expect(box.textContent).toContain('0xabab…abab');
-    // A spinner says so, not words.
-    expect(box.querySelector('[aria-label="Still loading"]')).not.toBeNull();
+    expect(box.querySelector('.spin, [aria-label]:not(section)')).toBeNull();
     expect(box.textContent).not.toMatch(/loading/i);
     expect(box.textContent).toContain('0.002 ETH');
     expect(box.textContent).toContain('3 S');
@@ -64,7 +63,7 @@ describe('the wallet on the Connect page', () => {
   it('keeps what it read when the sign-in ends with the same wallet', async () => {
     await show(peekOf(null, EARLY)!);
     await show(peekOf({ evm: EVM, stellar: STELLAR }, null)!);
-    expect(box.querySelector('[aria-label="Still loading"]')).toBeNull();
+    expect(box.querySelector('.wallet-peek')!.getAttribute('data-confirmed')).toBe('true');
     expect(box.textContent).toContain('0.002 ETH');
     for (const r of Object.values(reads)) expect(r).toHaveBeenCalledTimes(1);
   });

@@ -524,10 +524,13 @@ main {
   gap: 10px;
   margin: 0 0 10px;
 }
-/* Early addresses are not for copying (src/balances/WalletPeek.tsx). */
+/* Early addresses: dimmed until they are confirmed, and not for copying (src/balances/WalletPeek.tsx). */
 .wallet-peek[data-confirmed='false'] {
   -webkit-user-select: none;
   user-select: none;
+}
+.wallet-peek[data-confirmed='false'] .mono {
+  opacity: 0.6;
 }
 .kv {
   display: grid;

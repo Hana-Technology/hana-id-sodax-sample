@@ -542,6 +542,15 @@ export class FakeClient {
     this.#syncLoading(); // after the addresses and the status, as the real client
     return { ...signedIn };
   }
+  /** The approval windows `prepareApproval()` opened: whether each opened waiting for the wallet, and was cancelled. */
+  readonly prepared: { waiting: boolean; cancelled: boolean }[] = [];
+  /** As the real client's: opens nothing unless signed in or while a sign-in loads the wallet. */
+  prepareApproval(): { cancel(): void } {
+    if (this.destroyed || (this.#status !== 'logged_in' && !this.#walletLoading)) return { cancel: () => undefined };
+    const opened = { waiting: this.#walletLoading, cancelled: false };
+    this.prepared.push(opened);
+    return { cancel: () => void (opened.cancelled = true) };
+  }
   /** Ends a running sign-in, for every call that joined it (`login_cancelled`). */
   cancelLogin(): void {
     this.#signIn?.cancel(hanaError('login_cancelled'));

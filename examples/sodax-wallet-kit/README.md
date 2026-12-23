@@ -220,11 +220,13 @@ After the user has signed in, Journear Passport's window closes and the wallet f
 own connection exists only then, so on its own the kit would keep its "waiting" dialog up. The widget doesn't make the
 user wait at it. With `useJournearSignIn()` from the add-on it:
 
-- shows **Connected** at once, with a small spinner until the kit's connection is there;
+- shows **Connected** at once, with the wallet's icon and nothing that looks like loading;
+- lets the user press **Sign to confirm** at once. `prepareJournearApproval()` opens Journear Passport's window in that
+  click ("Almost ready…"), and the signature follows by itself once the kit is connected;
 - hides the kit's dialog (`state.kind === 'connecting'`); the kit goes on connecting behind it, and an error still
   opens the dialog;
 - shows a returning user's short addresses in the menu, where Journear has switched early addresses on for the app.
-  They aren't confirmed yet, so nothing there can be copied or selected;
+  They aren't confirmed yet, so they are dimmed and can't be copied or selected;
 - ends the sign-in when the user presses **Disconnect** meanwhile (`signOutOfJournear()`): the kit has nothing to
   disconnect yet.
 

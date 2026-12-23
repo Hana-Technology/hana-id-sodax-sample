@@ -47,7 +47,7 @@ export function ConnectButton() {
   const groups = useChainGroups();
   const disconnect = useXDisconnect();
   const coming = useJournearComing();
-  const { early, loading } = useJournearSignIn();
+  const { early } = useJournearSignIn();
   const [menu, setMenu] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   // Close on a click outside or Escape.
@@ -85,7 +85,7 @@ export function ConnectButton() {
   return (
     <div className="w-connected" ref={box}>
       <button type="button" className="w-chip" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(m => !m)}>
-        {coming || loading ? <span className="w-spin" role="img" aria-label="Still loading" /> : <WalletIcon src={chains[0]?.connectorIcon} />}
+        <WalletIcon src={chains[0]?.connectorIcon ?? (modal.state.kind === 'connecting' ? modal.state.connector.icon : undefined)} />
         <span>Connected</span>
       </button>
       {menu ? (

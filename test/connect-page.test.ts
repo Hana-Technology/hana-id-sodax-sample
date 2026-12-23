@@ -49,7 +49,7 @@ describe('Connect: a returning user’s wallet, before the sign-in ends', () => 
     expect(seen(page)).toContain('See your wallet');
     expect(seen(page)).toContain('Log out');
     expect(seen(page)).not.toMatch(/loading your|creating your|almost ready|cancel sign-in|preparing/i);
-    expect(page).toContain('aria-label="Still loading"');
+    expect(page).not.toContain('Still loading');
     expect(page).not.toContain(evm.readOnlyAddress);
   });
 

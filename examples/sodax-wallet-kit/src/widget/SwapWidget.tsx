@@ -14,12 +14,13 @@ import {
   useXSignMessage,
   type SodaxWalletConfig,
 } from '@sodax/wallet-sdk-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   JOURNEAR_PASSPORT_STELLAR_ID,
   JournearPassport,
   isJournearPassportConnector,
   type JournearPassportSetting,
+  prepareJournearApproval,
 } from '../journear/index.tsx';
 import { log, short, truncateKey } from '../demo/log.ts';
 import { PAIR, getQuote, quoteMessage, type Quote } from './quote.ts';
@@ -143,7 +144,9 @@ export function SwapWidget({ appId, partnerName, reload }: { appId: string; part
   );
 }
 
-function QuoteAndSign({ partnerName, journearLost }: { partnerName: string; journearLost: string }) {
+type ConnectedChain = ReturnType<typeof useConnectedChains>['chains'][number];
+
+export function QuoteAndSign({ partnerName, journearLost }: { partnerName: string; journearLost: string }) {
   const [amount, setAmount] = useState('10');
   const [quote, setQuote] = useState<Quote | undefined>();
   const [quoteNote, setQuoteNote] = useState('Asking Sodax for a quote…');
@@ -181,8 +184,28 @@ function QuoteAndSign({ partnerName, journearLost }: { partnerName: string; jour
     };
   }, [amount]);
 
-  const sign = async () => {
-    if (!quote || !signer) return;
+  // A press while Journear Passport's wallet is still on its way: its window opens in that click, and the signature
+  // follows as soon as the kit is connected.
+  const [queued, setQueued] = useState<{ quote: Quote; window: { cancel(): void } } | undefined>();
+  const queue = useRef(queued);
+  queue.current = queued;
+  useEffect(() => {
+    if (!queued || (!signer && coming)) return;
+    setQueued(undefined);
+    if (signer) void sign(signer, queued.quote).finally(queued.window.cancel);
+    else queued.window.cancel(); // the sign-in ended without a wallet
+    // `sign` reads nothing else that changes meanwhile.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queued, signer, coming]);
+  useEffect(() => () => queue.current?.window.cancel(), []);
+
+  const press = () => {
+    if (!quote) return;
+    if (signer) void sign(signer, quote);
+    else setQueued({ quote, window: prepareJournearApproval() });
+  };
+
+  const sign = async (signer: ConnectedChain, quote: Quote) => {
     setSignNote('');
     const by = `${signer.connectorName ?? 'the wallet'} (${CHAIN_NAME[signer.chainType] ?? signer.chainType})`;
     try {
@@ -226,13 +249,9 @@ function QuoteAndSign({ partnerName, journearLost }: { partnerName: string; jour
             (quote ? `Quote from Sodax at ${new Date(quote.at).toLocaleTimeString()}, live mainnet prices.` : '')}
         </p>
       </div>
-      {signer ? (
-        <button type="button" className="w-btn w-btn-primary w-wide" disabled={!quote || isPending} onClick={() => void sign()}>
-          {isPending ? 'Waiting for the signature…' : 'Sign to confirm'}
-        </button>
-      ) : coming ? (
-        <button type="button" className="w-btn w-btn-primary w-wide" disabled>
-          Sign to confirm
+      {signer || coming ? (
+        <button type="button" className="w-btn w-btn-primary w-wide" disabled={!quote || isPending || !!queued} onClick={press}>
+          {isPending || queued ? 'Waiting for the signature…' : 'Sign to confirm'}
         </button>
       ) : (
         <p className="w-hint">Connect a wallet to sign this quote.</p>

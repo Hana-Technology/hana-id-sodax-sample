@@ -631,27 +631,9 @@ h1 {
   padding: 4px;
   display: grid;
 }
-.w-spin {
-  width: 16px;
-  height: 16px;
-  border: 2px solid currentColor;
-  border-right-color: transparent;
-  border-radius: 50%;
-  opacity: 0.6;
-  animation: w-spin 0.9s linear infinite;
-}
-@keyframes w-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .w-spin {
-    animation-duration: 4s;
-  }
-}
-/* Addresses not confirmed yet are not for copying. */
+/* Addresses not confirmed yet: dimmed, and not for copying. */
 .w-menu-coming {
+  opacity: 0.6;
   -webkit-user-select: none;
   user-select: none;
 }

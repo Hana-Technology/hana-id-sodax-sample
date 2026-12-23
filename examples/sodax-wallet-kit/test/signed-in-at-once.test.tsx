@@ -9,8 +9,14 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { JournearPassport } from '../src/journear/index.tsx';
 import { setJournearShown } from '../src/widget/shown.ts';
+import { QuoteAndSign } from '../src/widget/SwapWidget.tsx';
 import { ConnectButton, WalletPicker } from '../src/widget/WalletPicker.tsx';
 import * as fake from './fake-hana.ts';
+
+vi.mock('../src/widget/quote.ts', async original => ({
+  ...(await original<typeof import('../src/widget/quote.ts')>()),
+  getQuote: async (amountIn: string) => ({ amountIn, amountOut: '9.9', at: Date.now() }),
+}));
 
 const config: SodaxWalletConfig = { EVM: { chains: { [ChainKeys.BASE_MAINNET]: { rpcUrl: 'http://127.0.0.1:1' } } }, STELLAR: {} };
 let root: Root | undefined;
@@ -24,7 +30,7 @@ function Probe() {
 
 const text = () => document.body.textContent ?? '';
 const button = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.includes(label));
-const spinner = () => document.querySelector('[aria-label="Still loading"]');
+const spinner = () => document.querySelector('.w-spin, [aria-label*="oading"], [aria-busy="true"]');
 const dialog = () => document.querySelector('[role="dialog"]');
 const until = (what: string, f: () => unknown) => vi.waitFor(() => expect(f(), what).toBeTruthy(), { timeout: 10_000, interval: 10 });
 const press = async (label: string) => {
@@ -56,6 +62,7 @@ beforeEach(() => {
         <Probe />
         <ConnectButton />
         <WalletPicker />
+        <QuoteAndSign partnerName="Partner A" journearLost="" />
         <JournearPassport
           setting={{ socialLogin: true, publishableKey: 'pk_test_fake' }}
           environment="sandbox-dev"
@@ -81,7 +88,8 @@ describe('signed in the moment Journear Passport’s window closes', () => {
       await signIn(network);
       expect(address(), 'the kit itself is not connected yet').toBeUndefined();
       expect(dialog()).toBeNull();
-      expect(spinner()).not.toBeNull();
+      expect(spinner(), 'nothing says it is still loading').toBeNull();
+      await until('the button can be pressed at once', () => button('Sign to confirm')?.disabled === false);
       expect(text()).not.toMatch(/loading|waiting|continue in/i);
       // From here to the kit's own connection, never back to "Connect wallet" and never the dialog again.
       const slips: string[] = [];
@@ -92,7 +100,6 @@ describe('signed in the moment Journear Passport’s window closes', () => {
       watch.observe(document.body, { childList: true, subtree: true, characterData: true });
       fake.signInStep();
       await until('the kit is connected', () => address() === expected);
-      await until('no spinner', () => !spinner());
       watch.disconnect();
       expect(slips).toEqual([]);
       expect(button('Connected')).toBeDefined();
@@ -109,6 +116,36 @@ describe('signed in the moment Journear Passport’s window closes', () => {
     expect(document.body.innerHTML).not.toContain(fake.STELLAR_ADDRESS);
     expect(document.querySelector('.w-menu-coming')).not.toBeNull();
     expect(button('Connect another chain')).toBeUndefined();
+  }, 30_000);
+
+  it.each(['Base, Ethereum', 'Stellar'])('%s: Sign to confirm pressed during the wait opens the window in the click, and signs once', async network => {
+    await signIn(network);
+    await until('ready to press', () => button('Sign to confirm')?.disabled === false);
+    button('Sign to confirm')!.click();
+    const client = fake.live()[0]!;
+    expect(client.prepared, 'opened in the click itself').toEqual([{ waiting: true, cancelled: false }]);
+    await until('waiting', () => button('Waiting for the signature…')?.disabled);
+    expect(text()).not.toContain('Signed by');
+    fake.signInStep();
+    await until('signed', () => text().includes('Signed by Journear Passport'));
+    expect(client.prepared, 'one window').toHaveLength(1);
+    await until('ready again', () => button('Sign to confirm')?.disabled === false);
+  }, 30_000);
+
+  it('a press during the wait is dropped when the user disconnects: the window goes, and a later sign-in signs nothing', async () => {
+    await signIn('Base, Ethereum');
+    await until('ready to press', () => button('Sign to confirm')?.disabled === false);
+    button('Sign to confirm')!.click();
+    await press('Connected');
+    await press('Disconnect');
+    await until('the window is closed', () => fake.live()[0]?.prepared[0]?.cancelled);
+    await until('signed out', () => button('Connect wallet'));
+    fake.signInStep(); // the ended sign-in's own last step
+    await signIn('Base, Ethereum');
+    fake.signInStep();
+    await until('connected again', () => evm === fake.ADDRESS);
+    await new Promise(r => setTimeout(r, 100));
+    expect(text()).not.toContain('Signed by');
   }, 30_000);
 
   it('Escape closes the menu during the wait, and the kit still connects', async () => {

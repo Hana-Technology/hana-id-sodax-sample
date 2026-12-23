@@ -1,5 +1,4 @@
 import type { HanaAddresses, UnconfirmedAddresses } from '@hana-id/web';
-import { CircleNotch } from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
 import { formatAmount, shortHex } from '../sodax/format';
 import { CHAIN_NAMES, tokensOn, type DemoChain } from '../sodax/tokens';
@@ -9,7 +8,7 @@ import { readStellarAccount } from './stellar';
 // The user's wallet on the Connect page. A returning user sees it while the sign-in still runs: Journear sends the
 // addresses early, marked "not yet confirmed" (`unconfirmedAddresses: 'read-only'` in src/hana/config.ts, and switched
 // on for the app at Journear). Until the sign-in ends they are only for reading: the page shows their short form, says
-// the wallet is still loading (a small spinner), offers nothing to copy or select, and uses the full address for balance reads alone.
+// the wallet is still loading (dimmed, with no spinner and no words), offers nothing to copy or select, and uses the full address for balance reads alone.
 
 export interface Peek {
   confirmed: boolean;
@@ -96,7 +95,6 @@ export function WalletPeek({ peek }: { peek: Peek }) {
     <section className="wallet-peek" data-confirmed={peek.confirmed} aria-label="Your wallet">
       <p className="wallet-peek-head">
         <strong>Your wallet</strong>
-        {peek.confirmed ? null : <CircleNotch size={14} className="spin" role="img" aria-label="Still loading" />}
       </p>
       <dl className="kv">
         {peek.evm ? (
