@@ -50,7 +50,9 @@ export function useQueuedPress(now: {
   useEffect(() => {
     if (!queued || !wallet) return;
     const t = setTimeout(() => {
-      drop();
+      const press = take();
+      if (!press) return; // just sent
+      press.window.cancel();
       onLate();
     }, PRESS_WAIT_MS);
     return () => clearTimeout(t);

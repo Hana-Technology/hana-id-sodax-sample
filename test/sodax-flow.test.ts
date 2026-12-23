@@ -1486,4 +1486,62 @@ describe('a press while the signed-in user’s wallet is still on its way', () =
     await pass(1000);
     expect(h.sends.map((s) => s.what.tx.amount)).toEqual([20_000_000n]);
   });
+
+  it('never uses a price from before the sign-in, and keeps the form and the shown price meanwhile', async () => {
+    const wallet = { status: 'logged_in', addresses: A };
+    for (const first of [{ walletLoading: true }, wallet]) {
+      Object.assign(h, { sends: [], builds: [] });
+      windows = [];
+      hana({ status: 'logged_out' });
+      await render();
+      await type('0.003');
+      await pass(1000);
+      await pass(20 * 60_000);
+      const before = h.quotes.length;
+      const signedInAt = Date.now();
+      hana(first);
+      await render();
+      expect(ready()).toBe(false);
+      await press(main());
+      await pass(300);
+      expect([windows.length, h.builds.length, h.sends.length]).toEqual([0, 0, 0]);
+      expect(text()).toContain('You receive about');
+      expect(amountField().value).toBe('0.003');
+      await pass(1000);
+      expect(h.quotes).toHaveLength(before + 1);
+      expect(h.quotes.at(-1)!).toBeGreaterThan(signedInAt);
+      expect(ready()).toBe(true);
+      await press(main());
+      if (first !== wallet) await arrive();
+      await pass(200);
+      expect(h.sends).toHaveLength(1);
+      expect(h.quotes).toHaveLength(before + 1);
+      await leave();
+      localStorage.clear();
+      page = await openTab();
+      mount();
+    }
+  });
+
+  it('says nothing about time when the limit passes just as the press goes on', async () => {
+    const { useQueuedPress, PRESS_WAIT_MS } = await import('../src/swap/queuedPress');
+    const onLate = vi.fn();
+    const send = vi.fn(() => {
+      vi.advanceTimersByTime(PRESS_WAIT_MS); // before React has cleared the timer
+      return new Promise(() => {});
+    });
+    let queue: ReturnType<typeof useQueuedPress>['queue'] = () => {};
+    const Press = (p: { wallet: string | null; send: typeof send | null }) => {
+      ({ queue } = useQueuedPress({ form: 'f', walletLoading: p.wallet === null, blocked: false, onLate, ...p }));
+      return null;
+    };
+    const show = (wallet: string | null, s: typeof send | null) => act(async () => root.render(createElement(Press, { wallet, send: s })));
+    await show(null, null);
+    await act(async () => queue(early.prepareApproval));
+    await show('w', null);
+    await show('w', send);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(onLate).not.toHaveBeenCalled();
+    expect(open()).toBe(1);
+  });
 });

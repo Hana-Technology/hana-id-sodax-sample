@@ -181,7 +181,7 @@ function spendableOf(b: Balances, t: DemoToken): bigint | undefined {
   return amountOf(snapshotOf(b), t.id);
 }
 
-type QuoteState = { key: string; status: 'loading' } | { key: string; status: 'done'; result: QuoteResult } | { key: string; status: 'error'; error: unknown };
+type QuoteState = { key: string; status: 'loading' } | { key: string; status: 'done'; result: QuoteResult; /** From before the sign-in: shown, never built on. */ old?: boolean } | { key: string; status: 'error'; error: unknown };
 type LimitState = { key: string; status: 'loading' } | { key: string; status: 'done'; result: BridgeLimitResult } | { key: string; status: 'error' };
 
 type Prepared = { flow: 'swap'; approval: ApprovalResult; build: BuildResult } | { flow: 'bridge'; approval: ApprovalResult; build: BridgeBuildResult };
@@ -267,7 +267,8 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
     let live = true;
     const unwanted = new AbortController();
     const t = setTimeout(() => {
-      setQ({ key: quoteKey, status: 'loading' });
+      // One from before the sign-in stays on the page until the new one is here.
+      setQ((was) => (was?.key === quoteKey && was.status === 'done' && was.old ? was : { key: quoteKey, status: 'loading' }));
       quote(pair, validAmount, unwanted.signal).then(
         (result) => live && setQ({ key: quoteKey, status: 'done', result }),
         (error: unknown) => live && setQ({ key: quoteKey, status: 'error', error }),
@@ -282,7 +283,8 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
   }, [quoteKey, quoteNonce]);
   // A bridge has no quote: what it delivers is the amount, 1:1, in the destination's decimals.
   const delivered = isBridge && validAmount !== null ? bridgeOutput(validAmount, from.decimals, to.decimals) : null;
-  const quoted = isBridge ? delivered : q?.key === quoteKey && q.status === 'done' && q.result.ok ? q.result.quotedAmount : null;
+  const shown = isBridge ? delivered : q?.key === quoteKey && q.status === 'done' && q.result.ok ? q.result.quotedAmount : null;
+  const quoted = !isBridge && q?.status === 'done' && q.old ? null : shown;
 
   // How much Sodax can bridge for this pair: read once per pair, and on "refresh".
   const limitKey = isBridge ? pairId : null;
@@ -334,6 +336,17 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
   // change, while Journear's window is open.
   const walletKey = `${mode}|${addresses?.evm ?? ''}|${addresses?.stellar ?? ''}`;
   const job = useSent(walletKey);
+  // A page left open shows an old price: a sign-in, or another account, asks for a new one, during render so nothing is
+  // built or sent on the old one. The wallet arriving after `walletLoading` keeps the price, and the press made on it.
+  const signedIn = mode === 'hana' ? walletKey : walletLoading ? 'loading' : null;
+  const [pricedFor, setPricedFor] = useState(signedIn);
+  if (signedIn !== pricedFor) {
+    setPricedFor(signedIn);
+    if (signedIn !== null && pricedFor !== 'loading') {
+      setQ((was) => (was?.status === 'done' ? { ...was, old: true } : was));
+      setQuoteNonce((n) => n + 1);
+    }
+  }
   const signing = send.running || job?.status === 'signing';
   const sent = tracker.tracking !== null;
   // The form stays as it was from the click that opens Journear's window until the user starts a new one.
@@ -358,7 +371,7 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
   const fromPrice = prices?.get(from.priceSymbol);
   const toPrice = prices?.get(to.priceSymbol);
   const inputUsd = validAmount === null ? undefined : usdValue(validAmount, from.decimals, fromPrice);
-  const outputUsd = quoted === null ? undefined : usdValue(quoted, to.decimals, toPrice);
+  const outputUsd = shown === null ? undefined : usdValue(shown, to.decimals, toPrice);
   const spendable = spendableOf(balances, from);
   const reserve = isGasToken(from) ? GAS_RESERVE[from.chain] : 0n;
   const walletMax =

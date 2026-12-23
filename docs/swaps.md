@@ -118,7 +118,7 @@ Afterwards, move what's left to a wallet you control: these keys are test custod
   "Almost ready…"), the button says "Getting ready", and the page builds and goes on by itself once the wallet is there.
   Journear's prepared window can be used for 8 seconds from then, so after 6 the page closes it and asks for another
   press. It also drops the press when the form changes, the user logs out or leaves the page, the sign-in fails, or
-  something has to be done first. An ERC-20 opens no window at this press: it needs **Approve** first.
+  something has to be done first. A sign-in asks for a new price first, so no press uses an old one. An ERC-20 opens no window at this press: it needs **Approve** first.
 - **After the click** (`src/swap/sent.ts`): the form is locked while Journear's window is open. The transaction's hash is
   kept outside the page and handed to Sodax at once, so it isn't lost when the user opens another page or changes account;
   the page shows it again for the wallet that sent it.
