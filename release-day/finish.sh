@@ -1,12 +1,12 @@
 #!/bin/bash
-# Moves both apps to the Journear SDK 0.10.1 from npm, checks them, and commits. Run it once 0.10.1 is on npm:
+# Moves both apps to the Journear SDK 0.10.2 from npm, checks them, and commits. Run it once 0.10.2 is on npm:
 #   bash release-day/finish.sh
 # It never pushes. The commit also removes vendor/, the upgrade note and this folder.
 set -euo pipefail
 
 # Another registry is only for trying this script out.
 REGISTRY="${SDK_REGISTRY:-https://registry.npmjs.org}"
-VERSION=0.10.1
+VERSION=0.10.2
 EXAMPLE=examples/sodax-wallet-kit
 npm_() { npm "--@hana-id:registry=$REGISTRY" "$@"; }
 stop() { echo "Stopped: $*" >&2; exit 1; }
@@ -57,7 +57,7 @@ JS
     PARTNER_PUBLISHABLE_KEY="${PARTNER_PUBLISHABLE_KEY:-pk_test_1111222233334444}" VITE_HANA_ENV=sandbox-dev npm run build)
 
   git add -A
-  git commit -qm "chore(sdk): the Journear SDK 0.10.1 from npm; vendor/ is gone"
+  git commit -qm "chore(sdk): the Journear SDK 0.10.2 from npm; vendor/ is gone"
   trap - ERR
   git --no-pager show --stat --format='%h %s' HEAD
   echo "Done. Next: git push origin HEAD"

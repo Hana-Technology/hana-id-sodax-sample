@@ -1,9 +1,9 @@
 # The Journear SDK in this repository
 
-> **Not yet:** 0.10.1 isn't on npm. Until it is, this repository installs a test build of 0.10.0 from `vendor/`
+> **Not yet:** 0.10.2 isn't on npm. Until it is, this repository installs a test build of 0.10.0 from `vendor/`
 > ([the steps](sdk-0.10.0-upgrade.md)).
 
-The four `@hana-id/*` packages come from npm, at exactly **0.10.1**. `npm install` installs them.
+The four `@hana-id/*` packages come from npm, at exactly **0.10.2**. `npm install` installs them.
 
 | Package | What it gives you |
 |---|---|

@@ -33,11 +33,11 @@ The results below are the same on the packages built from the release code. The 
 
 ## Release day
 
-0.10.0 never goes to npm: **0.10.1** is the first version there, with the same public API. When it is on npm, on this
+0.10.0 and 0.10.1 never go to npm: **0.10.2** is the first version there, with the same public API. When it is on npm, on this
 branch:
 
 ```sh
-npm view @hana-id/core@0.10.1 version    # prints 0.10.1 once it is there (the script checks all four)
+npm view @hana-id/core@0.10.2 version    # prints 0.10.2 once it is there (the script checks all four)
 bash release-day/finish.sh               # installs from npm, writes both lockfiles, tests, builds, commits
 git push origin HEAD
 ```
