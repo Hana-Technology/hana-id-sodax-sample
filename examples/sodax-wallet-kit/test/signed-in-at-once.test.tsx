@@ -132,6 +132,23 @@ describe('signed in the moment Journear Passport’s window closes', () => {
     await until('ready again', () => button('Sign to confirm')?.disabled === false);
   }, 30_000);
 
+  it('never signs an old amount: no press while a new amount’s quote is on its way, no new amount after the press', async () => {
+    await signIn('Base, Ethereum');
+    await until('ready to press', () => button('Sign to confirm')?.disabled === false);
+    const input = document.querySelector<HTMLInputElement>('#w-amount')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '99');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await until('not yet', () => button('Sign to confirm')?.disabled);
+    button('Sign to confirm')!.click();
+    expect(fake.live()[0]!.prepared, 'nothing opened').toHaveLength(0);
+    await until('the new quote is there', () => button('Sign to confirm')?.disabled === false);
+    button('Sign to confirm')!.click();
+    await until('the amount is fixed', () => input.disabled);
+    fake.signInStep();
+    await until('signed', () => text().includes('Signed by Journear Passport'));
+    await until('the amount is free again', () => !input.disabled);
+  }, 30_000);
+
   it('a press during the wait is dropped when the user disconnects: the window goes, and a later sign-in signs nothing', async () => {
     await signIn('Base, Ethereum');
     await until('ready to press', () => button('Sign to confirm')?.disabled === false);
@@ -140,6 +157,7 @@ describe('signed in the moment Journear Passport’s window closes', () => {
     await press('Disconnect');
     await until('the window is closed', () => fake.live()[0]?.prepared[0]?.cancelled);
     await until('signed out', () => button('Connect wallet'));
+    expect(text(), 'nothing to say').not.toContain('That didn’t go through');
     fake.signInStep(); // the ended sign-in's own last step
     await signIn('Base, Ethereum');
     fake.signInStep();
