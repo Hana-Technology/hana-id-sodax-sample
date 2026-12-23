@@ -253,7 +253,11 @@ export function ConnectPage() {
                 type="button"
                 className="btn btn-quiet"
                 disabled={signOut.running}
-                onClick={() => signOut.run(logout())}
+                onClick={() => {
+                  // Logging out while the wallet loads ends that sign-in too: one message, not two.
+                  signIn.reset();
+                  void signOut.run(logout()).catch(() => {});
+                }}
               >
                 <SignOut size={18} aria-hidden />
                 Log out

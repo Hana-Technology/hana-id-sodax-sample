@@ -46,13 +46,16 @@ export const usePreview = () => useContext(PreviewContext);
 
 export type AddressMode = 'hana' | 'preview' | 'none';
 
-/** The addresses to show: Hana's while signed in, else the preview pair, else none. */
+/**
+ * The addresses to show: Hana's while signed in, none while a signed-in user's wallet is still on its way (never a
+ * preview typed earlier), else the preview pair, else none.
+ */
 export function useDemoAddresses(): { addresses: WalletAddresses | null; mode: AddressMode } {
-  const { status, addresses } = useHana();
+  const { status, addresses, walletLoading } = useHana();
   const { preview } = usePreview();
   return useMemo(() => {
     if (status === 'logged_in' && addresses) return { addresses: { evm: addresses.evm, stellar: addresses.stellar }, mode: 'hana' as const };
-    if (preview) return { addresses: preview, mode: 'preview' as const };
+    if (preview && !walletLoading) return { addresses: preview, mode: 'preview' as const };
     return { addresses: null, mode: 'none' as const };
-  }, [status, addresses, preview]);
+  }, [status, addresses, walletLoading, preview]);
 }

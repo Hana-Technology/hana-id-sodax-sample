@@ -60,6 +60,7 @@ import { Fold } from '../ui/Fold';
 import { MainnetDemoStatus, SigningError, UnknownNotice } from '../ui/MainnetNotices';
 import { BusyNotice, ErrorNotice, Notice } from '../ui/Notice';
 import { PageHead, Panel } from '../ui/Panel';
+import { WalletComing } from '../ui/SignInFirst';
 import { useAction } from '../ui/useAction';
 import { href } from '../route';
 
@@ -804,7 +805,7 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
             </dl>
           </Panel>
         ) : null}
-        <TestnetPanel wallets={wallets} addresses={mode === 'hana' ? addresses : null} />
+        <TestnetPanel wallets={wallets} addresses={mode === 'hana' ? addresses : null} loading={walletLoading} />
       </Fold>
     </>
   );
@@ -1044,7 +1045,7 @@ function TrackingSteps({ tracking: t, from, to, onKeepWatching }: { tracking: Tr
   );
 }
 
-function TestnetPanel({ wallets, addresses }: { wallets: { sepolia: ReturnType<typeof baseSepoliaProvider> } | null; addresses: WalletAddresses | null }) {
+function TestnetPanel({ wallets, addresses, loading }: { wallets: { sepolia: ReturnType<typeof baseSepoliaProvider> } | null; addresses: WalletAddresses | null; loading: boolean }) {
   const testnet = useAction<{ hash: string; status?: string }>();
   return (
     <Panel id="testnet" title="The same provider, on testnet" code={TESTNET_CODE} codeTitle="Journear: the provider on Base Sepolia">
@@ -1055,7 +1056,9 @@ function TestnetPanel({ wallets, addresses }: { wallets: { sepolia: ReturnType<t
         </a>{' '}
         first.
       </p>
-      {!addresses ? (
+      {!addresses && loading ? (
+        <WalletComing />
+      ) : !addresses ? (
         <p style={{ margin: 0, color: 'var(--muted)' }}>Sign in first.</p>
       ) : (
         <div className="actions">
