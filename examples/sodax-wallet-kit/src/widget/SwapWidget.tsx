@@ -21,6 +21,7 @@ import {
   isJournearPassportConnector,
   type JournearPassportSetting,
   prepareJournearApproval,
+  useJournearSignIn,
 } from '../journear/index.tsx';
 import { log, short, truncateKey } from '../demo/log.ts';
 import { PAIR, getQuote, quoteMessage, type Quote } from './quote.ts';
@@ -54,14 +55,16 @@ export function WidgetProviders({ children }: { children: ReactNode }) {
 
 type PartnerConfig = { appId: string; feeBps: number; feeReceiver: string; journear?: JournearPassportSetting };
 
+const isJournear = (signer: { connectorId: string }): boolean =>
+  signer.connectorId === JOURNEAR_PASSPORT_STELLAR_ID || isJournearPassportConnector({ id: signer.connectorId });
+
 /**
  * What the widget says when a signature fails: Journear Passport's own sentence when the page has lost its link to it
  * and the signer is Journear Passport (the error itself then says only "The Journear Passport vault is disconnected"),
  * else the error's message.
  */
 export function signFailureText(error: unknown, signer: { connectorId: string }, journearLost: string): string {
-  const journear = signer.connectorId === JOURNEAR_PASSPORT_STELLAR_ID || isJournearPassportConnector({ id: signer.connectorId });
-  if (journearLost && journear) return journearLost;
+  if (journearLost && isJournear(signer)) return journearLost;
   return String((error as Error)?.message ?? error);
 }
 
@@ -156,6 +159,7 @@ export function QuoteAndSign({ partnerName, journearLost }: { partnerName: strin
   const { mutateAsync: signMessage, isPending } = useXSignMessage();
   const signer = chains[0];
   const coming = useJournearComing();
+  const { signedIn } = useJournearSignIn();
 
   useEffect(() => {
     let live = true;
@@ -192,15 +196,18 @@ export function QuoteAndSign({ partnerName, journearLost }: { partnerName: strin
   useEffect(() => {
     if (!queued || (!signer && coming)) return;
     setQueued(undefined);
-    if (signer) void sign(signer, queued.quote).finally(queued.window.cancel);
-    else queued.window.cancel(); // the sign-in ended without a wallet
+    if (signer && isJournear(signer)) return void sign(signer, queued.quote).finally(queued.window.cancel);
+    // The sign-in ended without a wallet, the kit gave up its attempt, or another wallet came first.
+    queued.window.cancel();
+    if (signedIn || signer) setSignNote('That didn’t go through. Press Sign to confirm again.');
     // `sign` reads nothing else that changes meanwhile.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queued, signer, coming]);
   useEffect(() => () => queue.current?.window.cancel(), []);
 
   const press = () => {
-    if (!quote) return;
+    if (!quote || quoteNote) return; // a new amount's quote is on its way: never sign the old one
+    setSignNote('');
     if (signer) void sign(signer, quote);
     else setQueued({ quote, window: prepareJournearApproval() });
   };
@@ -228,6 +235,7 @@ export function QuoteAndSign({ partnerName, journearLost }: { partnerName: strin
             id="w-amount"
             inputMode="decimal"
             value={amount}
+            disabled={isPending || !!queued}
             onChange={e => setAmount(e.target.value.replace(/[^0-9.]/g, ''))}
             aria-describedby="w-from"
           />
@@ -250,7 +258,7 @@ export function QuoteAndSign({ partnerName, journearLost }: { partnerName: strin
         </p>
       </div>
       {signer || coming ? (
-        <button type="button" className="w-btn w-btn-primary w-wide" disabled={!quote || isPending || !!queued} onClick={press}>
+        <button type="button" className="w-btn w-btn-primary w-wide" disabled={!quote || !!quoteNote || isPending || !!queued} onClick={press}>
           {isPending || queued ? 'Waiting for the signature…' : 'Sign to confirm'}
         </button>
       ) : (
