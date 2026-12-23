@@ -106,6 +106,7 @@ export const useJournearSignIn = (): JournearSignIn =>
   useSyncExternalStore(
     l => (signInListeners.add(l), () => signInListeners.delete(l)),
     () => signIn,
+    () => SIGNED_OUT, // on a server: nobody is signed in yet
   );
 
 /** Signs the user out while the wallet still loads: the kit has no connection to end yet. */

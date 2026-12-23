@@ -509,7 +509,7 @@ export class FakeClient {
           run.over = true;
           this.#signIn = null;
           this.#endEarly('discard');
-          if (!this.destroyed) this.#setStatus(this.#addresses ? 'logged_in' : 'logged_out');
+          if (!this.destroyed && !this.#linkLost) this.#setStatus(this.#addresses ? 'logged_in' : 'logged_out');
           this.#syncLoading();
         }
         throw e;
@@ -570,6 +570,7 @@ export class FakeClient {
     }
     this.#error = hanaError(ErrorCode.disconnected);
     this.#setStatus('error');
+    this.#signIn?.cancel(this.#error); // a running sign-in ends with the link
     this.ethereum.loseLink();
     this.frame.hidden = true;
   }

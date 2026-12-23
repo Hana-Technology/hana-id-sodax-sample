@@ -111,6 +111,26 @@ describe('signed in the moment Journear Passport’s window closes', () => {
     expect(button('Connect another chain')).toBeUndefined();
   }, 30_000);
 
+  it('Escape closes the menu during the wait, and the kit still connects', async () => {
+    await signIn('Base, Ethereum');
+    await press('Connected');
+    await until('the menu', () => document.querySelector('[role="menu"]'));
+    for (const target of [document, window]) target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await until('no menu', () => !document.querySelector('[role="menu"]'));
+    expect(button('Connected')).toBeDefined();
+    fake.signInStep();
+    await until('the kit is connected', () => evm === fake.ADDRESS);
+    await press('Connected');
+    await until('the same short address as the early one', () => text().includes('0x1111…1111'));
+  }, 30_000);
+
+  it('a lost link during the wait leaves nobody signed in', async () => {
+    await signIn('Base, Ethereum');
+    fake.live()[0]!.loseLink();
+    await until('not connected', () => button('Connect wallet'));
+    expect(spinner()).toBeNull();
+  }, 30_000);
+
   it('Disconnect ends the sign-in while the wallet loads, with no error to read', async () => {
     await signIn('Base, Ethereum');
     await press('Connected');

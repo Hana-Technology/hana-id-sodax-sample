@@ -47,7 +47,7 @@ export function ConnectButton() {
   const groups = useChainGroups();
   const disconnect = useXDisconnect();
   const coming = useJournearComing();
-  const { early } = useJournearSignIn();
+  const { early, loading } = useJournearSignIn();
   const [menu, setMenu] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   // Close on a click outside or Escape.
@@ -75,17 +75,17 @@ export function ConnectButton() {
     );
   }
   const all = coming || chains.length >= groups.length;
-  // Journear Passport's early addresses are already short, and not for copying yet.
+  // Journear Passport's early addresses are already short (the same form as below), and not for copying yet.
   const rows = coming
     ? [
         ...(early?.evm ? [{ chainType: 'EVM', address: early.evm }] : []),
         ...(early?.stellar ? [{ chainType: 'STELLAR', address: early.stellar }] : []),
       ]
-    : chains.map(c => ({ chainType: c.chainType as string, address: short(c.account.address ?? '', 6, 6) }));
+    : chains.map(c => ({ chainType: c.chainType as string, address: short(c.account.address ?? '', c.chainType === 'STELLAR' ? 5 : 6, 4) }));
   return (
     <div className="w-connected" ref={box}>
       <button type="button" className="w-chip" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(m => !m)}>
-        {coming ? <span className="w-spin" role="img" aria-label="Still loading" /> : <WalletIcon src={chains[0]?.connectorIcon} />}
+        {coming || loading ? <span className="w-spin" role="img" aria-label="Still loading" /> : <WalletIcon src={chains[0]?.connectorIcon} />}
         <span>Connected</span>
       </button>
       {menu ? (
@@ -142,22 +142,22 @@ export function WalletPicker() {
   const dialog = useRef<HTMLDivElement>(null);
   const { state } = modal;
   const { signedIn } = useJournearSignIn();
+  // Signed in: nothing left for the user to do, so nothing to wait at. The kit goes on connecting behind it, and an
+  // error still opens the dialog.
+  const hidden = state.kind === 'connecting' && signedIn && state.connector.name === 'Journear Passport';
 
   useEffect(() => {
     if (state.kind === 'success') modal.close();
   }, [state.kind, modal]);
   useEffect(() => {
-    if (state.kind === 'closed') return;
+    if (state.kind === 'closed' || hidden) return; // hidden: Escape must not end the kit's attempt
     dialog.current?.focus();
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && modal.close();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [state.kind, modal]);
+  }, [state.kind, modal, hidden]);
 
-  if (state.kind === 'closed' || state.kind === 'success') return null;
-  // Signed in: nothing left for the user to do, so nothing to wait at. The kit goes on connecting behind it, and an
-  // error still opens the dialog.
-  if (state.kind === 'connecting' && signedIn && state.connector.name === 'Journear Passport') return null;
+  if (state.kind === 'closed' || state.kind === 'success' || hidden) return null;
 
   let title = 'Connect a wallet';
   let body: React.ReactNode;

@@ -147,14 +147,15 @@ use a private window.
    downloaded Journear Passport's SDK, the wallet announced itself to the kit's EVM list, its hidden frame came up,
    and it joined the Stellar list." Click **Connect wallet**, then **EVM**: "Journear Passport, next to any wallet the
    browser already has."
-3. **Connect and sign (0:45–1:15).** Click **Journear Passport**; sign in with your email in the window that opens. Panel 3:
-   "Connected (EVM) with Journear Passport", with the address. Point at the swap box: "a live quote from Sodax".
+3. **Connect and sign (0:45–1:15).** Click **Journear Passport**; sign in with your email in the window that opens. The
+   moment it closes, the button says **Connected**: "No waiting screen: the wallet follows by itself." Panel 3:
+   "Signed in", then "Connected (EVM) with Journear Passport", with the address. Point at the swap box: "a live quote from Sodax".
    Click **Sign to confirm**, approve in the Journear Passport window: "Signed by Journear Passport (EVM)". Say: "It
    signs the quote; nothing moves."
 4. **Switch it off and on (1:15–1:35).** In panel 1, flip **Partner A** off. Panel 3: "The connection ended, it left
    the Stellar list, the widget hides it from the EVM list, its hidden frame is gone." Flip it on again: "Back, once
    in each list, the same EVM entry as before, and connected again by itself: the user was still signed in."
-5. **The code (1:35–2:00).** Panel 4, tab 1: "This is all Sodax adds to its kit, one file of about 210 lines, like its
+5. **The code (1:35–2:00).** Panel 4, tab 1: "This is all Sodax adds to its kit, one short file, like its
    Privy add-on, and no reaching into wagmi." Click note 2 (the only place the SDK is loaded) and note 1 (what the
    kit's EVM list leaves out while the switch is off). Tab 2: "The widget writes one element." Tab 3: "A partner
    writes no code: they flip the switch; their site needs its web address registered and popups allowed." Tab 4:
@@ -212,6 +213,20 @@ The wallet's Stellar id in the kit is `journear-passport` (`JOURNEAR_PASSPORT_MO
 `@hana-id/web/stellar-wallets-kit`). The kit's "Hana" calls (`useBatchConnect(['hana'])`, `useIsWalletInstalled`)
 look for Hana Wallet, a different product, by any id containing "hana"; Journear Passport's default id, `hana-id`,
 would be caught by them.
+
+## Connected as soon as the window closes
+
+After the user has signed in, Journear Passport's window closes and the wallet follows a few seconds later. The kit's
+own connection exists only then, so on its own the kit would keep its "waiting" dialog up. The widget doesn't make the
+user wait at it. With `useJournearSignIn()` from the add-on it:
+
+- shows **Connected** at once, with a small spinner until the kit's connection is there;
+- hides the kit's dialog (`state.kind === 'connecting'`); the kit goes on connecting behind it, and an error still
+  opens the dialog;
+- shows a returning user's short addresses in the menu, where Journear has switched early addresses on for the app.
+  They aren't confirmed yet, so nothing there can be copied or selected;
+- ends the sign-in when the user presses **Disconnect** meanwhile (`signOutOfJournear()`): the kit has nothing to
+  disconnect yet.
 
 ## The EVM list while the switch is off
 
