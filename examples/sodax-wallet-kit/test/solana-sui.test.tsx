@@ -1,6 +1,6 @@
 // Journear Passport in the kit's Solana and Sui wallet lists (src/journear/chains.ts), inside Sodax's real wallet kit
 // (`@sodax/wallet-sdk-react` 2.4.0 with a Solana slot on devnet and a Sui slot on testnet, as src/widget/testnets.ts
-// mounts them), with Journear Passport's real Sodax add-on (`@hana-id/sodax/solana`, `/sui`, from vendor/next/) and a
+// mounts them), with Journear Passport's real Sodax add-on (`@hana-id/sodax/solana`, `/sui`, the installed one) and a
 // stand-in client in place of `createHana`'s (no network, no window): listed on both chains, connected through the
 // kit, a message signed through the kit, and gone from both lists once unlisted. And the widget's two plain sends
 // (src/widget/sends.ts): the Solana one is what Journear Passport's Solana wallet passes to the vault, a send to the

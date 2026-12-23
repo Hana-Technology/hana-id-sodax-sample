@@ -48,7 +48,7 @@ By hand:
 
 ```sh
 cp .env.example .env.local      # then put your pk_test_ key (and app id) in it, or use the .env.local Journear sent
-npm install                     # installs the Journear SDK from vendor/*.tgz
+npm install                     # installs everything, the Journear SDK included
 npm run dev                     # http://localhost:5173
 npm run server                  # second terminal: the identity token backend on 127.0.0.1:8787
 ```

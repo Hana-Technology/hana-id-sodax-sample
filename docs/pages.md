@@ -199,7 +199,7 @@ tomorrow."
 Not with the packed SDK. Its `@hana-id/web` knows one environment, `sandbox-dev` (`HANA_ENVIRONMENTS`), and
 `createHana` throws for any other name. hana-id's local stack (`apps/e2e`, env `local-e2e`, the only place gas-free
 actions run today, on a mocked chain 31337) deliberately keeps its env out of the packed SDK and builds its own pages for
-its Playwright suite. Running this sample against it would need a `@hana-id/web` tarball built with that env, the stack
+its Playwright suite. Running this sample against it would need a `@hana-id/web` built with that env, the stack
 up, `http://localhost:5173` allowed for a local app, and chain 31337 in this sample's `evm.chains`; hana-id's own
 end-to-end tests (`apps/e2e/tests/evm-sponsor.spec.ts`) cover that path instead.
 
@@ -266,5 +266,4 @@ src/
 server/                 the identity token backend (Node, jose): verify.ts, app.ts, index.ts
 test/                   unit tests (vitest); fixtures/: recorded Solana and Sui mainnet answers for the readers
 scripts/                npm run setup, npm start and its port check
-vendor/                 the Journear SDK tarballs
 ```

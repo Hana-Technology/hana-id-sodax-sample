@@ -37,7 +37,7 @@ export const demoNetworks = (demo: MainnetDemo): DemoNetworks => ({
  * Whether Hana's demo signs on `chain` for this app: true or false, or null while it can't tell. Arbitrum is true only
  * when the demo names 42161, which Journear tells SDK 0.9.0 and later only; Sonic only when it names 146, which
  * Journear tells SDK 0.10.0 and later only. Solana and Sui are false: the SDK this page
- * is on (0.10.0) reports no Solana or Sui mainnet demo, and the page offers no route from them (src/sodax/routes.ts); P6
+ * is on (0.10.2) reports no Solana or Sui mainnet demo, and the page offers no route from them (src/sodax/routes.ts); P6
  * and P7 of M7 read it from the preview SDK.
  */
 export function demoAllows(view: DemoView, chain: DemoChain): boolean | null {
@@ -89,7 +89,7 @@ export const sdkListsUsdt = (chainId: number, address: string): boolean => {
  * - the demo names Base, Arbitrum and Sonic (the USDT bridge is read only under Sonic's switch, SDK 0.10.0 and later);
  * - the demo prices USDT (`hana.mainnetDemo.prices.assets.USDT`, SDK 0.10.0 and later, once Journear's side is current).
  * Any one missing, or the demo off or not known yet: false, and the USDT bridge stays hidden. The SDK this page is on
- * (0.10.0) lists all three, so what is left is Journear's side: the demo on for the app, with Sonic switched on.
+ * (0.10.2) lists all three, so what is left is Journear's side: the demo on for the app, with Sonic switched on.
  */
 export function usdtBridgeOpen(view: DemoView, listed: (chainId: number, address: string) => boolean = sdkListsUsdt): boolean {
   const demo = view.demo;

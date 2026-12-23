@@ -48,7 +48,7 @@ describe('the USDT bridge appears only when Journear’s listing has it', () => 
     ]);
   });
 
-  it('opens on the installed SDK (0.10.0): its token list has all three USDT rows', () => {
+  it('opens on the installed SDK (0.10.2): its token list has all three USDT rows', () => {
     for (const u of BRIDGE_USDT) expect(sdkListsUsdt(u.chainId, u.address)).toBe(true);
     expect(usdtBridgeOpen(view(demo(ALL)))).toBe(true);
     // Before 0.10.0 no row was listed: shut even with a demo that names every chain and prices USDT.

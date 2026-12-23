@@ -1,7 +1,7 @@
 // The stand-in SDK (test/fake-hana.ts) against the real one: the same requests go to the stand-in's `hana.ethereum` and
-// to the vendored SDK's own EIP-1193 provider (`HanaEthereumProvider` in @hana-id/web's dist/lib/client/ethereum.js,
+// to the installed SDK's own EIP-1193 provider (`HanaEthereumProvider` in @hana-id/web's dist/lib/client/ethereum.js,
 // given a small stand-in for its client), and must get the same answers and sign out the same number of times. So the
-// kit tests, which run on the stand-in, can't drift from what the SDK in ../../vendor/ really answers. The last blocks
+// kit tests, which run on the stand-in, can't drift from what the installed SDK really answers. The last blocks
 // do the same for the order of the client's own events on the SDK's real client: a lost link and a sign-out, and the
 // 0.7.0 sign-in (a repeat login() joins the running one; `walletLoading`) and sign-out mark.
 // (`@hana-id/web` itself is the stand-in in these tests, an alias in vitest.config.ts: the real file is imported by path.)
@@ -77,7 +77,7 @@ afterEach(() => {
   for (const c of fake.live()) c.destroy();
 });
 
-describe('the stand-in SDK answers as the vendored SDK does', () => {
+describe('the stand-in SDK answers as the installed SDK does', () => {
   it.each(REVOKE_CASES)('wallet_revokePermissions %s: the same answer, the same sign-outs', async (_name, params) => {
     const real = realProvider();
     const stand = await fakeProvider();
@@ -143,7 +143,7 @@ describe('the stand-in SDK answers as the vendored SDK does', () => {
 // What the add-on reads to tell a lost link from a sign-out (src/journear/index.tsx `signedOut`): in both, the client
 // says `accountsChanged` null while its status is still `'logged_in'`, and then, in the same call, sets the status:
 // `'error'` for a lost link (with `hana.error`, whose `userMessage` the add-on passes on), `'logged_out'` for a sign-out.
-// Checked here on the vendored SDK's real client (dist/lib/client/client.js), driven through a stand-in for its vault
+// Checked here on the installed SDK's real client (dist/lib/client/client.js), driven through a stand-in for its vault
 // frame and port, and on the stand-in SDK, so test/two-tabs.test.tsx can rely on the stand-in's `loseLink()`.
 type Step = [event: string, value: unknown, statusThen: string];
 const LIVE = { stellar: fake.STELLAR_ADDRESS, evm: fake.ADDRESS };
@@ -160,7 +160,7 @@ function pageStorage() {
 }
 
 /**
- * The vendored SDK's real client, with a stand-in vault behind a stand-in frame: signed in unless `signedIn` is false.
+ * The installed SDK's real client, with a stand-in vault behind a stand-in frame: signed in unless `signedIn` is false.
  * `holdLogout`: the vault never answers a sign-out (the page goes away first). `asked` lists what the vault was asked,
  * in order; `finishLogin()` ends a sign-in as the real vault does (`done`, `accountsChanged`, then the answer).
  */

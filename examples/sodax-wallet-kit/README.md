@@ -6,9 +6,9 @@ partner, the way the kit already offers Privy email login as an opt-in. It is wr
 decision makers: a page to watch, and a sample to read and copy from, not a package.
 
 It is separate from the main sample app (which uses `@sodax/sdk` directly, also with React 19 since 2026-12-17): Sodax's wallet kit needs
-React 19, so this folder has its own `package.json`. It uses Journear's SDK tarballs from `../../vendor/next/`: a
-preview of the next release, with Journear Passport's Solana and Sui wallets for Sodax apps ("Solana devnet and Sui
-testnet", below). The main sample stays on the 0.8.0 release in `../../vendor/`.
+React 19, so this folder has its own `package.json`. It uses the same Journear SDK as the main
+sample, 0.10.2 from npm. That includes Journear Passport's Solana and Sui wallets for Sodax apps ("Solana devnet and Sui
+testnet", below).
 
 ## What the page shows
 
@@ -32,7 +32,7 @@ Each browser has its own switches ("Where the switches are kept", below).
 |---|---|
 | Sodax's wallet kit `@sodax/wallet-sdk-react` 2.4.0 (with the proposed Stellar change applied, below): the provider, the wallet lists, the connect flow, signing | Sodax's portal: the real one is private. Here: two routes, answered by `server/stand-in.ts` (on the dev server, or the hosted copy's Worker). |
 | Sodax's public SDK `@sodax/sdk` 2.4.0 for the quote (`sodax.swaps.getQuote`) | Sodax's swap widget: the real one is private. Here: `src/widget/`, built on the real kit. |
-| Journear Passport's SDK `@hana-id/web` (the preview in `vendor/next/`, which still says 0.8.0) against its hosted test environment (`sandbox-dev`); on Solana and Sui, its Sodax add-on `@hana-id/sodax` | Sodax's partner configuration service (`/swaps/widget/config/{appId}`): `server/stand-in.ts` answers for it. |
+| Journear Passport's SDK `@hana-id/web` 0.10.2 against its hosted test environment (`sandbox-dev`); on Solana and Sui, its Sodax add-on `@hana-id/sodax` | Sodax's partner configuration service (`/swaps/widget/config/{appId}`): `server/stand-in.ts` answers for it. |
 | The log's events: the browser's download records (Performance API), the page's elements, the kit's lists, the wallets' answers | The partner's site: a generic page with a made-up name. |
 
 No Sodax logo or brand asset is used; wallet names and icons are the ones the wallets give the kit.
@@ -63,7 +63,7 @@ time**. The dev server refuses to start on another port (`strictPort`).
 
 ```sh
 cp .env.example .env.local      # then put the app's pk_test_ key in PARTNER_PUBLISHABLE_KEY
-npm install                     # installs the Journear SDK from ../../vendor/*.tgz and applies patches/
+npm install                     # installs everything, the Journear SDK included, and applies patches/
 npm run dev                     # http://localhost:5173 (Partner A), http://localhost:5173/?partner=b (Partner B)
 npm test                        # the add-on in the real kit, with a stand-in SDK (below)
 npm run typecheck
@@ -72,8 +72,8 @@ npm run build                   # then `npx vite preview` serves the build on 51
 
 After pulling a change to `patches/`: `rm -rf node_modules/@sodax/wallet-sdk-react && npm install` (so the new patch
 applies to a clean copy), then `npm run dev -- --force`. Vite keeps its own pre-built copy of the kit and doesn't
-notice a change inside `node_modules` by itself. The same after the Journear SDK tarballs in `../../vendor/` change
-(as from 0.7.0 to 0.8.0): `npm install`, then `npm run dev -- --force`.
+notice a change inside `node_modules` by itself. The same after the Journear SDK's version changes:
+`npm install`, then `npm run dev -- --force`.
 
 ### Where the switches are kept
 
@@ -215,7 +215,7 @@ would be caught by them.
 
 ## The EVM list while the switch is off
 
-Journear Passport's SDK (0.5.2 on; 0.8.0 here, tag `sdk-v0.8.0`) keeps one EIP-6963 announcement per page,
+Journear Passport's SDK (0.5.2 on; 0.10.2 here) keeps one EIP-6963 announcement per page,
 `hana.eip6963`, whose provider follows the wallet however often it is turned off and on: wagmi lists it once, through
 one connector, and the add-on needs no access to wagmi at all. While the wallet is off, wagmi keeps that connector and
 connecting through it fails with "Journear Passport is turned off on this page.". A partner that has the switch off
@@ -382,7 +382,7 @@ copy's), which is how the case shows: connect on Partner A, then open Partner B.
 ## Signing out
 
 Journear Passport has one sign-in for all its chains, so signing out on one chain ends it on the others too. With
-Journear Passport's SDK 0.8.0 (the one in `../../vendor/`; the sign-out came in 0.5.1) and Sodax's kit with the patches, **Disconnect signs the user
+Journear Passport's SDK 0.10.2 (the sign-out came in 0.5.1) and Sodax's kit with the patches, **Disconnect signs the user
 out, on EVM and on Stellar**:
 
 - **Disconnect on EVM signs the user out.** The kit asks the wallet to give up its access (through wagmi, as for any
@@ -575,8 +575,8 @@ window can no longer open from the click); a Stellar signature while signed out 
 does. As SDK 0.7.0, a sign-in has two steps (the window, then the wallet loading, `walletLoading`) that a test can
 hold (`signInPace`), a second Connect while one runs joins it, and `logout()` leaves the page-side sign-out mark until
 the device is signed out (a client that finds one finishes the sign-out first and starts signed out).
-`test/fake-matches-sdk.test.ts` sends the same requests to the stand-in and to the vendored SDK's own EVM
-provider (from `../../vendor/`, with a small stand-in for its client) and checks they get the same answers and sign out
+`test/fake-matches-sdk.test.ts` sends the same requests to the stand-in and to the installed SDK's own EVM
+provider (with a small stand-in for its client) and checks they get the same answers and sign out
 the same number of times, so the stand-in can't drift from the real SDK. `test/journear-cycle.test.tsx` checks:
 
 - off and on three times: one Journear Passport connector in wagmi and one entry in its EIP-6963 store throughout,
@@ -623,7 +623,7 @@ once with Journear Passport's sentence (and the widget says it again when a Stel
 reload reconnects both chains with no sign-in; if another tab signs out meanwhile, the next load of the tab that lost
 its link still stays signed out and never shows "Connected".
 
-`test/fake-matches-sdk.test.ts` also drives the vendored SDK's real client (a stand-in for its vault frame and port)
+`test/fake-matches-sdk.test.ts` also drives the installed SDK's real client (a stand-in for its vault frame and port)
 through a lost link (the frame replaced), this page's `logout()`, a sign-out the vault reports, another tab's logout
 as a `disconnect` with no reason, an expired session and `destroy()`, and checks what the add-on relies on: "no
 addresses" comes first, while the status is still `'logged_in'`, then the status `'error'` (with the plain sentence)
@@ -660,7 +660,7 @@ after connecting Journear Passport on both chains, and checks:
 
 The tests read wagmi's EIP-6963 store (`config._internal.mipd`) to count its entries; the add-on doesn't touch it.
 
-`test/solana-sui.test.tsx` checks the Solana and Sui part with Journear's real `@hana-id/sodax` (from `vendor/next/`)
+`test/solana-sui.test.tsx` checks the Solana and Sui part with Journear's real `@hana-id/sodax` (the installed one)
 and a stand-in for the `createHana` client (no network, no window): the add-on lists Journear Passport on
 `solana:devnet` and `sui:testnet` only, only on the chains configured, nothing once the wallet has stopped, and one
 chain that can't be listed leaves the other; in the real kit with a Solana devnet slot and a Sui testnet slot, the
@@ -672,7 +672,7 @@ signing needs a Sui node, so it is checked only end to end ("Trying it end to en
 ## What was verified, and how (2026-12-01 and 2026-12-02)
 
 - **Live, in headless Chromium against Journear Passport's hosted test environment**, with SDK 0.5.0 (the environment
-  was redeployed 2026-12-01 to the same code as those tarballs), on `http://localhost:5173` with the test app's key: the partner settings; the SDK
+  was redeployed 2026-12-01 to the same code as that SDK), on `http://localhost:5173` with the test app's key: the partner settings; the SDK
   downloaded only with the switch on (930 kB in 25 files on the dev server, 32 kB gzipped in 3 files on the production
   build) and none of it, and no request, for Partner B with the switch off (both builds); the hidden frame's handshake
   (the wallet joined the Stellar list, which happens only once the frame answers); one EVM announcement whose id
@@ -695,7 +695,7 @@ signing needs a Sui node, so it is checked only end to end ("Trying it end to en
 - The remembered-connection clearing was also checked live on 2026-11-26 (with the SDK of that day), with seeded
   storage.
 - **SDK 0.5.1's Disconnect ("Signing out", above): checked by the automated tests**, with the stand-in SDK answering
-  as 0.5.1 does (and checked against the vendored SDK's own code, below). A live check on the hosted copy follows its
+  as 0.5.1 does (and checked against the installed SDK's own code, below). A live check on the hosted copy follows its
   rebuild.
 
 ## Inside an iframe (Sodax's widget on a partner's page)

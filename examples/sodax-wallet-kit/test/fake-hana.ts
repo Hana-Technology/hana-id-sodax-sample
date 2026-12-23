@@ -1,4 +1,4 @@
-// A stand-in for Journear Passport's SDK (`@hana-id/web` 0.8.0, tag sdk-v0.8.0) in tests: no network, no real
+// A stand-in for Journear Passport's SDK (`@hana-id/web` 0.10.2) in tests: no network, no real
 // sign-in window. It keeps what the add-on and the kit rely on, as the real SDK does it (dist/lib/client/client.js,
 // ethereum.js, stellar-wallets-kit.js, sign-out-mark.js; the partner guide's "Turning the wallet off and on", "A repeat
 // login() joins", "Your own loading state" and the 0.5.1, 0.5.2 and 0.7.0 release notes):
@@ -45,7 +45,7 @@
 //   while the status is still `'logged_in'`, then sets `'error'` and `hana.error`, the SDK's own 4900 HanaError;
 //   `hana.ethereum` then says `accountsChanged []` and `disconnect` (4900) and refuses every request with 4900). The
 //   user stays signed in on the device; that page hears nothing more from it. test/fake-matches-sdk.test.ts drives the
-//   vendored SDK's real client through the same cases and checks this order;
+//   installed SDK's real client through the same cases and checks this order;
 // - other tabs: a sign-out ends the session in every tab of the site (the real vault broadcasts it to the app's other
 //   tabs, whose clients then say `accountsChanged` null and their `hana.ethereum` `accountsChanged []`). A test that
 //   opens two "tabs" loads one copy of this module per tab (`vi.resetModules()`); the copies find each other through

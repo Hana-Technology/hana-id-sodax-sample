@@ -19,9 +19,9 @@
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "5.3.0",
     "@fontsource-variable/schibsted-grotesk": "5.3.0",
-    "@hana-id/core": "file:../../vendor/hana-id-core-0.10.0-dryrun.tgz",
-    "@hana-id/sodax": "file:../../vendor/hana-id-sodax-0.10.0-dryrun.tgz",
-    "@hana-id/web": "file:../../vendor/hana-id-web-0.10.0-dryrun.tgz",
+    "@hana-id/core": "0.10.2",
+    "@hana-id/sodax": "0.10.2",
+    "@hana-id/web": "0.10.2",
     "@mysten/dapp-kit-react": "2.1.15",
     "@mysten/sui": "2.23.2",
     "@sodax/sdk": "2.4.0",
