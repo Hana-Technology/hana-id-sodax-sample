@@ -2,6 +2,7 @@ import { useHana } from '@hana-id/react';
 import type { HanaError } from '@hana-id/web';
 import { ArrowClockwise, CheckCircle, Circle, CircleNotch, SignOut } from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
+import { peekOf, WalletPeek } from '../balances/WalletPeek';
 import { loginOutcome } from '../hana/login';
 import { useHanaEvent } from '../hana/useHanaEvent';
 import { useProgress } from '../progress';
@@ -20,6 +21,7 @@ import { HanaProvider, useHana } from '@hana-id/react';
   evm: { chains: [{ id: 84532, rpcUrl: 'https://sepolia.base.org' }], defaultChainId: 84532 },
   stellar: { networkPassphrase: 'Test SDF Network ; September 2015' },
   announce: false, // our status chip says it
+  unconfirmedAddresses: 'read-only', // show the wallet early
 }}>
 
 // In a component
@@ -36,7 +38,14 @@ const { status, walletLoading, login, client } = useHana();
 client.on('loginProgress', ({ stage }) => …);
 // walletLoading: Journear's window has closed and the wallet
 // loads (status is still 'logging_in'). Cancel still works.
-client.cancelLogin(); // ends a pending sign-in`;
+client.cancelLogin(); // ends a pending sign-in
+
+// A returning user's wallet, before the sign-in ends.
+// For reading only: show the short form, with nothing to copy.
+// Ask Journear to switch this on for your app.
+const { unconfirmedAddresses } = useHana();
+unconfirmedAddresses?.evm?.display;         // 0x3623…fE72
+unconfirmedAddresses?.evm?.readOnlyAddress; // to read a balance`;
 
 const SESSION_CODE = `
 const { status, addresses, persistence, logout } = useHana();
@@ -102,7 +111,7 @@ function LoginErrorNotice({ error }: { error: unknown }) {
 export const loginOptions = (typed: string): { emailHint: string } | undefined => (typed.trim() ? { emailHint: typed.trim() } : undefined);
 
 export function ConnectPage() {
-  const { status, walletLoading, error, persistence, login, logout, client } = useHana();
+  const { status, walletLoading, error, persistence, login, logout, client, addresses, unconfirmedAddresses } = useHana();
   const { markDone } = useProgress();
   const signIn = useAction<unknown>();
   const signOut = useAction<void>();
@@ -122,6 +131,7 @@ export function ConnectPage() {
   };
 
   const vaultError = error && (error as HanaError).code === 'vault_unavailable' ? error : null;
+  const peek = peekOf(addresses, unconfirmedAddresses);
   const loginError = signIn.state.status === 'error' ? signIn.state.error : null;
 
   return (
@@ -204,6 +214,9 @@ export function ConnectPage() {
             </div>
           </>
         ) : null}
+
+        {/* One place for both states, so the wallet shown early stays put when the sign-in ends. */}
+        {peek ? <WalletPeek peek={peek} /> : null}
       </Panel>
 
       <Panel id="session" title="Your session" code={SESSION_CODE} codeTitle="Sessions and sign-out">

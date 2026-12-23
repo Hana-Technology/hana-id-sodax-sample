@@ -10,6 +10,7 @@ describe('buildConfig', () => {
     expect(hana.evm?.chains.map((c) => c.id)).toEqual([84532, 8453, 42161, 146]);
     expect(hana.stellar?.networkPassphrase).toBe('Test SDF Network ; September 2015');
     expect(hana.announce, 'the session chip speaks for sign-in, not the SDK as well').toBe(false);
+    expect(hana.unconfirmedAddresses, 'a returning user sees their wallet early').toBe('read-only');
   });
 
   it('reports a missing or placeholder key instead of starting Journear', () => {

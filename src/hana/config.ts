@@ -139,6 +139,9 @@ export function buildConfig(env: Pick<ImportMetaEnv, 'VITE_HANA_PUBLISHABLE_KEY'
     // SDK 0.7.0 says "Signing in…" and "Signed in." to screen readers by itself; this page's session chip
     // (src/journear/StatusChip.tsx, role="status") already says it, so the SDK's is off: one status, not two.
     announce: false,
+    // A returning user's addresses while the sign-in still runs, for reading only (src/balances/WalletPeek.tsx). Without
+    // Journear's switch for the app nothing arrives early, and the page works the same.
+    unconfirmedAddresses: 'read-only',
   };
   let problem: ConfigProblem | null = null;
   if (!publishableKey || publishableKey === 'pk_test_replace_me') problem = { kind: 'missing_key' };
