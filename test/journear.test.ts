@@ -56,9 +56,9 @@ describe('the session chip', () => {
     expect(Object.values(STATUS).map((s) => s.label).join(' ')).not.toMatch(/Hana/);
   });
 
-  it('says signed in, still busy, while the wallet loads (SDK 0.7.0 walletLoading)', () => {
+  it('says signed in while the wallet loads (SDK 0.7.0 walletLoading)', () => {
     expect(statusChip('logging_in', false)).toEqual({ label: 'Signing in', tone: 'busy' });
-    expect(statusChip('logging_in', true)).toEqual({ label: 'Signed in', tone: 'busy' });
+    expect(statusChip('logging_in', true)).toEqual({ label: 'Signed in', tone: 'good' });
     expect(statusChip('logged_in', false)).toEqual({ label: 'Signed in', tone: 'good' });
     // walletLoading is only ever true while logging_in; any other status keeps its own chip.
     expect(statusChip('logged_out', true)).toEqual(STATUS.logged_out);

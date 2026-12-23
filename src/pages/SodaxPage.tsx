@@ -208,7 +208,7 @@ function afterMs(ms: number, fn: () => void): () => void {
 const START = { from: 'base:ETH', to: 'stellar:USDC' } as const;
 
 export function SodaxPage({ start = START }: { start?: { from: string; to: string } }) {
-  const { client, status, addresses: hanaAddresses } = useHana();
+  const { client, status, walletLoading, addresses: hanaAddresses } = useHana();
   const { addresses, mode } = useDemoAddresses();
   const balances = useBalances(addresses);
   const tracker = useSwapTracker(balances);
@@ -716,6 +716,12 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
                   <PaperPlaneTilt size={18} aria-hidden />
                   {signing ? 'Waiting for Journear' : ready && prepare.running ? 'Getting ready' : isBridge ? 'Bridge' : 'Swap'}
                 </button>
+              ) : walletLoading ? (
+                // Signed in, the wallet a few seconds behind: the button comes alive by itself.
+                <button type="button" className="btn btn-primary" disabled>
+                  <PaperPlaneTilt size={18} aria-hidden />
+                  {isBridge ? 'Bridge' : 'Swap'}
+                </button>
               ) : (
                 <a className="btn btn-primary" href={href('connect')}>
                   Sign in to {noun}
@@ -765,7 +771,7 @@ export function SodaxPage({ start = START }: { start?: { from: string; to: strin
         </Panel>
       ) : null}
 
-      {mode !== 'hana' ? <PreviewForm /> : null}
+      {mode !== 'hana' && !walletLoading ? <PreviewForm /> : null}
 
       <Fold summary="For developers" className="fold-section">
         <Code code={isBridge ? BRIDGE_PICK_CODE : QUOTE_CODE} title={isBridge ? 'Sodax: can it bridge, and how much (read-only)' : 'Sodax: quote (read-only)'} />

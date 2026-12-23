@@ -1,4 +1,4 @@
-import { useMainnetDemo } from '@hana-id/react';
+import { useHana, useMainnetDemo } from '@hana-id/react';
 import { useEffect } from 'react';
 import { useDemoAddresses } from '../balances/addresses';
 import { BalancesPanel } from '../balances/BalancesPanel';
@@ -51,6 +51,7 @@ const hash = await wallet.signAndSendTransaction(tx);
 await wallet.waitForTransactionReceipt(hash);`;
 
 export function BalancesPage() {
+  const { walletLoading } = useHana();
   const { addresses, mode } = useDemoAddresses();
   const balances = useBalances(addresses);
   const { markDone } = useProgress();
@@ -68,7 +69,7 @@ export function BalancesPage() {
       <MainnetDemoStatus view={demo} />
 
       {mode === 'none' ? <SignInFirst what="see your balances" /> : null}
-      {mode !== 'hana' ? <PreviewForm /> : null}
+      {mode !== 'hana' && !walletLoading ? <PreviewForm /> : null}
 
       {addresses ? (
         <Panel id="balances" title={mode === 'preview' ? 'Preview' : 'Your balances'}>

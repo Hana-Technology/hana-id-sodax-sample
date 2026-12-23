@@ -9,6 +9,7 @@ import { useProgress } from '../progress';
 import { href } from '../route';
 import { ErrorNotice, Notice } from '../ui/Notice';
 import { PageHead, Panel } from '../ui/Panel';
+import { WalletComing } from '../ui/SignInFirst';
 import { useAction } from '../ui/useAction';
 
 const LOGIN_CODE = `
@@ -36,8 +37,8 @@ const { status, walletLoading, login, client } = useHana();
 // login({ emailHint }) fills the address in for them.
 
 client.on('loginProgress', ({ stage }) => …);
-// walletLoading: Journear's window has closed and the wallet
-// loads (status is still 'logging_in'). Cancel still works.
+// walletLoading: Journear's window has closed. Show the user as
+// signed in: what they approve now waits for the wallet itself.
 client.cancelLogin(); // ends a pending sign-in
 
 // A returning user's wallet, before the sign-in ends.
@@ -131,6 +132,9 @@ export function ConnectPage() {
   };
 
   const vaultError = error && (error as HanaError).code === 'vault_unavailable' ? error : null;
+  // Journear's window has closed: the user is signed in as far as they can tell. The wallet follows in a few seconds,
+  // and anything they approve before that waits for it by itself (SDK 0.7.0).
+  const signedIn = status === 'logged_in' || walletLoading;
   const peek = peekOf(addresses, unconfirmedAddresses);
   const loginError = signIn.state.status === 'error' ? signIn.state.error : null;
 
@@ -178,12 +182,9 @@ export function ConnectPage() {
           </>
         ) : null}
 
-        {status === 'logging_in' ? (
+        {status === 'logging_in' && !walletLoading ? (
           <div aria-live="polite">
-            {/* SDK 0.7.0: once the wallet loads, Journear's window has closed itself; Cancel still ends the sign-in. */}
-            {walletLoading ? null : (
-              <p>Finish signing in in the Journear window.</p>
-            )}
+            <p>Finish signing in in the Journear window.</p>
             <ol className="progress">
               {signInSteps(stages).map((s) => (
                 <li key={s.key} data-state={s.state}>
@@ -200,11 +201,11 @@ export function ConnectPage() {
           </div>
         ) : null}
 
-        {status === 'logged_in' ? (
+        {signedIn ? (
           <>
             <Notice tone="good">
               <p>
-                <strong>You’re signed in.</strong> Your wallet is ready.
+                <strong>You’re signed in.</strong>
               </p>
             </Notice>
             <div className="actions" style={{ marginTop: 16 }}>
@@ -216,25 +217,38 @@ export function ConnectPage() {
         ) : null}
 
         {/* One place for both states, so the wallet shown early stays put when the sign-in ends. */}
-        {peek ? <WalletPeek peek={peek} /> : null}
+        {peek ? (
+          <WalletPeek peek={peek} />
+        ) : walletLoading ? (
+          <div style={{ marginTop: 20 }}>
+            <WalletComing />
+          </div>
+        ) : null}
       </Panel>
 
       <Panel id="session" title="Your session" code={SESSION_CODE} codeTitle="Sessions and sign-out">
-        {status === 'logged_in' ? (
+        {signedIn ? (
           <>
             <dl className="kv">
               <dt>Status</dt>
               <dd>Signed in</dd>
-              <dt>Ends</dt>
-              <dd>{formatTime(client?.expiresAtMs)} at the latest, or after 2 hours idle</dd>
-              <dt>Survives reload</dt>
-              <dd>{persistence === 'none' ? 'No: this browser blocked storage, so each page load signs in again' : 'Yes'}</dd>
+              {/* Known once the wallet is there. */}
+              {status === 'logged_in' ? (
+                <>
+                  <dt>Ends</dt>
+                  <dd>{formatTime(client?.expiresAtMs)} at the latest, or after 2 hours idle</dd>
+                  <dt>Survives reload</dt>
+                  <dd>{persistence === 'none' ? 'No: this browser blocked storage, so each page load signs in again' : 'Yes'}</dd>
+                </>
+              ) : null}
             </dl>
             <div className="actions" style={{ marginTop: 16 }}>
-              <button type="button" className="btn btn-secondary" onClick={() => location.reload()}>
-                <ArrowClockwise size={18} aria-hidden />
-                Reload to test
-              </button>
+              {status === 'logged_in' ? (
+                <button type="button" className="btn btn-secondary" onClick={() => location.reload()}>
+                  <ArrowClockwise size={18} aria-hidden />
+                  Reload to test
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="btn btn-quiet"

@@ -5,7 +5,7 @@ their own page: [swaps.md](swaps.md).
 
 | Step | Page | What it shows |
 |---|---|---|
-| 1 | Connect | `HanaProvider`, one **Sign in** button (`login()`; the app's settings at Journear decide what the window asks), sign-in progress and cancel, a returning user's wallet and balances shown before the sign-in ends (`unconfirmedAddresses`, once Journear switches it on for the app), session restore on reload, log out |
+| 1 | Connect | `HanaProvider`, one **Sign in** button (`login()`; the app's settings at Journear decide what the window asks), sign-in progress and cancel, "You’re signed in" as soon as Journear's window closes (`walletLoading`), a returning user's wallet and balances shown at once (`unconfirmedAddresses`, once Journear switches it on for the app), session restore on reload, log out |
 | 2 | Wallet | The user's EVM and Stellar addresses, testnet balances, the same wallets' mainnet balances, the Support ID |
 | 3 | Sign | `personal_sign`, a Base Sepolia transaction (`eth_signTransaction`, optional broadcast), a Stellar message, each through Journear's approval window; "Check in with no network fee" (`hana.evm`, SDK 0.5.0) only when Journear offers it ([below](#check-in-with-no-network-fee)) |
 | 4 | Identity token | `useIdentityToken()`, its claims (decoded for display), "Share my email" (`useEmailSharing()`, the `email` claim), and a backend (`server/`) that verifies it (a build with no backend shows a note instead) |

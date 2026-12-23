@@ -40,10 +40,10 @@ export const STATUS: Record<HanaStatus, { label: string; tone: ChipTone }> = {
 
 /**
  * The chip for a status. SDK 0.7.0: once Journear's window has closed and the wallet loads (`walletLoading`, the status
- * still `logging_in`), the app counts as signed in, still busy until the wallet is ready.
+ * still `logging_in`), the app counts as signed in: what the user asks for meanwhile waits for the wallet by itself.
  */
 export function statusChip(status: HanaStatus, walletLoading: boolean): { label: string; tone: ChipTone } {
-  if (status === 'logging_in' && walletLoading) return { label: STATUS.logged_in.label, tone: 'busy' };
+  if (status === 'logging_in' && walletLoading) return STATUS.logged_in;
   return STATUS[status];
 }
 
