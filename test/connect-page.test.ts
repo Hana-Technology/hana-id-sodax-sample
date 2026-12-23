@@ -1,9 +1,11 @@
+import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
+let state: Record<string, unknown> = {};
 vi.mock('@hana-id/react', () => ({
-  useHana: () => ({ status: 'logged_out', walletLoading: false, error: null, persistence: null, login: vi.fn(), logout: vi.fn(), client: { on: () => () => {} } }),
+  useHana: () => ({ addresses: null, unconfirmedAddresses: null, status: 'logged_out', walletLoading: false, error: null, persistence: null, login: vi.fn(), logout: vi.fn(), client: { on: () => () => {} }, ...state }),
 }));
 vi.mock('../src/progress', () => ({ useProgress: () => ({ markDone: vi.fn() }) }));
 
@@ -23,5 +25,33 @@ describe('Connect: one button, whatever sign-in the app has', () => {
     expect(html.match(/<button[^>]*btn-primary[^>]*>\s*Sign in\s*<\/button>/g)).toHaveLength(1);
     expect(html).not.toMatch(/google/i);
     expect(html).not.toContain('Continue with');
+  });
+});
+
+describe('Connect: a returning user’s wallet, before the sign-in ends', () => {
+  const evm = { display: '0xabab…abab', readOnlyAddress: `0x${'ab'.repeat(20)}` };
+  const html = (s: typeof state) => {
+    state = s;
+    try {
+      return renderToStaticMarkup(createElement(ConnectPage));
+    } finally {
+      state = {};
+    }
+  };
+
+  it('shows it while signing in, short form only', () => {
+    const page = html({ status: 'logging_in', unconfirmedAddresses: { evm } });
+    expect(page).toContain('0xabab…abab');
+    expect(page).toContain('Still loading');
+    expect(page).not.toContain(evm.readOnlyAddress);
+  });
+
+  it('shows none when nothing came early, or once a sign-in that failed dropped it', () => {
+    expect(html({ status: 'logging_in' })).not.toContain('wallet-peek');
+    expect(html({ status: 'logged_out' })).not.toContain('wallet-peek');
+  });
+
+  it('keeps an early wallet from being selected (it is not for copying yet)', () => {
+    expect(readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')).toMatch(/\.wallet-peek\[data-confirmed='false'\] \{[^}]*\suser-select: none;/);
   });
 });

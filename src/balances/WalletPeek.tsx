@@ -1,6 +1,6 @@
 import type { HanaAddresses, UnconfirmedAddresses } from '@hana-id/web';
 import { useEffect, useState } from 'react';
-import { formatAmount, shortAccount, shortHex } from '../sodax/format';
+import { formatAmount, shortHex } from '../sodax/format';
 import { CHAIN_NAMES, tokensOn, type DemoChain } from '../sodax/tokens';
 import { readArbitrumBalances, readBaseBalances, readSonicBalances } from './base';
 import { readStellarAccount } from './stellar';
@@ -17,6 +17,9 @@ export interface Peek {
   stellar?: { display: string; read: string };
 }
 
+/** The SDK's own short form of a Stellar address, so it reads the same before and after the sign-in ends. */
+const shortStellar = (a: string) => `${a.slice(0, 5)}…${a.slice(-4)}`;
+
 /** What to show: the early addresses while there are any, else the signed-in ones, else nothing. */
 export function peekOf(addresses: Pick<HanaAddresses, 'evm' | 'stellar'> | null, early: UnconfirmedAddresses | null): Peek | null {
   if (early) {
@@ -31,48 +34,63 @@ export function peekOf(addresses: Pick<HanaAddresses, 'evm' | 'stellar'> | null,
   return {
     confirmed: true,
     evm: { display: shortHex(addresses.evm), read: addresses.evm },
-    stellar: { display: shortAccount(addresses.stellar), read: addresses.stellar },
+    stellar: { display: shortStellar(addresses.stellar), read: addresses.stellar },
   };
 }
 
 type Amounts = Map<string, bigint>;
 
+type Reads = Partial<Record<DemoChain, { address: string; amounts: Amounts | 'error' }>>;
+
 /** Token id → amount on each chain, each chain as soon as it answers; 'error' when it didn't. */
-function useAmounts(evm: string | undefined, stellar: string | undefined): Partial<Record<DemoChain, Amounts | 'error'>> {
-  const [seen, setSeen] = useState<{ of: string; amounts: Partial<Record<DemoChain, Amounts | 'error'>> }>({ of: '', amounts: {} });
-  const of = `${evm ?? ''}|${stellar ?? ''}`;
+function useAmounts(evm: string | undefined, stellar: string | undefined): (chain: DemoChain) => Amounts | 'error' | undefined {
+  const [reads, setReads] = useState<Reads>({});
+  // One effect per address: when only one of them arrived early, the other's arrival reads nothing twice.
   useEffect(() => {
-    let live = true;
-    const load = (chain: DemoChain, read: Promise<Amounts>) =>
-      void read
-        .catch((): 'error' => 'error')
-        .then((v) => live && setSeen((s) => ({ of, amounts: { ...(s.of === of ? s.amounts : {}), [chain]: v } })));
-    if (evm) {
-      load('base', readBaseBalances(evm).then((b) => b.amounts));
-      load('arbitrum', readArbitrumBalances(evm).then((b) => b.amounts));
-      load('sonic', readSonicBalances(evm).then((b) => b.amounts));
-    }
-    if (stellar) load('stellar', readStellarAccount(stellar).then((a) => new Map([...a.balances].map(([id, b]) => [id, b.amount]))));
-    return () => {
-      live = false;
-    };
-  }, [of, evm, stellar]);
-  // Never another wallet's amounts, not even for the one render before the effect runs.
-  return seen.of === of ? seen.amounts : {};
+    if (!evm) return;
+    return readInto(setReads, evm, {
+      base: readBaseBalances(evm).then((b) => b.amounts),
+      arbitrum: readArbitrumBalances(evm).then((b) => b.amounts),
+      sonic: readSonicBalances(evm).then((b) => b.amounts),
+    });
+  }, [evm]);
+  useEffect(() => {
+    if (!stellar) return;
+    return readInto(setReads, stellar, { stellar: readStellarAccount(stellar).then((a) => new Map([...a.balances].map(([id, b]) => [id, b.amount]))) });
+  }, [stellar]);
+  // Never another wallet's amounts, not even for the one render before the effects run.
+  return (chain) => {
+    const r = reads[chain];
+    return r && r.address === (chain === 'stellar' ? stellar : evm) ? r.amounts : undefined;
+  };
+}
+
+/** Puts each chain's answer in place as it comes; returns the effect's clean-up, after which nothing is written. */
+function readInto(set: (f: (r: Reads) => Reads) => void, address: string, from: Partial<Record<DemoChain, Promise<Amounts>>>): () => void {
+  let live = true;
+  for (const [chain, read] of Object.entries(from))
+    void read
+      .catch((): 'error' => 'error')
+      .then((amounts) => {
+        if (live) set((r) => ({ ...r, [chain]: { address, amounts } }));
+      });
+  return () => {
+    live = false;
+  };
 }
 
 export function WalletPeek({ peek }: { peek: Peek }) {
-  const amounts = useAmounts(peek.evm?.read, peek.stellar?.read);
+  const amountsOn = useAmounts(peek.evm?.read, peek.stellar?.read);
   const chains: DemoChain[] = [...(peek.evm ? (['base', 'arbitrum', 'sonic'] as const) : []), ...(peek.stellar ? (['stellar'] as const) : [])];
   const held = chains.flatMap((chain) => {
-    const a = amounts[chain];
+    const a = amountsOn(chain);
     if (!a || a === 'error') return [];
     return tokensOn(chain)
       .filter((t) => (a.get(t.id) ?? 0n) > 0n)
       .map((t) => ({ id: t.id, text: `${formatAmount(a.get(t.id)!, t.decimals)} ${t.symbol}`, chain: CHAIN_NAMES[chain] }));
   });
-  const waiting = chains.some((c) => amounts[c] === undefined);
-  const failed = chains.some((c) => amounts[c] === 'error');
+  const waiting = chains.some((c) => amountsOn(c) === undefined);
+  const failed = chains.some((c) => amountsOn(c) === 'error');
   return (
     <section className="wallet-peek" data-confirmed={peek.confirmed} aria-label="Your wallet">
       <p className="wallet-peek-head">
@@ -92,7 +110,7 @@ export function WalletPeek({ peek }: { peek: Peek }) {
             <dd className="mono">{peek.stellar.display}</dd>
           </>
         ) : null}
-        <dt>Balance</dt>
+        <dt>Mainnet balance</dt>
         <dd>
           {held.map((h) => (
             <div key={h.id}>

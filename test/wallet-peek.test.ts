@@ -17,10 +17,10 @@ const { peekOf, WalletPeek } = await import('../src/balances/WalletPeek');
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const EVM = `0x${'ab'.repeat(20)}`;
-const STELLAR = `G${'A'.repeat(55)}`;
+const STELLAR = `GDQP2${'A'.repeat(47)}7XKA`;
 const early = (chain: 'evm' | 'stellar', display: string, full: string) =>
   ({ chain, status: 'unconfirmed', display, readOnlyAddress: full, toString: () => display }) as unknown as UnconfirmedAddress;
-const EARLY: UnconfirmedAddresses = { evm: early('evm', '0xabab…abab', EVM), stellar: early('stellar', 'GAAA…AAAA', STELLAR) };
+const EARLY: UnconfirmedAddresses = { evm: early('evm', '0xabab…abab', EVM), stellar: early('stellar', 'GDQP2…7XKA', STELLAR) };
 const ETH = tokensOn('base').find((t) => t.symbol === 'ETH')!;
 const S = tokensOn('sonic').find((t) => t.symbol === 'S')!;
 
@@ -74,9 +74,21 @@ describe('the wallet on the Connect page', () => {
     expect(box.textContent).not.toContain('0.002 ETH');
   });
 
+  it('shows the same short addresses before and after the sign-in ends', () => {
+    const after = peekOf({ evm: EVM, stellar: STELLAR }, null)!;
+    expect([after.evm!.display, after.stellar!.display]).toEqual([EARLY.evm!.display, EARLY.stellar!.display]);
+  });
+
+  it('reads nothing twice when only one address came early', async () => {
+    await show(peekOf(null, { evm: EARLY.evm! })!);
+    await show(peekOf({ evm: EVM, stellar: STELLAR }, null)!);
+    expect(box.textContent).toContain('0.002 ETH');
+    for (const f of Object.values(reads)) expect(f).toHaveBeenCalledTimes(1);
+  });
+
   it('works with one chain only, and reads no other', async () => {
     await show(peekOf(null, { stellar: EARLY.stellar! })!);
-    expect(box.textContent).toContain('GAAA…AAAA');
+    expect(box.textContent).toContain('GDQP2…7XKA');
     expect(box.textContent).toContain('Empty');
     expect(reads.base).not.toHaveBeenCalled();
   });
